@@ -647,7 +647,6 @@
         @keyframes albumLendarioHolo { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
         @keyframes albumRecemColada { 0% { transform: scale(.55) rotate(-10deg); opacity: 0; } 60% { transform: scale(1.08) rotate(3deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
         .album-figurinha.recem-colada { animation: albumRecemColada .7s cubic-bezier(.34,1.56,.64,1); }
-        .album-nota-rodape { margin: 22px 0 0; padding: 11px 14px; background: #f1f5f9; border: 1px dashed #cbd5e1; border-radius: 10px; font-size: 11.5px; color: #64748b; line-height: 1.55; text-align: left; }
         .album-nota-rodape strong { color: #475569; }
         .album-filtros { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.04); }
         .album-filtro-linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0; }
@@ -1414,11 +1413,11 @@
         .painel-etapa-teste-aviso { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e2e8f0; }
         .painel-etapa-teste-aviso p { font-size: 11.5px; color: #6c757d; margin: 0 0 8px; line-height: 1.5; }
         /* ▲▲▲ FIM [02.26] */
-        /* ▼▼▼ [02.27] REDESIGN · Tema E-Sports Dark ─────────── */
+/* ▼▼▼ [02.27] REDESIGN · Tema E-Sports Dark ─────────── */
         :root {
             --bg-deep: #0a1628; --bg-mid: #0f2340; --bg-card: #132a47; --bg-card-soft: #1a3355;
             --border-neon: rgba(56, 189, 248, 0.25); --border-gold: rgba(250, 204, 21, 0.35);
-            --neon-cyan: #22d3ee; --neon-green: #10b981; --neon-gold: #fbbf24; --neon-blue: #3b82f6; --neon-purple: #a855f7;
+            --neon-cyan: #22d3ee; --neon-green: #10b981; --neon-gold: #fbbf24; --neon-red: #ef4444; --neon-blue: #3b82f6; --neon-purple: #a855f7;
             --text-primary: #f8fafc; --text-secondary: #94a3b8; --text-muted: #64748b;
             --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35); --shadow-green: 0 0 24px rgba(16, 185, 129, 0.45);
             --shadow-cyan: 0 0 24px rgba(34, 211, 238, 0.35); --shadow-gold: 0 0 24px rgba(251, 191, 36, 0.35);
@@ -4659,13 +4658,6 @@
         }
         .painel-etapa-teste-aviso p {
             color: var(--text-secondary) !important;
-        }
-
-        /* ─── Faixa de observação no topo do painel ─── */
-        .observacao-ranking {
-            background: linear-gradient(135deg, rgba(251, 191, 36, 0.12) 0%, rgba(217, 119, 6, 0.06) 100%) !important;
-            color: #fde68a !important;
-            border-left-color: #fbbf24 !important;
         }
 
         /* ─── Inputs do painel (senha, config, filtros) ─── */
@@ -27374,75 +27366,7 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
     })();
     // ▲▲▲ FIM [19.08]
 
-    // ▼▼▼ [19.09] Motor da Barra F1 + helpers do splash ───────────────
-    async function carregarRecordesParaProjecao() {
-        recordeProximoAlvoProjecao = 0; recordePessoalProjecao = 0; nomeProximoAlvoProjecao = "";
-        try {
-            const nome = obterNomeSalvoAluno(), turma = obterTurmaSalvaAluno();
-            if (!nome || !turma) return;
-            const modUnica = (typeof modalidadeClassificatoriaUnicaAtiva === "function") ? modalidadeClassificatoriaUnicaAtiva() : null;
-            const mod = modUnica || modalidadeAtual || "0-10";
-            const historico = await obterHistoricoAluno(nome, turma, mod).catch(() => []);
-            if (historico.length > 0) recordePessoalProjecao = historico.reduce((m, p) => Math.max(m, Number(p.pontos) || 0), 0);
-            const rankingTurma = await obterRankingPorPontos(mod, turma).catch(() => []);
-            if (rankingTurma.length > 0) {
-                const idx = rankingTurma.findIndex(r => normalizarNome(r.nome) === normalizarNome(nome) && r.turma === turma);
-                if (idx > 0) { recordeProximoAlvoProjecao = Number(rankingTurma[idx - 1].pontos) || 0; nomeProximoAlvoProjecao = rankingTurma[idx - 1].nome; }
-                else if (idx === 0) { recordeProximoAlvoProjecao = recordePessoalProjecao; nomeProximoAlvoProjecao = nome; }
-                else { const ultimo = rankingTurma[rankingTurma.length - 1]; recordeProximoAlvoProjecao = Number(ultimo.pontos) || 0; nomeProximoAlvoProjecao = ultimo.nome; }
-            }
-        } catch(e) {}
-    }
 
-    function calcularProjecaoAtual() {
-        try {
-            const pontos = Number(pontosAcumulados) || 0, respondidas = (Number(acertos) || 0) + (Number(erros) || 0);
-            if (respondidas < 4) { projecaoAtual = 0; estadoProjecao = "cinza"; return; }
-            projecaoAtual = Math.round((pontos / respondidas) * 20);
-            if (respondidas >= 17) { estadoProjecao = "vermelho"; return; }
-            const alvo = Number(recordeProximoAlvoProjecao) || 0, pessoal = Number(recordePessoalProjecao) || 0;
-            const alvoReal = Math.max(alvo, pessoal);
-            const podeFicarRoxo = respondidas >= 10;
-            if (podeFicarRoxo && alvoReal > 0 && projecaoAtual > alvoReal) estadoProjecao = "roxo";
-            else if (pessoal > 0 && projecaoAtual > pessoal) estadoProjecao = "verde";
-            else estadoProjecao = "amarelo";
-        } catch(e) { projecaoAtual = 0; estadoProjecao = "cinza"; }
-    }
-
-    function atualizarBarraProjecao() {
-        try {
-            const barraTempo = document.getElementById("progresso");
-            if (!barraTempo) return;
-            barraTempo.classList.remove("barra-tempo-cinza", "barra-tempo-roxo", "barra-tempo-verde", "barra-tempo-amarelo", "barra-tempo-vermelho", "barra-tempo-treino");
-            if (typeof modoTreino !== "undefined" && modoTreino) { barraTempo.classList.add("barra-tempo-treino"); return; }
-            calcularProjecaoAtual();
-            if (estadoProjecao === "cinza") barraTempo.classList.add("barra-tempo-cinza");
-            else if (estadoProjecao === "roxo") barraTempo.classList.add("barra-tempo-roxo");
-            else if (estadoProjecao === "verde") barraTempo.classList.add("barra-tempo-verde");
-            else if (estadoProjecao === "amarelo") barraTempo.classList.add("barra-tempo-amarelo");
-            else if (estadoProjecao === "vermelho") barraTempo.classList.add("barra-tempo-vermelho");
-        } catch(e) {}
-    }
-
-    async function mostrarSplashBandeirada() {
-        try {
-            const el = document.getElementById("f1-splash-bandeirada");
-            if (!el) return;
-            const status = document.getElementById("f1-splash-status");
-            if (status) status.textContent = "Preparando seu resultado…";
-            el.classList.remove("hidden");
-        } catch(e) {}
-    }
-
-    function esconderSplashBandeirada() {
-        try {
-            const el = document.getElementById("f1-splash-bandeirada");
-            if (el) el.classList.add("hidden");
-            const st = document.getElementById("f1-splash-status");
-            if (st) st.textContent = "";
-        } catch(e) {}
-    }
-    // ▲▲▲ FIM [19.09]
 
     // ▼▼▼ [19.10] Ponte de integração — window.copaApp ─────────────────
     (function () {
@@ -27479,6 +27403,24 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
             escaparHtml: function(s) { try { return escaparHtml(s); } catch(e) { return String(s == null ? "" : s); } },
             formatarDataCurta: function(ts) { try { return formatarDataCurta(ts); } catch(e) { return "--"; } },
             formatarDataHoraCurta: function(ts) { try { return formatarDataHoraCurta(ts); } catch(e) { return "--"; } },
+            statsDaOperacao: function(historico) {
+                try {
+                    return typeof statsDaOperacao === "function"
+                        ? statsDaOperacao(historico)
+                        : { tentativas: 0, acertos: 0, taxa: 0, tempoMediano: null, tempoMedio: null, capMaximo: "verde" };
+                } catch(e) {
+                    return { tentativas: 0, acertos: 0, taxa: 0, tempoMediano: null, tempoMedio: null, capMaximo: "verde" };
+                }
+            },
+            estadoDaOperacao: function(historico, minTent) {
+                try {
+                    return typeof estadoDaOperacao === "function"
+                        ? estadoDaOperacao(historico, minTent)
+                        : "cinza";
+                } catch(e) {
+                    return "cinza";
+                }
+            },
             otimizacaoAtiva: function() {
                 try {
                     if (typeof otimizacaoV109Ativa === "function") return Promise.resolve(otimizacaoV109Ativa()).catch(() => false);
@@ -27608,7 +27550,11 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
             const eventos = snap.val() || {};
             const listaIds = Object.keys(eventos).sort((a, b) => (eventos[b]?.meta?.criadoEm || 0) - (eventos[a]?.meta?.criadoEm || 0));
 
-            let html = `<div style="display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap;"><button onclick="criarEventoMaratona()" class="botao-verde" style="margin:0; flex:1;">➕ Criar Novo Evento</button><button onclick="renderizarPainelMaratona()" class="botao-secundario" style="margin:0; width:auto; padding:12px 20px;">🔄 Atualizar</button></div>`;
+            let html = `<div style="display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap;">
+                <button onclick="criarEventoMaratona()" class="botao-verde" style="margin:0; flex:1;">➕ Criar Novo Evento</button>
+                <button onclick="renderizarPainelMaratona()" class="botao-secundario" style="margin:0; width:auto; padding:12px 20px;">🔄 Atualizar</button>
+                <button type="button" id="btn-testar-fogos-painel" onclick="testarFogosNoPainel(this)" class="botao-secundario" style="margin:0; width:auto; padding:12px 18px; border:1px solid var(--neon-gold); color:#fde68a;">🧪 Testar Fogos</button>
+            </div>`;
 
             if (listaIds.length === 0) {
                 html += `<div style="text-align:center; padding:20px; color:var(--text-muted); font-size:13px;">Nenhum evento de Maratona criado ainda.</div>`;
@@ -27685,6 +27631,19 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
             const modulo = await import('./maratona/maratona.js');
             modulo.exportarCSVMaratona(eventoId, window.copaApp);
         } catch (e) { notificar("Erro ao exportar CSV da maratona.", "erro"); }
+    }
+
+    async function testarFogosNoPainel(btn) {
+        if (!exigirProfessorAutenticado()) return;
+        try {
+            const modulo = await import('./maratona/maratona.js');
+            if (typeof modulo.testarFogosPainel === "function") {
+                modulo.testarFogosPainel(btn);
+            }
+        } catch (e) {
+            console.warn("[Painel Maratona] Erro ao testar fogos:", e);
+            notificar("Não foi possível carregar o efeito de fogos.", "erro");
+        }
     }
     // ▲▲▲ FIM [19.12]
 
@@ -28011,148 +27970,6 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
     }
     // ▲▲▲ FIM [19.13]
 
-    // ▼▼▼ [19.14] Gerenciamento de Alunos e CSV (Correção) ───────────
-    async function carregarMensagensPainel() {
-        const container = document.getElementById("msg-painel-lista");
-        if (!container) return;
-        container.innerHTML = `<div class="desempenho-loading">⏳ Carregando mensagens…</div>`;
-        try {
-            const snap = await database.ref(CAMINHO_MENSAGENS).once("value");
-            const dados = snap.val() || {};
-            const threads = Object.entries(dados).map(([chave, msgs]) => {
-                const lista = Object.entries(msgs).map(([id, m]) => ({ ...m, _id: id }));
-                lista.sort((a, b) => new Date(a.data || 0) - new Date(b.data || 0));
-                const primeiraAluno = lista.find(m => m.de === "aluno");
-                const ultima = lista[lista.length - 1];
-                const naoLidas = lista.filter(m => m.de === "aluno" && !m.lido).length;
-                const nome = primeiraAluno?.nome || primeiraAluno?.contexto?.nome || "—";
-                const turma = primeiraAluno?.turma || primeiraAluno?.contexto?.turma || "—";
-                const temBloqueio = lista.some(m => m.categoria === "bloqueio");
-                return { chave, mensagens: lista, nome, turma, ultima, naoLidas, temBloqueio, _expandida: naoLidas > 0 };
-            }).filter(t => t.mensagens.length > 0);
-            threads.sort((a, b) => {
-                if ((b.naoLidas > 0) !== (a.naoLidas > 0)) return (b.naoLidas > 0 ? 1 : -1);
-                return new Date(b.ultima.data || 0) - new Date(a.ultima.data || 0);
-            });
-            msgPainelThreads = threads;
-            renderizarPainelMensagens();
-            atualizarBadgeMsgPainel();
-        } catch(e) { container.innerHTML = `<div class="msg-painel-vazio">Não foi possível carregar as mensagens.</div>`; }
-    }
-
-    async function atualizarBadgeMsgPainel() {
-        const badge = document.getElementById("msg-painel-badge");
-        if (!badge) return;
-        try {
-            const snap = await database.ref(CAMINHO_MENSAGENS).once("value");
-            const dados = snap.val() || {};
-            let total = 0;
-            Object.values(dados).forEach(thread => { Object.values(thread || {}).forEach(m => { if (m.de === "aluno" && !m.lido) total++; }); });
-            if (total > 0) { badge.textContent = total > 99 ? "99+" : String(total); badge.classList.remove("hidden"); }
-            else badge.classList.add("hidden");
-        } catch(e) { badge.classList.add("hidden"); }
-    }
-
-    function renderizarPainelMensagens() {
-        const container = document.getElementById("msg-painel-lista");
-        if (!container) return;
-        if (!msgPainelThreads.length) { container.innerHTML = `<div class="msg-painel-vazio">📭 Nenhuma mensagem ainda.</div>`; return; }
-        let html = "";
-        msgPainelThreads.forEach(t => {
-            const expandida = t._expandida;
-            const dataUltima = formatarDataHoraMsg(t.ultima?.data);
-            const preview = ((t.ultima?.texto || "").slice(0, 80)) + ((t.ultima?.texto || "").length > 80 ? "…" : "");
-            html += `<div class="msg-painel-thread ${t.naoLidas > 0 ? "nao-lida" : ""} ${expandida ? "expandida" : ""}" data-chave="${t.chave}">`;
-            html += `<div class="msg-painel-thread-cabecalho" onclick="toggleThreadPainel('${t.chave}')"><div class="msg-painel-thread-info"><span class="msg-painel-thread-nome">${escaparHtml(t.nome)}</span><span class="msg-painel-thread-turma">Turma ${escaparHtml(t.turma)}</span><div class="msg-painel-thread-preview">${escaparHtml(preview)}</div></div><div class="msg-painel-thread-meta"><span class="msg-painel-thread-data">${dataUltima}</span>${t.naoLidas > 0 ? `<span class="msg-painel-thread-badge">${t.naoLidas}</span>` : ""}</div></div>`;
-            if (expandida) {
-                html += `<div class="msg-painel-thread-corpo"><div class="msg-painel-bolhas">`;
-                t.mensagens.forEach(m => {
-                    const ehAluno = m.de === "aluno";
-                    const cls = ehAluno ? "aluno" : "professor";
-                    html += `<div class="msg-bolha ${cls}">`;
-                    if (ehAluno && m.categoriaLabel) html += `<span class="msg-bolha-categoria">${m.categoriaIcone} ${escaparHtml(m.categoriaLabel)}</span>`;
-                    html += `<div class="msg-bolha-meta">${ehAluno ? escaparHtml(m.nome || t.nome) : "Você"} · ${formatarHoraRelativa(m.data)}</div>`;
-                    html += `<div>${escaparHtml(m.texto || "").replace(/\n/g, "<br>")}</div></div>`;
-                });
-                html += `</div><textarea id="msg-painel-resposta-${t.chave}" class="msg-textarea" placeholder="Responder…" maxlength="${MSG_MAX_CHARS}"></textarea><div class="msg-painel-acoes"><button class="msg-enviar" onclick="responderThreadPainel('${escaparHtml(t.nome)}','${escaparHtml(t.turma)}')">📨 Enviar</button><button class="btn-excluir-conv" onclick="excluirConversa('${escaparHtml(t.nome)}','${escaparHtml(t.turma)}')">🗑️ Excluir</button></div>`;
-                if (t.temBloqueio) html += `<div class="msg-painel-acoes uma-coluna" style="margin-top:6px;"><button class="btn-liberar" onclick="liberarAcessoDeAluno('${escaparHtml(t.nome)}','${escaparHtml(t.turma)}')">🔓 Liberar acesso</button></div>`;
-                html += `</div>`;
-            }
-            html += `</div>`;
-        });
-        container.innerHTML = html;
-    }
-
-    async function toggleThreadPainel(chave) {
-        const t = msgPainelThreads.find(x => x.chave === chave);
-        if (!t) return;
-        t._expandida = !t._expandida;
-        if (t._expandida && t.naoLidas > 0) {
-            const updates = {};
-            t.mensagens.forEach(m => { if (m.de === "aluno" && !m.lido) updates[`${chave}/${m._id}/lido`] = true; });
-            try { await database.ref(CAMINHO_MENSAGENS).update(updates); } catch(e) {}
-            t.naoLidas = 0;
-        }
-        renderizarPainelMensagens();
-        atualizarBadgeMsgPainel();
-    }
-
-    async function responderThreadPainel(nome, turma) {
-        if (!exigirProfessorAutenticado()) return;
-        const chave = chaveMsgThread(nome, turma);
-        const ta = document.getElementById(`msg-painel-resposta-${chave}`);
-        const texto = (ta?.value || "").trim();
-        if (!texto) { notificar("Escreva uma resposta.", "aviso"); return; }
-        const id = `msg_${Date.now()}_${Math.random().toString(36).slice(2,6)}`;
-        try {
-            await database.ref(`${CAMINHO_MENSAGENS}/${chave}/${id}`).set({ de: "professor", texto, data: new Date().toISOString(), lido: false });
-            if (ta) ta.value = "";
-            notificar("Resposta enviada!", "sucesso");
-            await carregarMensagensPainel();
-        } catch(e) { notificar("Não foi possível enviar.", "erro"); }
-    }
-
-    async function liberarAcessoDeAluno(nome, turma) {
-        if (!exigirProfessorAutenticado()) return;
-        if (!confirm(`Liberar o acesso de ${nome} (Turma ${turma})?`)) return;
-        const chave = chaveVinculo(nome, turma);
-        try {
-            await database.ref(`${CAMINHO_VINCULOS}/${chave}`).remove();
-            const id = `msg_${Date.now()}_${Math.random().toString(36).slice(2,6)}`;
-            await database.ref(`${CAMINHO_MENSAGENS}/${chaveMsgThread(nome, turma)}/${id}`).set({ de: "professor", texto: "✅ Acesso liberado! Boa sorte! 🏆", data: new Date().toISOString(), lido: false });
-            notificar(`Acesso de ${nome} liberado!`, "sucesso", 4000);
-            await carregarMensagensPainel();
-        } catch(e) { notificar("Não foi possível liberar.", "erro"); }
-    }
-
-    async function excluirConversa(nome, turma) {
-        if (!exigirProfessorAutenticado()) return;
-        if (!confirm(`Excluir conversa com ${nome}?`)) return;
-        try {
-            await database.ref(`${CAMINHO_MENSAGENS}/${chaveMsgThread(nome, turma)}`).remove();
-            notificar("Conversa excluída.", "sucesso");
-            await carregarMensagensPainel();
-        } catch(e) { notificar("Não foi possível excluir.", "erro"); }
-    }
-
-    async function liberarAcessoManual() {
-        if (!exigirProfessorAutenticado()) return;
-        const nomeRaw = (document.getElementById("liberar-nome")?.value || "").trim();
-        const turmaRaw = (document.getElementById("liberar-turma")?.value || "").trim();
-        const res = document.getElementById("liberar-resultado");
-        const vv = validarNomeCompleto(nomeRaw);
-        if (!vv.ok) { if (res) res.innerHTML = `❌ <strong>${escaparHtml(vv.motivo)}</strong>`; return; }
-        const nome = vv.normalizado, turma = turmaRaw;
-        if (!turma) { if (res) res.innerHTML = `❌ <strong>Informe a turma.</strong>`; return; }
-        try {
-            const v = await obterVinculo(nome, turma);
-            if (!v) { if (res) res.innerHTML = `⚠️ Sem vínculo para <strong>${escaparHtml(nome)}</strong>.`; return; }
-            await database.ref(`${CAMINHO_VINCULOS}/${chaveVinculo(nome, turma)}`).remove();
-            if (res) res.innerHTML = `✅ Vínculo de <strong>${escaparHtml(nome)}</strong> liberado!`;
-            notificar(`Acesso liberado: ${nome}`, "sucesso", 4000);
-        } catch(e) { if (res) res.innerHTML = `❌ Erro ao liberar.`; }
-    }
-    // ▲▲▲ FIM [19.14]
 
     // ▼▼▼ [19.15] Modal Consentimento Retroativo (LGPD) ───────────────
     function fecharConsentimentoRetroativo(e) {
