@@ -1,7 +1,7 @@
 /**
  * maratona/maratona.js
  * Copa da Tabuada CEIB 2026 · Módulo "Maratona com Barreiras"
- * Versão do módulo: 1.0.4 (Refatorado)
+ * Versão do módulo: 1.0.4 (Correção Crítica de Progresso de Blocos)
  */
 
 // ▼▼▼ [M.01] Núcleo: constantes, helpers, validação ─────────────── INÍCIO ───
@@ -698,6 +698,7 @@ async function _buscarRankingBloco(S, blocoId, novoTempo, numBloco) {
 }
 // ▲▲▲ FIM [M.07]
 
+
 // ▼▼▼ [M.08] Tela de resultado final ───────────────────────────── INÍCIO ───
 async function _renderizarResultado(S) {
     if (!S.vivo) return;
@@ -722,7 +723,7 @@ async function _renderizarResultado(S) {
             <div class="maratona-resultado-bloco">
                 <div class="maratona-resultado-subtitulo">Tempos e Posições por bloco</div>
                 <div class="maratona-resultado-lista" id="maratona-lista-blocos-res" style="display:flex; flex-direction:column; gap:8px;">
-                    ${S.temposBlocos.map((t, i) => `<div class="maratona-resultado-linha" id="linha-bloco-${i}"><span style="flex:1;">Bloco ${i + 1} (Fator ${i + 2})</span><strong style="color:var(--neon-gold); margin-right:12px;">${_formatarTempo(t)}</strong><span class="maratona-posicao-bloco" id="pos-bloco-${i}" style="color:var(--neon-cyan); font-weight:800; font-size:12px;">⏳...</span></div>`).join("")}
+                    ${S.temposBlocos.map((t, i) => `<div class="maratona-resultado-linha" id="linha-bloco-${i}"><span style="flex:1;">Bloco ${i + 1} (Fator ${i + 2})</span><strong style="color:var(--m-gold); margin-right:12px;">${_formatarTempo(t)}</strong><span class="maratona-posicao-bloco" id="pos-bloco-${i}" style="color:var(--m-cyan); font-weight:800; font-size:12px;">⏳...</span></div>`).join("")}
                 </div>
             </div>
             ${_renderizarTropecos(S.errosTropecos)}
@@ -1146,17 +1147,46 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
 // ▲▲▲ FIM [M.21]
 
 
-// ▼▼▼ [M.22-B] Função de Teste de Fogos para o Painel do Professor ─── INÍCIO ───
-export function testarFogosPainel(btn) {
-  if (typeof window.maratonaDispararFogos !== 'function') return;
-  window.maratonaDispararFogos(5);
-  if (btn) {
-    const textoOriginal = btn.dataset.textoOriginal || btn.textContent || '🧪 Testar Fogos';
-    btn.dataset.textoOriginal = textoOriginal;
-    btn.textContent = '🎆 Fogos!';
-    setTimeout(() => { btn.textContent = textoOriginal; }, 1800);
+// ▼▼▼ [M.22-B] Botão "Testar Fogos" no Painel ─── INÍCIO ───
+(function maratonaTestarFogos() {
+  if (window.__maratonaTestarFogosOK) return;
+  window.__maratonaTestarFogosOK = true;
+
+  var SELETOR_PAINEL = '[id*="painel" i],[id*="professor" i],[class*="painel" i],[class*="professor" i],[id*="admin" i],[class*="admin" i]';
+
+  function sincronizar() {
+    var painel = null;
+    var lista = document.querySelectorAll(SELETOR_PAINEL);
+    for (var i = 0; i < lista.length; i++) {
+      if (lista[i].offsetParent !== null && lista[i].getBoundingClientRect().width > 200) {
+        painel = lista[i];
+        break;
+      }
+    }
+    
+    var btnExistente = document.getElementById('maratona-btn-testar-fogos');
+    
+    if (painel && !btnExistente) {
+      var b = document.createElement('button');
+      b.id = 'maratona-btn-testar-fogos';
+      b.type = 'button';
+      b.textContent = '🧪 Testar Fogos';
+      b.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:100000;padding:12px 18px;border-radius:999px;border:2px solid #FFD700;background:linear-gradient(135deg,#1a1a2e,#16213e);color:#FFD700;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 6px 22px rgba(255,215,0,.35);';
+      b.onclick = function() {
+        if (typeof window.maratonaDispararFogos === 'function') {
+          window.maratonaDispararFogos(5);
+          b.textContent = '🎆 Fogos!';
+          setTimeout(function() { b.textContent = '🧪 Testar Fogos'; }, 1800);
+        }
+      };
+      document.body.appendChild(b);
+    } else if (!painel && btnExistente) {
+      btnExistente.remove();
+    }
   }
-}
+
+  setInterval(sincronizar, 1000);
+})();
 // ▲▲▲ FIM [M.22-B]
 
 // ▼▼▼ [M.29-B] INÍCIO — Ferramenta de Comparação (Duelo de Tempos) ───
@@ -1448,10 +1478,8 @@ export async function renderizarHallDaFama(container, app) {
               const fA = parseInt(opKey.split('x')[0]);
               if (![2, 3, 4, 5].includes(fA)) return;
               const hist = data.historico || [];
-              const est = typeof app.estadoDaOperacao === 'function'
-                ? app.estadoDaOperacao(hist)
-                : 'cinza';
-              if (est === 'verde') verdes++;
+              const s = _statsDaOperacaoMaratona(hist);
+              if (s.tentativas >= 5 && s.taxa >= 0.90) verdes++;
           });
           
           const partidaRef = todasPartidasHist.find(p => p.nome && app.chaveAluno(p.nome, p.turma) === key);
@@ -1957,6 +1985,29 @@ window.abrirAlbumMaratonaModal = async function() {
 
 // ▼▼▼ [M.32] Mapa de Tabuadas da Maratona ────────────────── INÍCIO ───
 
+const MAPA_JANELA_AVALIACAO_MARATONA = 10;
+const LIMIAR_DOMINIO_MARATONA = 0.90;
+const LIMIAR_QUASE_MARATONA = 0.80;
+const LIMIAR_DESENV_MARATONA = 0.60;
+
+function _statsDaOperacaoMaratona(historico) {
+    const lista = (historico || []).slice(-MAPA_JANELA_AVALIACAO_MARATONA);
+    const tentativas = lista.length;
+    if (tentativas === 0) return { tentativas: 0, acertos: 0, taxa: 0 };
+    const acertos = lista.filter(r => r.acertou).length;
+    return { tentativas, acertos, taxa: acertos / tentativas };
+}
+
+function _estadoDaOperacaoMaratona(historico, minTent = 5) {
+    const s = _statsDaOperacaoMaratona(historico);
+    if (s.tentativas === 0) return "cinza";
+    if (s.taxa < LIMIAR_DESENV_MARATONA) return "vermelho";
+    if (s.taxa < LIMIAR_QUASE_MARATONA) return "amarelo";
+    if (s.taxa < LIMIAR_DOMINIO_MARATONA) return "azul";
+    if (s.tentativas >= minTent) return "verde";
+    return "cinza-parcial";
+}
+
 window.abrirMapaMaratonaModal = async function() {
     const app = window.copaApp;
     if (!app || !app.database) return;
@@ -2002,8 +2053,8 @@ window.abrirMapaMaratonaModal = async function() {
         for (let b = 1; b <= 10; b++) {
             const k = `${a}x${b}`;
             const hist = mapaDados[k] ? mapaDados[k].historico : [];
-            const est = typeof app.estadoDaOperacao === "function" ? app.estadoDaOperacao(hist) : "cinza";
-            const s = typeof app.statsDaOperacao === "function" ? app.statsDaOperacao(hist) : { tentativas: 0, acertos: 0, taxa: 0 };
+            const est = _estadoDaOperacaoMaratona(hist);
+            const s = _statsDaOperacaoMaratona(hist);
             const tentTxt = s.tentativas > 0 ? `<span style="position:absolute;bottom:2px;right:4px;font-size:9px;opacity:0.7;">${s.tentativas}</span>` : "";
             
             html += `<td class="maratona-mapa-celula ${est}" style="position:relative; cursor:help;" title="${a}x${b} · ${s.acertos}/${s.tentativas} acertos">
