@@ -999,3 +999,164 @@ window.definirEstadoGlobal = definirEstadoGlobal;
 window.renderizarPainelEstadoGlobal = renderizarPainelEstadoGlobal;
 window.aplicarEstadoGlobalNaHome = aplicarEstadoGlobalNaHome;
 // ▲▲▲ FIM Gestão dos 3 Estados Globais
+// ═══════════════════════════════════════════════════════════════════════
+// ⭐ SALÃO DAS LENDAS — RECORDES HISTÓRICOS BLINDADOS CONTRA RESET
+// ═══════════════════════════════════════════════════════════════════════
+
+const CAMINHO_SALAO_LENDAS = "copa_salao_lendas";
+
+// Calcula há quanto tempo o recorde está ativo (invicto)
+function calcularTempoInvencivel(timestampConquista) {
+    if (!timestampConquista) return "Ativo recentemente";
+    const diffMs = Date.now() - timestampConquista;
+    const segundos = Math.floor(diffMs / 1000);
+    const minutos = Math.floor(segundos / 60);
+    const horas = Math.floor(minutos / 60);
+    const dias = Math.floor(horas / 24);
+
+    if (dias > 0) {
+        const hResto = horas % 24;
+        return `🛡️ Invicto há ${dias} ${dias === 1 ? "dia" : "dias"} e ${hResto}h`;
+    }
+    if (horas > 0) {
+        const mResto = minutos % 60;
+        return `🛡️ Invicto há ${horas}h e ${mResto}min`;
+    }
+    return `🛡️ Recorde recente (${Math.max(1, minutos)} min atrás)`;
+}
+
+// Verifica se a partida bate o recorde da turma ou absoluto da escola
+async function verificarEAtualizarSalaoLendas(resultado) {
+    // Regra de ouro do recorde principal: 20 acertos (100%) obrigatórios para a Copa
+    if (!resultado || Number(resultado.acertos) !== 20 || Number(resultado.erros) > 0) return;
+    
+    const db = (typeof database !== "undefined") ? database : (window.copaApp ? window.copaApp.database : null);
+    if (!db) return;
+
+    const modalidade = resultado.modalidade || "0-10";
+    const turma = resultado.turma;
+    const nome = resultado.nome;
+    const tempoMs = Number(resultado.tempoMedio) ? Number(resultado.tempoMedio) * 1000 : (Number(resultado.tempoTotalMs) || 0);
+    
+    if (!turma || !nome || tempoMs <= 0) return;
+
+    const refTurma = db.ref(`${CAMINHO_SALAO_LENDAS}/${modalidade}/turmas/${turma}`);
+    const refAbsoluto = db.ref(`${CAMINHO_SALAO_LENDAS}/${modalidade}/absoluto_escola`);
+
+    const agora = Date.now();
+
+    try {
+        // 1. Atualizar recorde da Turma
+        await refTurma.transaction((atual) => {
+            if (!atual || !atual.tempoMs || tempoMs < atual.tempoMs) {
+                return {
+                    nome,
+                    turma,
+                    tempoMs,
+                    pontos: Number(resultado.pontos) || 0,
+                    timestampConquista: agora,
+                    dataIso: new Date().toISOString()
+                };
+            }
+            return; // Mantém o recorde anterior se o novo não for menor
+        });
+
+        // 2. Atualizar recorde Absoluto da Escola (Recordista Geral da modalidade)
+        await refAbsoluto.transaction((atual) => {
+            if (!atual || !atual.tempoMs || tempoMs < atual.tempoMs) {
+                return {
+                    nome,
+                    turma,
+                    tempoMs,
+                    pontos: Number(resultado.pontos) || 0,
+                    timestampConquista: agora,
+                    dataIso: new Date().toISOString()
+                };
+            }
+            return;
+        });
+    } catch (e) {
+        console.warn("[Salao Lendas] Falha ao atualizar recorde:", e);
+    }
+}
+
+// Renderiza o card do Salão das Lendas na Home do Aluno
+async function renderizarSalaoLendasHome(modalidadeFoco = "0-10") {
+    const container = document.getElementById("salao-lendas-home-container");
+    if (!container) return;
+
+    try {
+        const db = (typeof database !== "undefined") ? database : (window.copaApp ? window.copaApp.database : null);
+        if (!db) { container.innerHTML = ""; return; }
+
+        const turmaAluno = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
+        
+        const snap = await db.ref(`${CAMINHO_SALAO_LENDAS}/${modalidadeFoco}`).once("value");
+        const dados = snap.val() || {};
+        const absoluto = dados.absoluto_escola;
+        const turmasRecordes = dados.turmas || {};
+
+        if (!absoluto && Object.keys(turmasRecordes).length === 0) {
+            container.innerHTML = `
+                <div class="home-card" style="border-left: 4px solid var(--neon-gold); background: linear-gradient(160deg, rgba(19,42,71,0.9) 0%, rgba(15,35,64,0.9) 100%);">
+                    <div class="home-card-titulo">⭐ Salão das Lendas</div>
+                    <div class="home-empty-msg">Nenhum recorde de 20/20 registrado nesta modalidade ainda. Seja o primeiro Imortal!</div>
+                </div>
+            `;
+            return;
+        }
+
+        let htmlAbsoluto = "";
+        if (absoluto) {
+            const tempoAbs = (absoluto.tempoMs / 1000).toFixed(2);
+            const invencivelAbs = calcularTempoInvencivel(absoluto.timestampConquista);
+            htmlAbsoluto = `
+                <div style="background: linear-gradient(135deg, rgba(251,191,36,0.2) 0%, rgba(217,119,6,0.1) 100%); border: 1px solid rgba(251,191,36,0.5); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; text-align: left;">
+                    <div style="font-size: 10.5px; font-weight: 900; color: var(--neon-gold); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px;">👑 RECORDE ABSOLUTO DA ESCOLA</div>
+                    <div style="font-size: 16px; font-weight: 900; color: #fff; display: flex; justify-content: space-between; align-items: baseline;">
+                        <span>${escaparHtml(absoluto.nome)} <small style="color:var(--text-secondary);">(Turma ${escaparHtml(absoluto.turma)})</small></span>
+                        <span style="color: var(--neon-gold); font-size: 18px;">${tempoAbs}s</span>
+                    </div>
+                    <div style="font-size: 11px; color: #fde68a; margin-top: 4px; font-weight: 700;">${invencivelAbs}</div>
+                </div>
+            `;
+        }
+
+        let htmlTurma = "";
+        if (turmaAluno && turmasRecordes[turmaAluno]) {
+            const recT = turmasRecordes[turmaAluno];
+            const tempoT = (recT.tempoMs / 1000).toFixed(2);
+            const invencivelT = calcularTempoInvencivel(recT.timestampConquista);
+            htmlTurma = `
+                <div style="background: rgba(10,22,40,0.5); border: 1px solid rgba(56,189,248,0.2); border-radius: 10px; padding: 10px 12px; text-align: left;">
+                    <div style="font-size: 10px; font-weight: 800; color: var(--neon-cyan); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px;">🏫 RECORDE DA SUA TURMA (${turmaAluno})</div>
+                    <div style="font-size: 14px; font-weight: 800; color: #fff; display: flex; justify-content: space-between; align-items: baseline;">
+                        <span>${escaparHtml(recT.nome)}</span>
+                        <span style="color: var(--neon-cyan);">${tempoT}s</span>
+                    </div>
+                    <div style="font-size: 10.5px; color: var(--text-secondary); margin-top: 2px;">${invencivelT}</div>
+                </div>
+            `;
+        } else if (turmaAluno) {
+            htmlTurma = `
+                <div style="background: rgba(10,22,40,0.3); border: 1px dashed rgba(148,163,184,0.3); border-radius: 10px; padding: 10px 12px; text-align: left; font-size: 12px; color: var(--text-muted);">
+                    🏫 Turma ${turmaAluno}: Nenhum recorde de 20/20 ainda. A vaga de Imortal está aberta!
+                </div>
+            `;
+        }
+
+        container.innerHTML = `
+            <div class="home-card" style="border-left: 4px solid var(--neon-gold); background: linear-gradient(160deg, rgba(19,42,71,0.9) 0%, rgba(15,35,64,0.9) 100%);">
+                <div class="home-card-titulo">
+                    <span>⭐ Salão das Lendas</span>
+                    <span style="font-size: 10px; background: rgba(251,191,36,0.2); color: var(--neon-gold); padding: 2px 6px; border-radius: 8px;">PERMANENTE</span>
+                </div>
+                ${htmlAbsoluto}
+                ${htmlTurma}
+            </div>
+        `;
+    }
+
+    window.verificarEAtualizarSalaoLendas = verificarEAtualizarSalaoLendas;
+    window.renderizarSalaoLendasHome = renderizarSalaoLendasHome;
+// ▲▲▲ FIM Salão das Lendas
