@@ -1,3 +1,7 @@
+// ═══════════════════════════════════════════════════════════════════════
+// COPA DA TABUADA CEIB 2026 — MÓDULO OLIMPÍADAS (CORRIDAS E ESTADOS)
+// ═══════════════════════════════════════════════════════════════════════
+
 const CAMINHO_CORRIDAS = "copa_olimpiadas";
 const CAMINHO_ESTADO_GLOBAL = "config/estado_global_competicoes";
 
@@ -12,81 +16,86 @@ const CORRIDA_DISTANCIAS = {
 
 let corridaEstado = null;
 
+// --- FUNÇÕES DE CORRIDA ---
+
+async function abrirCorrida() {
+    const nome = typeof obterNomeSalvoAluno === "function" ? obterNomeSalvoAluno() : null;
+    const turma = typeof obterTurmaSalvaAluno === "function" ? obterTurmaSalvaAluno() : null;
+    if (!nome || !turma) {
+        if (typeof notificar === "function") notificar("Identifique-se primeiro.", "aviso");
+        if (typeof mostrarTela === "function") mostrarTela("tela-single");
+        return;
+    }
+    _mostrarViewCorrida("selecao");
+    if (typeof mostrarTela === "function") mostrarTela("tela-corrida");
+}
+
+function _mostrarViewCorrida(viewId) {
+    ["selecao", "jogo", "resultado"].forEach(id => {
+        document.getElementById(`corrida-view-${id}`)?.classList.toggle("hidden", id !== viewId);
+    });
+}
+
+function selecionarTipoCorrida(tipo) {
+    document.getElementById("btn-tipo-tempo")?.classList.toggle("ativa", tipo === "tempo");
+    document.getElementById("btn-tipo-distancia")?.classList.toggle("ativa", tipo !== "tempo");
+    document.getElementById("corrida-dists-tempo")?.classList.toggle("hidden", tipo !== "tempo");
+    document.getElementById("corrida-dists-distancia")?.classList.toggle("hidden", tipo === "tempo");
+}
+
+function iniciarCorrida(distanciaId) {
+    const cfg = CORRIDA_DISTANCIAS[distanciaId];
+    if (!cfg) return;
+    corridaEstado = { distanciaId, distancia: cfg, ativa: true, acertos: 0, erros: 0, totalRespondidas: 0 };
+    _mostrarViewCorrida("jogo");
+}
+
+function finalizarCorrida(motivo) {
+    if (!corridaEstado) return;
+    corridaEstado.ativa = false;
+    _mostrarViewCorrida("resultado");
+}
+
 // --- FUNÇÕES DE ESTADO GLOBAL ---
 
 async function definirEstadoGlobal(novoEstado) {
     if (typeof exigirProfessorAutenticado === "function" && !exigirProfessorAutenticado()) return;
-    
-    const rotulos = {
-        "hub": "Hub Livre (Arcade)",
-        "foco_copa": "Foco Exclusivo na Copa",
-        "foco_olimpiadas": "Foco Exclusivo nas Olimpíadas",
-        "foco_maratona": "Foco Exclusivo na Maratona",
-        "pausa": "Pausa Geral"
-    };
-
-    if (!confirm(`⚠️ Mudar estado global para: ${rotulos[novoEstado]}\n\nContinuar?`)) return;
-
+    if (!confirm(`⚠️ Mudar estado para: ${novoEstado}. Continuar?`)) return;
     try {
         const db = (typeof database !== "undefined") ? database : (window.copaApp ? window.copaApp.database : null);
-        if (!db) throw new Error("Database não inicializado");
-
-        await db.ref(CAMINHO_ESTADO_GLOBAL).set({
-            estado: novoEstado,
-            atualizadoEm: Date.now()
-        });
-
-        if (typeof notificar === "function") notificar(`✅ Estado alterado para: ${rotulos[novoEstado]}`, "sucesso", 5000);
+        await db.ref(CAMINHO_ESTADO_GLOBAL).set({ estado: novoEstado, atualizadoEm: Date.now() });
+        if (typeof notificar === "function") notificar(`Estado alterado para ${novoEstado}`, "sucesso");
         renderizarPainelEstadoGlobal();
     } catch (e) {
-        console.error("[Estado Global] Falha:", e);
-        if (typeof notificar === "function") notificar("❌ Erro ao alterar estado.", "erro");
+        if (typeof notificar === "function") notificar("Erro ao salvar estado.", "erro");
     }
 }
 
 async function renderizarPainelEstadoGlobal() {
-    const statusEl = document.getElementById("status-estado-global");
     try {
         const db = (typeof database !== "undefined") ? database : (window.copaApp ? window.copaApp.database : null);
-        if (!db) return;
-
         const snap = await db.ref(CAMINHO_ESTADO_GLOBAL).once("value");
         const atual = (snap.val() || { estado: "hub" }).estado;
-
-        ["hub", "copa", "olimpiadas", "maratona", "pausa"].forEach(id => {
-            const btn = document.getElementById(`btn-estado-${id}`);
-            if (!btn) return;
-            const valor = (id === "copa") ? "foco_copa" : (id === "olimpiadas") ? "foco_olimpiadas" : (id === "maratona") ? "foco_maratona" : id;
-            if (atual === valor) {
-                btn.className = "botao-verde";
-            } else {
-                btn.className = (id === "pausa") ? "botao-forcar" : "botao-secundario";
-            }
-        });
-
+        const statusEl = document.getElementById("status-estado-global");
         if (statusEl) statusEl.textContent = `🌟 Estado atual: ${atual}`;
-    } catch (e) {
-        console.error("[Estado Global] Falha ao renderizar painel:", e);
-    }
+    } catch (e) {}
 }
 
 async function aplicarEstadoGlobalNaHome() {
     try {
         const db = (typeof database !== "undefined") ? database : (window.copaApp ? window.copaApp.database : null);
-        if (!db) return;
-
         const snap = await db.ref(CAMINHO_ESTADO_GLOBAL).once("value");
         const estado = (snap.val() || { estado: "hub" }).estado;
-
         if (estado === "pausa") {
             const ctn = document.getElementById("acao-principal-container");
-            if (ctn) ctn.innerHTML = `<div class="home-modalidades-card" style="text-align:center; padding:40px;">⏸️ Competições em Pausa</div>`;
+            if (ctn) ctn.innerHTML = `<div style="text-align:center; padding:40px;">⏸️ Competições em Pausa</div>`;
         }
-    } catch (e) {
-        console.warn("[Estado Global] Falha na home:", e);
-    }
+    } catch (e) {}
 }
 
+window.abrirCorrida = abrirCorrida;
+window.iniciarCorrida = iniciarCorrida;
+window.selecionarTipoCorrida = selecionarTipoCorrida;
 window.definirEstadoGlobal = definirEstadoGlobal;
 window.renderizarPainelEstadoGlobal = renderizarPainelEstadoGlobal;
 window.aplicarEstadoGlobalNaHome = aplicarEstadoGlobalNaHome;
