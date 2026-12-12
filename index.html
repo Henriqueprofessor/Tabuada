@@ -9533,7 +9533,9 @@ table td { border-bottom-color: rgba(148, 163, 184, 0.15) !important; }
                 <div class="home-skeleton-bar longa"></div>
             </div>
         </div>
-
+<!-- ▼▼▼ SALÃO DAS LENDAS (⭐) · RECORDES HISTÓRICOS BLINDADOS ▼▼▼ -->
+        <div id="salao-lendas-home-container" style="margin-bottom: 14px;"></div>
+        <!-- ▲▲▲ FIM SALÃO DAS LENDAS ▲▲▲ -->
         <div id="mapa-home-container">
             <div class="home-skeleton-home-card" aria-hidden="true">
                 <div class="home-skeleton-bar titulo"></div>
@@ -18581,8 +18583,7 @@ function abrirBuscarAlunoComMeusDados() {
         });
     }
 
-    function mostrarTela(id) {
-        // ⚠️ A lista completa de TODAS as telas que devem ser escondidas
+function mostrarTela(id) {
         const telas = [
             "tela-inicial", "tela-single", "tela-jogo", "tela-resultado", 
             "tela-ranking", "tela-perfil", "tela-desempenho", "tela-painel", 
@@ -18615,6 +18616,11 @@ function abrirBuscarAlunoComMeusDados() {
             preencherHomeEsports();
             renderizarMapaHome();
             injetarBotaoMaratonaNaHome(); 
+            
+            // ▼ CHAMADA ADICIONADA PARA O SALÃO DAS LENDAS (⭐) ▼
+            if (typeof renderizarSalaoLendasHome === "function") {
+                renderizarSalaoLendasHome(typeof modalidadeAtual !== "undefined" ? modalidadeAtual : "0-10");
+            }
         }
         if (id === "tela-ranking") {
             atualizarDisplayUltimaSincronizacao();
@@ -19258,13 +19264,10 @@ function abrirBuscarAlunoComMeusDados() {
     }
 
     // --- Finalização da Partida ---
-    async function finalizarCircuito() {
+async function finalizarCircuito() {
         if (finalizando) return;
         finalizando = true; jogoAtivo = false;
         
-        // F1 (Bloco 10) — reset defensivo: Bloco 8 reseta no início da partida;
-        // este guard garante comportamento per-partida mesmo se Bloco 8
-        // ainda não foi aplicado.
         if (!modoTreino && !treinoAnonimo) jaTocouFanfarraLider = false;
         
         _homeMapaCache = null;
@@ -19370,7 +19373,6 @@ function abrirBuscarAlunoComMeusDados() {
             if (etapaAtual.fimPrevistoEm && Date.now() > etapaAtual.fimPrevistoEm) foraDoPrazo = true;
         } catch(e) { console.warn("Falha ao validar prazo da etapa:", e); }
 
-        // Chama a tela de splash
         mostrarSplashPosicao();
 
         let posicaoFinal = null;
@@ -19400,6 +19402,16 @@ function abrirBuscarAlunoComMeusDados() {
 
             const melhor = await salvarResultado(resultado);
 
+            // ▼ VERIFICAÇÃO AUTOMÁTICA PARA O SALÃO DAS LENDAS (⭐) ▼
+            try {
+                if (typeof verificarEAtualizarSalaoLendas === "function") {
+                    await verificarEAtualizarSalaoLendas(resultado);
+                }
+            } catch (e) {
+                console.warn("[Salão das Lendas] Erro ao atualizar recorde:", e);
+            }
+            // ▲
+
             if (melhor === null) {
                 await incrementarMapaAluno(resultado.nome, resultado.turma, resultado.modalidade, resultado.desempenhoOperacoes);
                 await preencherResultadoParcial(resultado);
@@ -19418,25 +19430,14 @@ function abrirBuscarAlunoComMeusDados() {
             
             posicaoFinal = await preencherResultado(melhor, resultado, posicaoAntes);
             
-            // Atualiza a tela de splash com a posição
             atualizarSplashPosicao(posicaoFinal || "—");
 
-            // ▼ Experiência F1 — Splash de bandeirada (Bloco 10)
-            // Envolve a transição para a tela de resultado: mostra a
-            // bandeira quadriculada + "CRUZANDO A LINHA" por 1 segundo
-            // (200ms em prefers-reduced-motion). O splash de posição
-            // fica por baixo (z 9000 vs 9999) e volta a aparecer
-            // quando a bandeirada desaparece.
             try {
                 mostrarSplashBandeirada();
                 const reduzido = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                // ⚠️ Duração: 1 segundo (200ms em prefers-reduced-motion)
                 await new Promise(r => setTimeout(r, reduzido ? 200 : 1000));
                 esconderSplashBandeirada();
-            } catch(e) {
-                console.warn("F1 splash bandeirada:", e);
-            }
-            // ▲
+            } catch(e) {}
 
             mostrarTela("tela-resultado");
             
@@ -19449,6 +19450,13 @@ function abrirBuscarAlunoComMeusDados() {
             try {
                 await salvarPartida(resultado);
                 const melhor = await salvarResultado(resultado);
+                
+                try {
+                    if (typeof verificarEAtualizarSalaoLendas === "function") {
+                        await verificarEAtualizarSalaoLendas(resultado);
+                    }
+                } catch(err) {}
+
                 await incrementarMapaAluno(resultado.nome, resultado.turma, resultado.modalidade, resultado.desempenhoOperacoes);
                 if (melhor === null) await preencherResultadoParcial(resultado);
                 else await preencherResultado(melhor, resultado, null);
