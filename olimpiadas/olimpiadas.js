@@ -855,3 +855,147 @@ window.abrirModalComoFuncionaRankingCorrida = abrirModalComoFuncionaRankingCorri
 window.fecharModalComoFuncionaRankingCorrida = fecharModalComoFuncionaRankingCorrida;
 window.obterRankingCorrida = obterRankingCorrida;
 window.CORRIDA_DISTANCIAS = CORRIDA_DISTANCIAS;
+// ▼▼▼ Gestão dos 3 Estados Globais ──────────────────────────────────────
+const CAMINHO_ESTADO_GLOBAL = "config/estado_global_competicoes";
+
+async function definirEstadoGlobal(novoEstado) {
+    if (typeof exigirProfessorAutenticado === "function" && !exigirProfessorAutenticado()) return;
+    
+    const rotulos = {
+        "hub": "Hub Livre (Arcade)",
+        "foco_copa": "Foco Exclusivo na Copa",
+        "foco_olimpiadas": "Foco Exclusivo nas Olimpíadas",
+        "foco_maratona": "Foco Exclusivo na Maratona",
+        "pausa": "Pausa Geral"
+    };
+
+    if (!confirm(`⚠️ Mudar estado global para:\n\n👉 ${rotulos[novoModo || novoEstado]}\n\nIsso atualizará a tela de todos os alunos instantaneamente. Continuar?`)) return;
+
+    try {
+        const db = (typeof database !== "undefined") ? database : (window.copaApp ? window.copaApp.database : null);
+        if (!db) throw new Error("Database não inicializado");
+
+        await db.ref(CAMINHO_ESTADO_GLOBAL).set({
+            estado: novoEstado,
+            atualizadoEm: Date.now()
+        });
+
+        if (typeof notificar === "function") notificar(`✅ Estado alterado para: ${rotulos[novoEstado]}`, "sucesso", 5000);
+        renderizarPainelEstadoGlobal();
+    } catch (e) {
+        console.warn("[Estado Global] Falha ao salvar:", e);
+        if (typeof notificar === "function") notificar("❌ Erro ao alterar estado global.", "erro");
+    }
+}
+
+async function renderizarPainelEstadoGlobal() {
+    try {
+        const db = (typeof database !== "undefined") ? database : (window.copaApp ? window.copaApp.database : null);
+        if (!db) return;
+
+        const snap = await db.ref(CAMINHO_ESTADO_GLOBAL).once("value");
+        const dados = snap.val() || { estado: "hub" };
+        const atual = dados.estado || "hub";
+
+        ["hub", "copa", "olimpiadas", "maratona", "pausa"].forEach(id => {
+            const btn = document.getElementById(`btn-estado-${id}`);
+            if (!btn) return;
+            const corresponde = (id === "hub" && atual === "hub") ||
+                                (id === "copa" && atual === "foco_copa") ||
+                                (id === "olimpiadas" && atual === "foco_olimpiadas") ||
+                                (id === "maratona" && atual === "foco_maratona") ||
+                                (id === "pausa" && atual === "pausa");
+            
+            if (corresponde) {
+                btn.className = "botao-verde";
+                btn.style.boxShadow = "0 0 15px rgba(16, 185, 129, 0.4)";
+            } else {
+                btn.className = (id === "pausa") ? "botao-forcar" : "botao-secundario";
+                btn.style.boxShadow = "none";
+            }
+        });
+
+        const statusEl = document.getElementById("status-estado-global");
+        if (statusEl) {
+            const rotulos = {
+                "hub": "🌟 Estado Atual: Hub Livre (Arcade)",
+                "foco_copa": "🏆 Estado Atual: Foco Exclusivo na Copa",
+                "foco_olimpiadas": "🏟️ Estado Atual: Foco Exclusivo nas Olimpíadas",
+                "foco_maratona": "🏁 Estado Atual: Foco Exclusivo na Maratona",
+                "pausa": "⏸️ Estado Atual: Pausa Geral Ativa"
+            };
+            statusEl.textContent = rotulos[atual] || `Estado Atual: ${atual}`;
+        }
+    } catch (e) {
+        console.warn("[Estado Global] Falha ao renderizar painel:", e);
+    }
+}
+
+// Aplicar o estado global na Home do Aluno
+async function aplicarEstadoGlobalNaHome() {
+    try {
+        const db = (typeof database !== "undefined") ? database : (window.copaApp ? window.copaApp.database : null);
+        if (!db) return;
+
+        const snap = await db.ref(CAMINHO_ESTADO_GLOBAL).once("value");
+        const dados = snap.val() || { estado: "hub" };
+        const estado = dados.estado || "hub";
+
+        const containerPrincipal = document.getElementById("acao-principal-container");
+        const heroPre = document.getElementById("hero-pre-evento");
+        const heroNorm = document.getElementById("hero-classificatoria-normal");
+        const ritmoCopa = document.getElementById("ritmo-copa-container");
+        const metaPessoal = document.getElementById("meta-pessoal-container");
+        const mapaHome = document.getElementById("mapa-home-container");
+
+        if (estado === "pausa") {
+            // Estado 3: Pausa Geral
+            if (heroPre) heroPre.classList.add("hidden");
+            if (heroNorm) heroNorm.classList.add("hidden");
+            if (ritmoCopa) ritmoCopa.style.display = "none";
+            if (metaPessoal) metaPessoal.style.display = "none";
+            if (mapaHome) mapaHome.style.display = "none";
+            
+            if (containerPrincipal) {
+                containerPrincipal.innerHTML = `
+                    <div class="home-modalidades-card" style="text-align: center; padding: 40px 20px; border-left: 4px solid var(--neon-red);">
+                        <div style="font-size: 50px; margin-bottom: 12px;">⏸️</div>
+                        <h2 style="color: var(--text-primary); font-size: 20px; margin-bottom: 8px;">Competições em Pausa Geral</h2>
+                        <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.5; max-width: 400px; margin: 0 auto;">
+                            As atividades e competições estão temporariamente pausadas pelo professor. Volte em breve!
+                        </p>
+                    </div>
+                `;
+            }
+            return;
+        }
+
+        if (estado.startsWith("foco_")) {
+            // Estado 2: Foco Exclusivo
+            const alvo = estado.replace("foco_", ""); // "copa", "olimpiadas", "maratona"
+            
+            if (alvo === "olimpiadas") {
+                if (typeof renderizarModalidadesHome === "function") {
+                    // Força o modo olimpíadas na home
+                    modoEventoAtual = "olimpiadas";
+                    renderizarModalidadesHome();
+                }
+            } else if (alvo === "maratona") {
+                if (typeof injetarBotaoMaratonaNaHome === "function") {
+                    injetarBotaoMaratonaNaHome();
+                }
+            }
+            // Se for "foco_copa", a home segue o fluxo padrão da Copa normal.
+        }
+        // Se for "hub", o aluno gerencia livremente pelos menus e cards normais.
+
+    } catch (e) {
+        console.warn("[Estado Global] Falha ao aplicar na home:", e);
+    }
+}
+
+// Expõe as funções globalmente
+window.definirEstadoGlobal = definirEstadoGlobal;
+window.renderizarPainelEstadoGlobal = renderizarPainelEstadoGlobal;
+window.aplicarEstadoGlobalNaHome = aplicarEstadoGlobalNaHome;
+// ▲▲▲ FIM Gestão dos 3 Estados Globais
