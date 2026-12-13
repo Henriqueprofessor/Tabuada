@@ -2888,6 +2888,42 @@
     // ═══════════════════════════════════════════════════════════════════════
     // [17] JS-PROF · Painel Professor Core & Gerenciadores
     // ═══════════════════════════════════════════════════════════════════════
+// ▼▼▼ [17.18] Compatibilidade — Painel do Professor (Maratona) ──────────
+    async function renderizarPainelMaratona() {
+        const container = document.getElementById("painel-maratona-conteudo");
+        if (!container) return;
+        
+        try {
+            const modulo = await import('./maratona/maratona.js');
+            if (modulo && typeof modulo.renderizarPainelMaratona === "function") {
+                await modulo.renderizarPainelMaratona(container, window.copaApp);
+                return;
+            }
+        } catch(e) {}
+
+        container.innerHTML = `
+            <div style="display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap;">
+                <button onclick="criarEventoMaratona()" class="botao-verde" style="margin:0; flex:1;">➕ Criar Novo Evento de Maratona</button>
+                <button onclick="renderizarPainelMaratona()" class="botao-secundario" style="margin:0; width:auto; padding:12px 20px;">🔄 Atualizar</button>
+            </div>
+            <div style="text-align:center; padding:15px; color:var(--text-muted); font-size:12.5px;">Módulo da Maratona pronto para gerenciamento.</div>
+        `;
+    }
+
+    async function criarEventoMaratona() {
+        if (!exigirProfessorAutenticado()) return;
+        const nome = prompt("📛 Nome do evento da Maratona:", "Maratona CEIB");
+        if (!nome) return;
+        try {
+            const db = window.copaApp ? window.copaApp.database : (typeof database !== "undefined" ? database : null);
+            if (!db) return;
+            const novoId = 'maratona_' + Date.now();
+            await db.ref(`copa_maratona/eventos/${novoId}/meta`).set({ nome, criadoEm: Date.now(), ativo: false });
+            notificar("Evento de Maratona criado com sucesso!", "sucesso");
+            renderizarPainelMaratona();
+        } catch (e) { notificar("Erro ao criar evento.", "erro"); }
+    }
+    // ▲▲▲ FIM [17.18]
     async function autenticarProfessor() {
         const i = document.getElementById("senha-professor");
         try {
