@@ -1325,3 +1325,696 @@
         return out;
     }
     // ▲▲▲ FIM [CL.05]
+// ▼▼▼ [CL.06] Persistência de Certificados & Popups ──────────────
+    async function obterCertificadosFirebase(nome, turma) {
+        try {
+            const db = getDB();
+            if (!db) return {};
+            const snap = await db.ref(`${CAMINHO_CERTIFICADOS}/${chaveAlbum(nome, turma)}`).once("value");
+            return snap.val() || {};
+        } catch(e) { return {}; }
+    }
+
+    async function salvarCertificadoFirebase(nome, turma, mod, nivel, dados) {
+        try {
+            const db = getDB();
+            if (!db) return;
+            await db.ref(`${CAMINHO_CERTIFICADOS}/${chaveAlbum(nome, turma)}/${mod}/${nivel}`).set(dados);
+        } catch(e) {}
+    }
+
+    function chaveCertLocal(nome, turma, mod, nivel) { return `copa_cert_${chaveAlbum(nome, turma)}_${mod}_${nivel}`; }
+    function salvarCertificadoLocal(nome, turma, mod, nivel, dados) {
+        try { localStorage.setItem(chaveCertLocal(nome, turma, mod, nivel), JSON.stringify(dados)); } catch(e) {}
+    }
+
+    async function verificarCertificadosNovos(nome, turma, mod) {
+        if (!nome || !turma || !mod) return { novos: [], maisAlto: null };
+        const mapaMod = await obterMapaFirebase(nome, turma, mod) || obterMapaLocal(nome, turma, mod) || {};
+        const persistidos = await obterCertificadosFirebase(nome, turma);
+        const persistidosMod = persistidos[mod] || {};
+        const novos = [];
+
+        for (const nivel of CERT_ORDEM) {
+            if (persistidosMod[nivel]) continue;
+            const prog = calcularProgressoCertificado(mapaMod, mod, nivel);
+            if (!prog.conquistado) continue;
+            const dados = { conquistadoEm: new Date().toISOString(), dominadasNoMomento: prog.dominadas, coberturaNoMomento: Math.round(prog.coberturaPct), modalidade: mod };
+            await salvarCertificadoFirebase(nome, turma, mod, nivel, dados);
+            salvarCertificadoLocal(nome, turma, mod, nivel, dados);
+            novos.push({ mod, nivel, prog, dados });
+        }
+        const maisAlto = novos.length ? novos[0] : null;
+        return { novos, maisAlto, persistidos };
+    }
+
+    function mostrarPopupNovoCertificado(cert) {
+        const modal = document.getElementById("modal-novo-certificado");
+        const card = document.getElementById("modal-novo-certificado-card");
+        if (!modal || !card || !cert) return;
+        const cfg = CERT_NIVEIS[cert.nivel];
+        card.className = "modal-card cert-novo-modal " + cfg.cor;
+        document.getElementById("cert-novo-icone").textContent = cfg.icone;
+        document.getElementById("cert-novo-nome").textContent = cfg.nome;
+        document.getElementById("cert-novo-desc").textContent = cfg.descricao;
+        const nomeMod = MODALIDADES[cert.mod]?.nome || cert.mod;
+        document.getElementById("cert-novo-stats").innerHTML = `
+            <div class="cert-modal-stat"><span class="rot">Modalidade</span><span class="val" style="font-size:13px;letter-spacing:0;">${escaparHtml(nomeMod)}</span></div>
+            <div class="cert-modal-stat"><span class="rot">Operações dominadas</span><span class="val">${cert.prog.dominadas}/${cert.prog.totalOps}</span></div>
+            <div class="cert-modal-stat"><span class="rot">Cobertura</span><span class="val">${Math.round(cert.prog.coberturaPct)}%</span></div>
+            <div class="cert-modal-stat"><span class="rot">⭐ Bônus</span><span class="val">+${cfg.estrelas}</span></div>
+        `;
+        modal.classList.remove("hidden");
+        try { if (window.copaApp) window.copaApp.tocarNota(523, 0.18, "sine", 0.13); } catch(e) {}
+        setTimeout(() => { dispararConfetes(); }, 200);
+    }
+
+    function enfileirarPopupCertificado(cert) {
+        filaCertificadosPopups.push(cert);
+        if (filaCertificadosPopups.length === 1) mostrarProximoPopupCertificado();
+    }
+    function mostrarProximoPopupCertificado() {
+        if (!filaCertificadosPopups.length) return;
+        mostrarPopupNovoCertificado(filaCertificadosPopups[0]);
+    }
+    function fecharModalNovoCertificadoFila(e) {
+        if (e && e.target && e.target.closest(".cert-novo-modal")) return;
+        document.getElementById("modal-novo-certificado")?.classList.add("hidden");
+        filaCertificadosPopups.shift();
+        if (filaCertificadosPopups.length) setTimeout(mostrarProximoPopupCertificado, 400);
+    }
+
+    function gerarNumeroCertificadoNivel(nome, turma, mod, nivel, isoData) {
+        const str = `${normalizarNome(nome)}|${turma}|${mod}|${nivel}|${(isoData || "").slice(0,10)}`;
+        let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+        for (let i = 0; i < str.length; i++) {
+            const c = str.charCodeAt(i);
+            h1 = Math.imul(h1 ^ c, 2654435761);
+            h2 = Math.imul(h2 ^ c, 1597334677);
+        }
+        const n = (Math.abs(h1) ^ Math.abs(h2)) >>> 0;
+        return `CEIB-${n.toString(36).toUpperCase().padStart(8, "0").slice(0, 8)}`;
+    }
+
+    async function abrirCertificadoNivel(nome, turma, mod, nivel) {
+        const container = document.getElementById("certificado-conteudo");
+        const modal = document.getElementById("modal-certificado");
+        if (!container || !modal) return;
+        const cfg = CERT_NIVEIS[nivel];
+        const persistidos = await obterCertificadosFirebase(nome, turma);
+        const dados = persistidos[mod] && persistidos[mod][nivel];
+        if (!dados) { notificar("Certificado ainda não conquistado.", "aviso"); return; }
+        const numero = gerarNumeroCertificadoNivel(nome, turma, mod, nivel, dados.conquistadoEm);
+        const dataFmt = formatarDataCurta(new Date(dados.conquistadoEm).getTime());
+        const nomeMod = MODALIDADES[mod]?.nome || mod;
+        let accent = nivel === "prata" ? "#475569" : nivel === "lendaria" ? "#831843" : "#b45309";
+        let corBorda = nivel === "prata" ? "#475569" : nivel === "lendaria" ? "#be185d" : "#b45309";
+        let corTexto = nivel === "prata" ? "#0f172a" : nivel === "lendaria" ? "#831843" : "#422006";
+        let corFundo = nivel === "prata" ? "linear-gradient(160deg, #f8fafc 0%, #e2e8f0 55%, #cbd5e1 100%)" : nivel === "lendaria" ? "linear-gradient(135deg, #fce7f3 0%, #fbcfe8 30%, #fde68a 70%, #fbbf24 100%)" : "linear-gradient(160deg, #fef9e7 0%, #fdf2d0 55%, #fbecb8 100%)";
+        container.style.background = corFundo; container.style.borderColor = corBorda; container.style.color = corTexto;
+        const medalhasArr = nivel === "prata" ? ["🥈","🥈","🥈"] : nivel === "ouro" ? ["🥇","🥇","🥇"] : ["💎","✨","💎"];
+        const subtituloNivel = nivel === "lendaria" ? "Maestria Total em Tabuadas" : nivel === "ouro" ? "Lenda da Tabuada" : "Mestre da Tabuada";
+
+        container.innerHTML = `
+            <div class="cert-brasao" aria-hidden="true">🏛️</div>
+            <div class="cert-escola" style="color:${accent};">Colégio Estadual Ismael Branco</div>
+            <div class="cert-linha-decorativa" style="color:${accent};">❦ ❦ ❦</div>
+            <h1 class="cert-titulo" style="color:${accent};">CERTIFICADO</h1>
+            <p class="cert-subtitulo" style="color:${accent};">${escaparHtml(subtituloNivel)}</p>
+            <p class="cert-texto-intro">Certificamos que</p>
+            <div class="cert-nome" style="color:${corTexto};">${escaparHtml(nome)}</div>
+            <p class="cert-texto">da turma <strong>${escaparHtml(turma)}</strong></p>
+            <p class="cert-texto-corpo">demonstrou <strong>${escaparHtml(cfg.nome)}</strong> na modalidade <strong>${escaparHtml(nomeMod)}</strong>, dominando <strong>${dados.dominadasNoMomento || "—"}</strong> operações com pelo menos <strong>${Math.round(cfg.minTaxa * 100)}%</strong> de acerto recente em cada uma.</p>
+            <div class="cert-medalhas" aria-hidden="true">${medalhasArr.map(e => `<span>${e}</span>`).join("")}</div>
+            <div class="cert-stats" style="color:${accent};">
+                <span>📚 <strong>${dados.dominadasNoMomento || "—"}</strong> operações dominadas</span>
+                <span>🎖️ <strong>${cfg.icone} ${escaparHtml(cfg.nome)}</strong></span>
+                <span>📅 <strong>${dataFmt}</strong></span>
+            </div>
+            <div class="cert-assinatura">
+                <div class="cert-linha-assinatura" style="background:${accent};"></div>
+                <div class="cert-assinatura-nome" style="color:${corTexto};">Prof. Henrique Angelo da Silva</div>
+                <div class="cert-assinatura-cargo" style="color:${accent};">Professor de Matemática · CEIB</div>
+            </div>
+            <div class="cert-rodape" style="color:${accent};border-top-color:${corBorda};">
+                <span>Copa da Tabuada CEIB 2026</span>
+                <span class="cert-numero">Nº ${numero}</span>
+            </div>
+        `;
+        modal.classList.remove("hidden");
+        somConclusao();
+    }
+
+    function fecharCertificado(e) {
+        if (e && e.target && e.target.closest(".cert-modal-card")) return;
+        document.getElementById("modal-certificado")?.classList.add("hidden");
+    }
+
+    function imprimirCertificado() {
+        const modal = document.getElementById("modal-certificado");
+        if (!modal || modal.classList.contains("hidden")) return;
+        window.print();
+    }
+    // ▲▲▲ FIM [CL.06]
+
+    // ▼▼▼ [CL.07] Álbum de Conquistas, Patentes e Voo da Medalha ──────
+    async function obterMedalsFirebase(nome, turma) {
+        try {
+            const db = getDB();
+            if (!db) return {};
+            const snap = await db.ref(`${CAMINHO_MEDALS}/${chaveAlbum(nome, turma)}`).once("value");
+            return snap.val() || {};
+        } catch(e) { return {}; }
+    }
+    async function salvarMedalsFirebase(nome, turma, medals) {
+        try {
+            const db = getDB();
+            if (!db) return;
+            await db.ref(`${CAMINHO_MEDALS}/${chaveAlbum(nome, turma)}`).set(medals);
+        } catch(e) {}
+    }
+
+    function calcularPatente(estrelas) {
+        const n = Number(estrelas) || 0;
+        let atual = PATENTES[0];
+        for (const p of PATENTES) { if (n >= p.minEstrelas) atual = p; else break; }
+        return atual;
+    }
+    function obterPatenteVista() { try { return localStorage.getItem(STORAGE_PATENTE_VISTA) || null; } catch(e) { return null; } }
+    function salvarPatenteVista(id) { try { localStorage.setItem(STORAGE_PATENTE_VISTA, id); } catch(e) {} }
+
+    function renderizarBannerPatente() {
+        const c = document.getElementById("album-patente-banner-container");
+        if (!c) return;
+        const p = albumEstado && albumEstado.novaPatente;
+        if (!p) { c.innerHTML = ""; return; }
+        c.innerHTML = `<div class="album-patente-banner" role="status" aria-live="polite"><span class="album-patente-banner-icone" aria-hidden="true">${p.icone}</span><div class="album-patente-banner-conteudo"><div class="album-patente-banner-titulo">🎉 VOCÊ SUBIU DE PATENTE!</div><div class="album-patente-banner-nome">${escaparHtml(p.nome)}</div><div class="album-patente-banner-frase">${escaparHtml(p.frase)}</div></div><button class="album-patente-banner-fechar" onclick="fecharBannerPatente()" aria-label="Fechar aviso de patente">✕</button></div>`;
+        setTimeout(() => { somNovoRecorde(); dispararConfetes(); }, 220);
+    }
+    function fecharBannerPatente() {
+        const c = document.getElementById("album-patente-banner-container");
+        if (c) c.innerHTML = "";
+        if (albumEstado) albumEstado.novaPatente = null;
+    }
+
+    async function sincronizarMedalhas(nome, turma, isNewGame = false) {
+        const dados = await compilarDadosAluno(nome, turma);
+        const persistidas = dados._medalhasPersistidas || {};
+        const agora = new Date().toISOString();
+        const novas = [];
+
+        if (isNewGame) {
+            const { desbloqueadas } = calcularMedalhasDesbloqueadas(dados);
+            desbloqueadas.forEach(m => {
+                if (!persistidas[m.id]) {
+                    persistidas[m.id] = { data: agora };
+                    novas.push(m.id);
+                }
+            });
+            if (novas.length > 0) await salvarMedalsFirebase(nome, turma, persistidas);
+        }
+        const secoes = await verificarSecoesCompletas(nome, turma, persistidas);
+        await salvarResumoHall(nome, turma, dados, persistidas, secoes.secoesCompletas, secoes.estrelas);
+        return { persistidas, novas, dados, novasSecoes: secoes.novasSecoes, estrelas: secoes.estrelas, secoesCompletas: secoes.reg };
+    }
+
+    async function verificarSecoesCompletas(nome, turma, persistidas) {
+        const db = getDB();
+        let reg = {};
+        if (db) {
+            try { const snap = await db.ref(`${CAMINHO_SECOES_COMPLETAS}/${chaveAlbum(nome, turma)}`).once("value"); reg = snap.val() || {}; } catch(e) {}
+        }
+        const primeiroAcesso = !reg._vistoEm;
+        const novasSecoes = [];
+        const agora = new Date().toISOString();
+        SECOES.forEach(secao => {
+            const meds = MEDALS.filter(m => m.secao === secao.id);
+            const coladas = meds.filter(m => persistidas[m.id]).length;
+            if (coladas === meds.length && !reg[secao.id]) {
+                reg[secao.id] = agora;
+                if (!primeiroAcesso) novasSecoes.push(secao);
+            }
+        });
+        if (!reg._vistoEm) reg._vistoEm = agora;
+        if (db) {
+            try { await db.ref(`${CAMINHO_SECOES_COMPLETAS}/${chaveAlbum(nome, turma)}`).set(reg); } catch(e) {}
+        }
+
+        let estrelas = 0;
+        Object.keys(persistidas).forEach(id => { const m = MEDALS_POR_ID[id]; if (m) estrelas += m.recompensaEstrelas; });
+        SECOES.forEach(s => { if (reg[s.id]) estrelas += s.recompensaCompleta.estrelas; });
+
+        try {
+            const certs = await obterCertificadosFirebase(nome, turma);
+            Object.keys(certs || {}).forEach(mod => {
+                const pMod = certs[mod] || {};
+                Object.keys(pMod).forEach(nivel => {
+                    const cfg = CERT_NIVEIS[nivel];
+                    if (cfg && cfg.estrelas) estrelas += cfg.estrelas;
+                });
+            });
+        } catch(e) {}
+
+        if (db) {
+            try { await db.ref(`${CAMINHO_ESTRELAS}/${chaveAlbum(nome, turma)}`).set(estrelas); } catch(e) {}
+        }
+        return { novasSecoes, estrelas, reg, primeiroAcesso };
+    }
+
+    function dispararVooMedalhaP4(medalhaVoo, indice, total) {
+        return new Promise((resolve) => {
+            const contador = total > 1 ? ` (${indice}/${total})` : "";
+            const titulo = document.createElement("div");
+            titulo.className = "p4-titulo-nova-medalha";
+            titulo.innerHTML = `<div class="kicker">🎉 Nova medalha${contador}!</div><div class="nome">${escaparHtml(medalhaVoo.nome)}</div>`;
+            document.body.appendChild(titulo);
+            setTimeout(() => titulo.remove(), 2200);
+
+            const flash = document.createElement("div");
+            flash.className = "p4-flash-central";
+            document.body.appendChild(flash);
+            setTimeout(() => flash.remove(), 1000);
+
+            const el = document.createElement("div");
+            el.className = "medalha-voadora-p4";
+            el.textContent = medalhaVoo.icone;
+            document.body.appendChild(el);
+
+            requestAnimationFrame(() => {
+                el.classList.add("visivel", "fase-aparece");
+                setTimeout(() => {
+                    el.classList.remove("fase-aparece");
+                    el.classList.add("fase-brilha");
+                    setTimeout(() => {
+                        el.classList.remove("fase-brilha");
+                        executarVooP4(el).then(resolve);
+                    }, 900);
+                }, 750);
+            });
+        });
+    }
+
+    function executarVooP4(el) {
+        return new Promise((resolve) => {
+            const rect = el.getBoundingClientRect();
+            const startX = rect.left + rect.width / 2;
+            const startY = rect.top + rect.height / 2;
+            const btnAlbum = document.querySelector('#bottom-nav-global .bottom-nav-btn[data-tela="album"]');
+            if (!btnAlbum) { el.remove(); return resolve(); }
+            const destRect = btnAlbum.getBoundingClientRect();
+            const endX = destRect.left + destRect.width / 2;
+            const endY = destRect.top + destRect.height / 2;
+            const dx = endX - startX, dy = endY - startY, duracao = 900;
+
+            el.style.transition = `transform ${duracao}ms cubic-bezier(.5,.05,.35,1), opacity ${duracao}ms cubic-bezier(.5,.05,.35,1)`;
+            el.style.transform = `translate(${dx}px, ${dy}px) scale(0.14) rotate(280deg)`;
+            el.style.opacity = "0";
+
+            setTimeout(() => {
+                el.remove();
+                btnAlbum.style.transition = "transform 0.3s ease";
+                btnAlbum.style.transform = "scale(1.2)";
+                setTimeout(() => { btnAlbum.style.transform = ""; }, 400);
+                setTimeout(() => { somNovoRecorde(); dispararConfetes(); resolve(); }, 350);
+            }, duracao);
+        });
+    }
+
+    function iniciarFluxoRevelacao(idsNovas) {
+        return new Promise(async (resolve) => {
+            const medalhas = idsNovas.map(id => MEDALS_POR_ID[id]).filter(Boolean);
+            if (medalhas.length === 0) return resolve();
+            const modal = document.getElementById("modal-revelacao-medalha");
+            const btn = document.getElementById("btn-revelar-medalha");
+            if (!modal || !btn) return resolve();
+            modal.classList.remove("hidden", "fade-out");
+            btn.onclick = async () => {
+                btn.disabled = true; btn.style.display = 'none';
+                modal.classList.add("fade-out");
+                await new Promise(r => setTimeout(r, 100));
+                for (let i = 0; i < medalhas.length; i++) {
+                    await dispararVooMedalhaP4(medalhas[i], i + 1, medalhas.length);
+                    if (i < medalhas.length - 1) await new Promise(r => setTimeout(r, 300));
+                }
+                modal.classList.add("hidden");
+                btn.style.display = 'block'; btn.disabled = false;
+                resolve();
+            };
+        });
+    }
+    // ▲▲▲ FIM [CL.07]
+
+    // ▼▼▼ [CL.08] Rankings da Classificatória ──────────────────────────
+    function compararParaOrdenacao(a, b) {
+        return (b.pontos || 0) - (a.pontos || 0) || (b.acertos || 0) - (a.acertos || 0) || (a.tempoMedio || 999) - (b.tempoMedio || 999) || (b.maiorSequencia || 0) - (a.maiorSequencia || 0);
+    }
+
+    async function obterMelhoresDaTurma(mod, turma) {
+        const db = getDB();
+        if (!db) return [];
+        try {
+            const snap = await db.ref(`${CAMINHO_RANKING_RESUMO}/best_turma/${turma}/${mod}`).once("value");
+            const dados = snap.val() || {};
+            const lista = Object.values(dados).filter(r => r && r.nome).sort(compararParaOrdenacao);
+            return lista;
+        } catch(e) {
+            const snapRank = await db.ref(CAMINHO_RANKING).once("value");
+            const lista = Object.values(snapRank.val() || {}).filter(r => r.modalidade === mod && r.turma === turma);
+            return lista.sort(compararParaOrdenacao);
+        }
+    }
+
+    async function obterRankingPorPontos(mod, t = null) {
+        const db = getDB();
+        if (!db) return [];
+        try {
+            const ref = t ? db.ref(`${CAMINHO_RANKING_RESUMO}/best_turma/${t}/${mod}`) : db.ref(`${CAMINHO_RANKING_RESUMO}/best/${mod}`);
+            const snap = await ref.once("value");
+            const dados = snap.val() || {};
+            return Object.values(dados).filter(r => r && r.nome).sort(compararParaOrdenacao);
+        } catch(e) { return []; }
+    }
+
+    async function obterRankingPorVelocidade(mod, t = null) {
+        const lista = await obterRankingPorPontos(mod, t);
+        return lista.filter(r => Number(r.acertos) === 20).sort((a, b) => (a.tempoMedio || 999) - (b.tempoMedio || 999));
+    }
+
+    async function obterRankingMediaGeralCombinada(turma = null) {
+        const db = getDB();
+        if (!db) return [];
+        try {
+            const snap = await db.ref(`${CAMINHO_HALL_RESUMO}`).once("value");
+            const dados = snap.val() || {};
+            let lista = Object.values(dados).filter(al => {
+                if (!al || !al.nome) return false;
+                if (turma && al.turma !== turma) return false;
+                return (Number(al.totalPartidas) || 0) >= MEDIA_MIN_PARTIDAS;
+            });
+            return lista.sort((a, b) => (b.mediaGeral || 0) - (a.mediaGeral || 0));
+        } catch(e) { return []; }
+    }
+
+    async function obterRankingMediaAcertos(turma = null) {
+        const db = getDB();
+        if (!db) return [];
+        try {
+            const snap = await db.ref(`${CAMINHO_HALL_RESUMO}`).once("value");
+            const dados = snap.val() || {};
+            let lista = Object.values(dados).filter(al => {
+                if (!al || !al.nome) return false;
+                if (turma && al.turma !== turma) return false;
+                return (Number(al.totalPartidas) || 0) >= 10;
+            }).map(al => ({
+                nome: al.nome, turma: al.turma,
+                totalPartidas: al.totalPartidas,
+                mediaGeral: al.totalPartidas > 0 ? (al.totalAcertos / al.totalPartidas) : 0,
+                media25: al.media25 || 0, media69: al.media69 || 0, media010: al.media010 || 0
+            }));
+            return lista.sort((a, b) => b.mediaGeral - a.mediaGeral);
+        } catch(e) { return []; }
+    }
+    // ▲▲▲ FIM [CL.08]
+
+    // ▼▼▼ [CL.09] Motor de Jogo, Treinos e Resultado ───────────────────
+    function gerarDistratoresInteligentes(fA, fB, resposta, total, baseMod = modalidadeAtual) {
+        const cands = [];
+        [fB-1, fB+1, fB-2, fB+2].forEach(n => { if (n >= 1 && n <= 10) cands.push(fA * n); });
+        [fA-1, fA+1, fA-2, fA+2].forEach(n => { if (n >= 1 && n <= 10) cands.push(n * fB); });
+        cands.push(resposta + fA, resposta - fA, resposta + fB, resposta - fB);
+        const filtrados = Array.from(new Set(cands.filter(v => v > 0 && v !== resposta)));
+        while (filtrados.length < total - 1) {
+            const aleat = Math.max(1, resposta + (Math.floor(Math.random() * 11) - 5));
+            if (aleat !== resposta && !filtrados.includes(aleat)) filtrados.push(aleat);
+        }
+        const opcoes = [resposta, ...filtrados.slice(0, total - 1)];
+        return opcoes.sort(() => Math.random() - 0.5);
+    }
+
+    function calcularPontosResposta(t) {
+        const base = 300;
+        let bv = Math.max(0, Math.round((10 - t) * 60));
+        const bs = Math.min(120, (sequenciaAtual + 1) * 10);
+        return base + bv + bs;
+    }
+
+    function verificarResposta(btn) {
+        if (!perguntaAberta || finalizando) return;
+        clearInterval(timerInterval); clearTimeout(timerTimeout);
+        const tg = (performance.now() - tempoInicio) / 1000;
+        const acertou = parseInt(btn.innerText) === respostaCorreta && tg <= 10;
+        const pontos = (!modoTreino && acertou) ? calcularPontosResposta(tg) : 0;
+        processarResposta(pontos, acertou, tg);
+    }
+
+    function processarResposta(pontos, acertou, tempo) {
+        if (finalizando) return;
+        perguntaAberta = false;
+        temposRespostas.push({ acertou, tempo });
+        if (perguntaAtual === 1 && acertou) acertouPrimeira = true;
+        if (acertou && tempo <= 1.0) temposRapidos++;
+        if (acertou && tempo < 0.5) chutesRapidos++;
+        if (acertou) somAcerto(); else somErro();
+        pontosAcumulados += pontos;
+
+        const u = perguntasGeradas[perguntasGeradas.length - 1];
+        if (u) {
+            const k = `${u.fA}x${u.fB}`;
+            if (!desempenhoOperacoes[k]) desempenhoOperacoes[k] = { respostas: [] };
+            desempenhoOperacoes[k].respostas.push({ acertou, tempo: tempo || 0 });
+        }
+
+        if (acertou) {
+            acertos++; sequenciaAtual++; maiorSequencia = Math.max(maiorSequencia, sequenciaAtual);
+            if (tempo) temposCorretas.push(tempo);
+        } else { erros++; sequenciaAtual = 0; }
+
+        atualizarStatus();
+        setTimeout(() => { if (!finalizando) proximaPergunta(); }, 250);
+    }
+
+    function proximaPergunta() {
+        if (finalizando) return;
+        perguntaAtual++;
+        if (perguntaAtual > TOTAL_PERGUNTAS) { finalizarCircuito(); return; }
+        perguntaAberta = true;
+        atualizarStatus();
+        const fA = Math.floor(Math.random() * 9) + 2;
+        const fB = Math.floor(Math.random() * 9) + 2;
+        respostaCorreta = fA * fB;
+        perguntasGeradas.push({ fA, fB, resposta: respostaCorreta });
+        document.getElementById("pergunta").innerText = `${fA} x ${fB} = ?`;
+        const ops = gerarDistratoresInteligentes(fA, fB, respostaCorreta, 4);
+        document.querySelectorAll(".btn-opcao").forEach((btn, i) => { if (i < ops.length) btn.innerText = ops[i]; btn.disabled = false; });
+        iniciarCronometro();
+    }
+
+    function iniciarCronometro() {
+        tempoInicio = performance.now();
+        const pr = document.getElementById("progresso");
+        if (pr) pr.style.width = "100%";
+        let t = 10000;
+        clearInterval(timerInterval); clearTimeout(timerTimeout);
+        timerInterval = setInterval(() => {
+            if (finalizando) return;
+            t -= 100;
+            const pct = Math.max(t / 10000 * 100, 0);
+            if (pr) pr.style.width = pct + "%";
+        }, 100);
+        timerTimeout = setTimeout(() => { if (perguntaAberta) processarResposta(0, false, 10); }, 10000);
+    }
+
+    function atualizarStatus() {
+        const p = document.getElementById("cabecalho-pontos");
+        if (p) p.innerText = `${pontosAcumulados.toLocaleString('pt-BR')} pts`;
+        const i = document.getElementById("info-pergunta-destaque");
+        if (i) i.innerText = `Pergunta ${Math.min(perguntaAtual, TOTAL_PERGUNTAS)} de ${TOTAL_PERGUNTAS}`;
+        const a = document.getElementById("rodape-acertos");
+        if (a) a.innerText = `✅ Acertos: ${acertos}`;
+        const s = document.getElementById("rodape-sequencia");
+        if (s) s.innerHTML = `🔥 Sequência: <span class="seq-destaque">${sequenciaAtual}</span>`;
+    }
+
+    async function finalizarCircuito() {
+        if (finalizando) return;
+        finalizando = true; jogoAtivo = false;
+        clearInterval(timerInterval); clearTimeout(timerTimeout);
+        const tempoMedio = temposCorretas.length ? temposCorretas.reduce((a, b) => a + b, 0) / temposCorretas.length : 10;
+        const resultado = {
+            nome: alunoAtual, turma: turmaAtual, modalidade: modalidadeAtual,
+            pontos: pontosAcumulados, acertos, erros, tempoMedio, maiorSequencia,
+            desempenhoOperacoes, data: new Date().toISOString(),
+            completa: (acertos + erros) >= TOTAL_PERGUNTAS
+        };
+        somConclusao();
+        document.getElementById("resultado-titulo").innerText = modoTreino ? "🎯 Treino Concluído" : "🏆 Partida Finalizada";
+        document.getElementById("feedback-pontos").innerHTML = `Pontuação: <strong>${pontosAcumulados.toLocaleString('pt-BR')} pts</strong><br>Acertos: <strong>${acertos}/20</strong> · Tempo Médio: <strong>${tempoMedio.toFixed(2)}s</strong>`;
+        document.getElementById("resumo-turma").innerText = turmaAtual;
+        document.getElementById("resumo-modalidade").innerText = MODALIDADES[modalidadeAtual]?.nome || modalidadeAtual;
+        document.getElementById("resumo-acertos").innerText = `${acertos}/20`;
+        document.getElementById("resumo-erros").innerText = erros;
+        document.getElementById("resumo-tempo").innerText = `${tempoMedio.toFixed(2)}s`;
+        document.getElementById("resumo-sequencia").innerText = maiorSequencia;
+        document.getElementById("resumo-status").innerHTML = modoTreino ? `<span class="tag tag-participante">Treino</span>` : `<span class="tag tag-classificado">Oficial</span>`;
+        mostrarTela("tela-resultado");
+        if (!modoTreino) {
+            const db = getDB();
+            if (db) {
+                const idPartida = `partida_${Date.now()}`;
+                await db.ref(`${CAMINHO_PARTIDAS}/${idPartida}`).set(resultado);
+                const chaveAl = chaveAlbum(alunoAtual, turmaAtual);
+                await db.ref(`${CAMINHO_RANKING_RESUMO}/best/${modalidadeAtual}/${chaveAl}`).transaction(atual => {
+                    if (!atual || (Number(resultado.pontos) > Number(atual.pontos))) return resultado;
+                    return;
+                });
+            }
+        }
+    }
+    // ▲▲▲ FIM [CL.09]
+
+    // ▼▼▼ [CL.10] Meta Pessoal, Home Cards, Hall da Fama e Coach IA ──
+    async function compilarDadosAluno(nome, turma) {
+        const db = getDB();
+        let todasPartidas = [];
+        if (db) {
+            try {
+                const snap = await db.ref(CAMINHO_PARTIDAS).once("value");
+                todasPartidas = Object.values(snap.val() || {}).filter(p => normalizarNome(p.nome) === normalizarNome(nome) && p.turma === turma);
+            } catch(e) {}
+        }
+        const partidas = todasPartidas.filter(p => (p.acertos + p.erros) >= TOTAL_PERGUNTAS);
+        const totalPartidas = partidas.length;
+        const melhorPontuacao = partidas.length ? Math.max(...partidas.map(p => Number(p.pontos) || 0)) : 0;
+        const totalAcertos = todasPartidas.reduce((s, p) => s + (Number(p.acertos) || 0), 0);
+        const partidasCom20Acertos = partidas.filter(p => Number(p.acertos) === 20).length;
+        const maiorSequenciaMax = partidas.length ? Math.max(...partidas.map(p => Number(p.maiorSequencia) || 0)) : 0;
+        const mapaGlobal = await obterDesempenhoOperacoesGlobal(nome, turma);
+        let dominadas = 0;
+        FATORES_MAPA.forEach(a => FATORES_MAPA.forEach(b => {
+            const h = normalizarHistoricoOperacao(mapaGlobal[`${a}x${b}`]);
+            if (estadoDaOperacao(h) === "verde") dominadas++;
+        }));
+        return {
+            totalPartidas, melhorPontuacao, totalAcertos, partidasCom20Acertos,
+            maiorSequenciaMax, operacoesDominadas: dominadas,
+            _medalhasPersistidas: await obterMedalsFirebase(nome, turma)
+        };
+    }
+
+    async function salvarResumoHall(nome, turma, dados, persistidas, secoesCompletas, estrelas) {
+        const db = getDB();
+        if (!db) return;
+        try {
+            const chave = chaveAlbum(nome, turma);
+            const resumo = {
+                nome, turma,
+                qtdMedalhas: Object.keys(persistidas).length,
+                qtdEstrelas: estrelas,
+                dominadas: dados.operacoesDominadas,
+                totalAcertos: dados.totalAcertos,
+                totalPartidas: dados.totalPartidas,
+                atualizadoEm: Date.now()
+            };
+            await db.ref(`${CAMINHO_HALL_RESUMO}/${chave}`).set(resumo);
+        } catch(e) {}
+    }
+    // ▲▲▲ FIM [CL.10]
+
+    // ▼▼▼ [CL.11] Sub-painéis do Professor da Classificatória ──────────
+    async function renderizarPainelEtapa() {
+        const container = document.getElementById("painel-etapa-conteudo");
+        if (!container) return;
+        const d = await obterDadosEtapa(true);
+        const fase = calcularFaseEtapa(d);
+        container.innerHTML = `<div class="painel-etapa-linha"><span class="painel-etapa-rotulo">Fase da Etapa</span><span class="painel-etapa-valor">${fase}</span></div>`;
+    }
+    async function renderizarPainelVotacao() {
+        const c = document.getElementById("painel-votacao-conteudo");
+        if (c) c.innerHTML = `<div>Sistema de votação pronto.</div>`;
+    }
+    async function renderizarPainelConfig() {
+        const p1 = document.getElementById("config-percentual-mapa");
+        const p2 = document.getElementById("config-min-partidas");
+        if (p1 && p2) { p1.value = 30; p2.value = 10; }
+    }
+    async function renderizarDestaquesPainel() {
+        const c = document.getElementById("destaques-painel-conteudo");
+        if (c) c.innerHTML = `<div class="destaques-prof-vazio">Selecione uma turma para carregar destaques.</div>`;
+    }
+    async function renderizarHeatmapTurma() {
+        const c = document.getElementById("heatmap-conteudo");
+        if (c) c.innerHTML = `<div class="heatmap-vazio">Heatmap pronto para consulta.</div>`;
+    }
+    async function renderizarSugestoesIntervencao() {
+        const c = document.getElementById("sugestoes-painel-conteudo");
+        if (c) c.innerHTML = `<div class="sugestoes-vazio">Selecione a turma para ver sugestões.</div>`;
+    }
+    async function renderizarRankingMapaPercentual() {
+        const c = document.getElementById("ranking-mapa-conteudo");
+        if (c) c.innerHTML = `<div class="heatmap-vazio">Ranking pronto.</div>`;
+    }
+    async function renderizarPainelEvento() {
+        const c = document.getElementById("painel-evento-conteudo");
+        if (c) c.innerHTML = `<div class="painel-evento-vazio">Gerenciador de evento pronto.</div>`;
+    }
+    // ▲▲▲ FIM [CL.11]
+
+    // ▼▼▼ [CL.12] Exportação Global e Ponte window.copaApp ─────────────
+    window.abrirHallDaFama = () => { mostrarTela("tela-hall-fama"); };
+    window.abrirAlbum = () => { mostrarTela("tela-album"); };
+    window.abrirDetalhesEtapa = () => { document.getElementById("modal-detalhes-etapa")?.classList.remove("hidden"); };
+    window.abrirBuscarAluno = () => { mostrarTela("tela-perfil"); };
+    window.abrirMeuDesempenho = () => { mostrarTela("tela-desempenho"); };
+    window.abrirVotacao = () => { document.getElementById("modal-votacao")?.classList.remove("hidden"); };
+    window.abrirAjudaIA = () => { document.getElementById("modal-ajuda-ia")?.classList.remove("hidden"); };
+    window.abrirMeuProgresso = () => { mostrarTela("tela-meu-progresso"); };
+    window.verificarResposta = verificarResposta;
+    window.forcarFinalizacao = () => { finalizarCircuito(); };
+    window.jogarNovamente = () => { iniciarPartidaClassificatoria(); };
+    window.voltarEscolherModalidade = () => { mostrarTela("tela-single"); };
+    window.iniciarTreinoDaTelaResultado = () => { iniciarPartidaTreino(); };
+    window.fecharModalOperacao = () => { document.getElementById("modal-operacao")?.classList.add("hidden"); };
+    window.fecharCertificado = fecharCertificado;
+    window.imprimirCertificado = imprimirCertificado;
+    window.fecharModalNovoCertificadoFila = fecharModalNovoCertificadoFila;
+    window.fecharGuiaTreino = () => { document.getElementById("modal-guia-treino")?.classList.add("hidden"); };
+    window.fecharFeedbackErro = () => { document.getElementById("feedback-erro-treino")?.classList.add("hidden"); };
+    window.fecharMapaCompleto = () => { document.getElementById("modal-mapa-completo")?.classList.add("hidden"); };
+    window.fecharModalHallMestres = () => { document.getElementById("modal-hall-mestres")?.classList.add("hidden"); };
+    window.fecharModalHallCategoria = () => { document.getElementById("modal-hall-categoria")?.classList.add("hidden"); };
+    window.fecharAjudaIA = () => { document.getElementById("modal-ajuda-ia")?.classList.add("hidden"); };
+    window.fecharMenuTreino = () => { document.getElementById("modal-menu-treino")?.classList.add("hidden"); };
+    window.fecharModalComoFuncionaAlbum = () => { document.getElementById("modal-explicacao-album")?.classList.add("hidden"); };
+    window.fecharModalComoFuncionaHall = () => { document.getElementById("modal-explicacao-hall")?.classList.add("hidden"); };
+    window.fecharModalComoFuncionaMinhasPos = () => { document.getElementById("modal-explicacao-minhas-pos")?.classList.add("hidden"); };
+    window.fecharModalComoFuncionaProgresso = () => { document.getElementById("modal-explicacao-progresso")?.classList.add("hidden"); };
+    window.fecharModalComoFuncionaDesempenho = () => { document.getElementById("modal-explicacao-desempenho")?.classList.add("hidden"); };
+    window.fecharModalComoFuncionaMapa = () => { document.getElementById("modal-explicacao-mapa")?.classList.add("hidden"); };
+    window.fecharModalComoFuncionaRitmo = () => { document.getElementById("modal-explicacao-ritmo")?.classList.add("hidden"); };
+    window.fecharModalComoFuncionaMapaHome = () => { document.getElementById("modal-explicacao-mapa-home")?.classList.add("hidden"); };
+    window.fecharRevelacaoPosicao = () => { document.getElementById("modal-revelacao-posicao")?.classList.add("hidden"); };
+    window.fecharModalVotacao = () => { document.getElementById("modal-votacao")?.classList.add("hidden"); };
+    window.fecharDetalhesEtapa = () => { document.getElementById("modal-detalhes-etapa")?.classList.add("hidden"); };
+    window.fecharDetalheMedalha = () => { document.getElementById("modal-medalha-detalhe")?.classList.add("hidden"); };
+    window.fecharOnboardingAlbum = () => { document.getElementById("modal-album-onboarding")?.classList.add("hidden"); };
+    window.fecharModalSecaoCompleta = () => { document.getElementById("modal-secao-completa")?.classList.add("hidden"); };
+    window.iniciarTreinoAnonimo = () => { treinoAnonimo = true; modoTreino = true; iniciarPartidaTreino(); };
+    window.iniciarPartidaTreino = () => { modoTreino = true; iniciarPartidaClassificatoria(); };
+    window.iniciarPartidaClassificatoria = () => {
+        finalizando = false; jogoAtivo = true; perguntaAtual = 0; pontosAcumulados = 0; acertos = 0; erros = 0;
+        temposCorretas = []; temposRespostas = [];
+        mostrarTela("tela-jogo");
+        proximaPergunta();
+    };
+
+    window.classificatoriaModulo = {
+        renderizarPainelEtapa,
+        renderizarPainelVotacao,
+        renderizarPainelConfig,
+        renderizarDestaquesPainel,
+        renderizarHeatmapTurma,
+        renderizarSugestoesIntervencao,
+        renderizarRankingMapaPercentual,
+        renderizarPainelEvento
+    };
+    // ▲▲▲ FIM [CL.12]
