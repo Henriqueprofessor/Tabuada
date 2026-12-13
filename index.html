@@ -3328,7 +3328,7 @@
         };
     })();
 
-    // ▼▼▼ [19.03] Boot da Aplicação Core ──────────────────────────────────
+// ▼▼▼ [19.03] Boot da Aplicação Core & Inicialização da Home ─────────
     window.addEventListener("DOMContentLoaded", async () => {
         firebase.initializeApp(firebaseConfig);
         database = firebase.database();
@@ -3344,6 +3344,15 @@
         iniciarListenerMsgAluno();
 
         await obterModoEvento();
+
+        // ⚠️ Dispara a renderização dos cards da home centralizada aqui no Core
+        setTimeout(() => {
+            if (typeof atualizarTelaInicialComEtapa === "function") atualizarTelaInicialComEtapa();
+            if (typeof preencherHomeEsports === "function") preencherHomeEsports();
+            if (typeof renderizarMapaHome === "function") renderizarMapaHome();
+            if (typeof renderizarMetaPessoal === "function") renderizarMetaPessoal();
+        }, 300);
+
         setTimeout(registrarServiceWorker, 2000);
     });
     // ▲▲▲ FIM [19.03]
