@@ -682,7 +682,646 @@
     montarDOMClassificatoria();
     // ▲▲▲ FIM [CL.01]
 
-    // ▼▼▼ [CL.02] Lógica da Classificatória (será preenchida na Etapa 3) ───
-    // (Aguardando Etapa 3)
+    // ▼▼▼ [CL.02] Constantes e Configurações da Classificatória ───────
+    const TOTAL_PERGUNTAS = 20;
+    const VAGAS_CLASSIFICACAO = 4;
+    const MIN_ALUNOS_RANKING_TURMA = 4;
+    const PESO_ORIGINAL_VARIACAO = 2.0;
+    const PESO_COMUTADA_VARIACAO = 1.5;
+    const PESO_DISTANTE_VARIACAO = 1.0;
+    const FATORES_MAPA = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const TOTAL_OPERACOES_MAPA = 100;
+    const VOTACAO_DURACAO_MS = 4 * 24 * 60 * 60 * 1000;
+    const VOTACAO_MIN_PARTIDAS = 10;
+    const VOTACAO_MIN_VERDES = 20;
+    const CONFIG_DEFAULT = { percentualMapa: 30, minPartidas: 10 };
+    const MEDIA_MIN_PARTIDAS = 5;
+    const MEDIA_META_TODAS = 17000;
+
+    const STORAGE_PATENTE_VISTA = "copa_patente_vista";
+    const STORAGE_CERT_VISTO = "copa_cert_visto_";
+    const STORAGE_ALBUM_VISTAS = "copa_album_vistas_count";
+    const STORAGE_ALBUM_FILTROS = "copa_album_filtros";
+    const STORAGE_META_PREFIXO = "copa_meta_";
+    const STORAGE_ALBUM_ONBOARDING = "copa_album_onboarding_visto";
+    const STORAGE_FOCO_MOD = "copa_foco_mod";
+    const STORAGE_COACH_ABERTO = "copa_coach_aberto";
+    const STORAGE_ALERTA_FOCO_DIA = "copa_alerta_foco_dispensado_dia";
+
+    const PREFIXO_LOCAL_MAPA = "copaV2_mapa_";
+    const PREFIXO_LOCAL_CORES = "copaV2_cores_";
+
+    const CAMINHO_VOTACAO = "votacao";
+    const CAMINHO_CONFIG = "config";
+    const CAMINHO_MAPA_TABUADAS = "copaV2/mapaTabuadas";
+    const CAMINHO_ULTIMAS_CORES = "copaV2/ultimasCores";
+    const CAMINHO_MEDALS = "copa_medals";
+    const CAMINHO_MEDALS_VISTAS = "copa_medals_vistas";
+    const CAMINHO_ESTRELAS = "copa_estrelas";
+    const CAMINHO_SECOES_COMPLETAS = "copa_secoes_completas";
+    const CAMINHO_POSICAO_BASELINE = "copa_posicao_baseline";
+    const CAMINHO_SNAPSHOT_DIARIO = "copa_snapshot_diario";
+    const CAMINHO_ETAPA = "copa_etapa";
+    const CAMINHO_CERTIFICADOS = "copa_certificados";
+    const CAMINHO_TREINOS_FOCADOS = "copa_treinos_focados";
+    const CAMINHO_TREINOS_POR_MOD = "copa_treinos_por_modalidade";
+    const CAMINHO_EVENTO = "copa_evento";
+    const CAMINHO_RANKING_RESUMO = "ranking_resumo";
+    const CAMINHO_PARTIDAS_POR_ALUNO = "partidas_por_aluno";
+    const CAMINHO_HALL_RESUMO = "copa_hall_resumo";
+
+    const MODALIDADES = {
+        "2-5": { nome: "Tabuadas do 2 ao 5", fatores: [2, 3, 4, 5] },
+        "6-9": { nome: "Tabuadas do 6 ao 9", fatores: [6, 7, 8, 9] },
+        "0-10": { nome: "Completa - Tabuadas do 1 ao 10", fatores: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+    };
+
+    const RARIDADES = {
+        comum:    { nome: "Comum",    emoji: "⚪", cor: "#94a3b8" },
+        incomum:  { nome: "Incomum",  emoji: "🟢", cor: "#22c55e" },
+        raro:     { nome: "Raro",     emoji: "🔵", cor: "#0ea5e9" },
+        epico:    { nome: "Épico",    emoji: "🟣", cor: "#a855f7" },
+        lendario: { nome: "Lendário", emoji: "🟡", cor: "#f59e0b" }
+    };
+
+    const SECOES = [
+        { id: "primeiros_passos", nome: "Primeiros Passos", icone: "📚", descricao: "Suas primeiras conquistas na Copa.", recompensaCompleta: { estrelas: 5, badge: "🌱 Iniciado" } },
+        { id: "velocidade", nome: "Velocidade", icone: "⚡", descricao: "Mostre que você é rápido!", recompensaCompleta: { estrelas: 8, badge: "💨 Relâmpago" } },
+        { id: "precisao", nome: "Precisão", icone: "🎯", descricao: "Acerte todas e prove seu domínio.", recompensaCompleta: { estrelas: 5, badge: "🎯 Olho de Águia" } },
+        { id: "dedicacao", nome: "Dedicação", icone: "💪", descricao: "Constância é a chave.", recompensaCompleta: { estrelas: 5, badge: "🔥 Constante" } },
+        { id: "explorador", nome: "Explorador", icone: "🧭", descricao: "Explore todas as funcionalidades.", recompensaCompleta: { estrelas: 5, badge: "🧭 Explorador" } },
+        { id: "maestria_mapa", nome: "Maestria do Mapa", icone: "🗺️", descricao: "Domine cada canto do mapa de tabuadas.", recompensaCompleta: { estrelas: 15, badge: "🗺️ Cartógrafo-Mor" } },
+        { id: "corrida_mestre", nome: "Corrida ao Mestre", icone: "🏁", descricao: "A escada da maestria: cada degrau exige mais velocidade.", recompensaCompleta: { estrelas: 20, badge: "🏁 Linha de Chegada" } },
+        { id: "rumo_final", nome: "Rumo à Final", icone: "🏁", descricao: "Metas rumo à classificação.", recompensaCompleta: { estrelas: 10, badge: "🏆 Classificado" } },
+        { id: "consistencia", nome: "Consistência", icone: "🏅", descricao: "Sua média de pontos em cada modalidade ao longo do tempo.", recompensaCompleta: { estrelas: 10, badge: "🏅 Triatleta" } }
+    ];
+
+    const PATENTES = [
+        { id: "reserva",  nome: "Reserva",  icone: "🥾", minEstrelas: 0,   frase: "Você entrou no time!" },
+        { id: "titular",  nome: "Titular",  icone: "⚽", minEstrelas: 15,  frase: "Está em campo!" },
+        { id: "destaque", nome: "Destaque", icone: "⭐", minEstrelas: 35,  frase: "Se destacou no jogo!" },
+        { id: "craque",   nome: "Craque",   icone: "🌟", minEstrelas: 60,  frase: "Virou craque do time!" },
+        { id: "idolo",    nome: "Ídolo",    icone: "👑", minEstrelas: 85,  frase: "A torcida canta seu nome!" },
+        { id: "imortal",  nome: "Imortal",  icone: "🏆", minEstrelas: 105, frase: "Entrou pra história da Copa!" }
+    ];
+
+    const MARCOS_PONTOS = [
+        { pts: 3000,  nome: "Aprendiz",   icone: "🎓" },
+        { pts: 6000,  nome: "Praticante", icone: "📘" },
+        { pts: 9000,  nome: "Estudioso",  icone: "📚" },
+        { pts: 12000, nome: "Avançado",   icone: "🎯" },
+        { pts: 14000, nome: "Fera",       icone: "🔥" },
+        { pts: 15500, nome: "Elite",      icone: "⭐" },
+        { pts: 16500, nome: "Imbatível",  icone: "💪" },
+        { pts: 18000, nome: "Mestre",     icone: "👑" }
+    ];
+
+    const MEDALS = [
+        { id: "primeira_vitoria", nome: "Primeira Vitória", icone: "🆕", secao: "primeiros_passos", raridade: "comum", recompensaEstrelas: 1, ordem: 1, requisito: "Jogar 1 partida completa (oficial ou treino).", descricao: "Você deu o primeiro passo!", dica: "É só jogar uma vez — sem pressão.", condicao: d => d.totalPartidas >= 1 },
+        { id: "iniciante", nome: "Iniciante", icone: "⭐", secao: "primeiros_passos", raridade: "comum", recompensaEstrelas: 1, ordem: 2, requisito: "Alcançar 500 pontos em uma única partida.", descricao: "Primeiros pontos no placar!", dica: "Acerte as primeiras questões e some pontos.", condicao: d => d.melhorPontuacao >= 500 },
+        { id: "dedicado", nome: "Dedicado", icone: "📚", secao: "primeiros_passos", raridade: "comum", recompensaEstrelas: 1, ordem: 3, requisito: "Jogar 5 partidas completas.", descricao: "A prática leva à perfeição.", dica: "Vá acumulando partidas ao longo dos dias.", condicao: d => d.totalPartidas >= 5 },
+        { id: "tartaruga_ninja", nome: "Tartaruga Ninja", icone: "🐢", secao: "primeiros_passos", raridade: "comum", recompensaEstrelas: 1, ordem: 4, requisito: "Completar uma partida com menos de 5 acertos.", descricao: "Toda jornada tem começo.", dica: "Toda jornada tem começo. Continue tentando!", condicao: d => d.temPartidaComBaixoAcerto },
+        { id: "sorte_principiante", nome: "Sorte de Principiante", icone: "🍀", secao: "primeiros_passos", raridade: "comum", recompensaEstrelas: 1, ordem: 5, requisito: "Acerte a 1ª pergunta de uma partida.", descricao: "Bom começo!", dica: "A primeira é sempre a mais importante!", condicao: d => d.acertouPrimeiraAlguma },
+        { id: "volta_amanha", nome: "Volta Amanhã", icone: "🌅", secao: "primeiros_passos", raridade: "incomum", recompensaEstrelas: 2, ordem: 6, requisito: "Jogar em 2 dias diferentes.", descricao: "Constância é o segredo.", dica: "Jogue hoje e volte amanhã para ganhar.", condicao: d => d.diasDistintosJogados >= 2 },
+        { id: "raio", nome: "Raio", icone: "⚡", secao: "velocidade", raridade: "incomum", recompensaEstrelas: 2, ordem: 1, requisito: "Ter tempo médio abaixo de 2,0s em uma partida.", descricao: "Você é veloz!", dica: "Responda rápido e mantenha o ritmo.", condicao: d => d.melhorTempoMedio !== null && d.melhorTempoMedio < 2.0 },
+        { id: "ventania", nome: "Ventania", icone: "💨", secao: "velocidade", raridade: "raro", recompensaEstrelas: 3, ordem: 2, requisito: "Ter tempo médio abaixo de 1,5s em uma partida.", descricao: "Rápido como o vento!", dica: "Você precisa ser mais rápido que a média.", condicao: d => d.melhorTempoMedio !== null && d.melhorTempoMedio < 1.5 && d._medalhasPersistidas["raio"] },
+        { id: "sem_hesitar", nome: "Sem Hesitar", icone: "🎯", secao: "velocidade", raridade: "epico", recompensaEstrelas: 5, ordem: 3, requisito: "Tempo médio < 1,0s com 5 acertos seguidos.", descricao: "Você não hesita!", dica: "Sequência rápida e perfeita.", condicao: d => d.melhorTempoMedio !== null && d.melhorTempoMedio < 1.0 && d.maiorSequenciaMax >= 5 && d._medalhasPersistidas["ventania"] },
+        { id: "velocidade_relampago", nome: "Velocidade Relâmpago", icone: "🚀", secao: "velocidade", raridade: "raro", recompensaEstrelas: 3, ordem: 4, requisito: "Acerte 20/20 com tempo médio abaixo de 1,2s.", descricao: "Perfeição e velocidade juntas.", dica: "Perfeição e velocidade juntas — o desafio máximo.", condicao: d => d.partidasCom20Acertos >= 1 && d.melhorTempoMedioPerfeito !== null && d.melhorTempoMedioPerfeito < 1.2 },
+        { id: "rei_chute", nome: "Rei do Chute", icone: "🎲", secao: "velocidade", raridade: "incomum", recompensaEstrelas: 2, ordem: 5, requisito: "Acerte 3+ questões em até 0,5s com precisão menor que 80% na partida.", descricao: "Chutou rápido e acertou algumas!", dica: "Responda rápido e não se preocupe em acertar tudo — o foco é a velocidade no chute.", condicao: d => d.temReiChute === true },
+        { id: "rei_pontuacao", nome: "Rei da Pontuação", icone: "💎", secao: "velocidade", raridade: "epico", recompensaEstrelas: 8, ordem: 6, requisito: "Atingir 17.000+ pontos em 2 partidas diferentes.", descricao: "Você reina na pontuação!", dica: "Some o máximo de pontos — rapidez e precisão juntas.", condicao: d => d.partidasCom17k >= 2 },
+        { id: "boa_sequencia", nome: "Boa Sequência", icone: "📈", secao: "precisao", raridade: "comum", recompensaEstrelas: 1, ordem: 1, requisito: "Acerte 10 questões consecutivas.", descricao: "Sequência sólida!", dica: "Concentre-se e não erre!", condicao: d => d.maiorSequenciaMax >= 10 },
+        { id: "dominio_total", nome: "Domínio Total", icone: "📚", secao: "precisao", raridade: "incomum", recompensaEstrelas: 2, ordem: 2, requisito: "Acerte 20/20 em uma partida.", descricao: "Partida perfeita!", dica: "Acerte tudo, sem errar nenhuma.", condicao: d => d.partidasCom20Acertos >= 1 },
+        { id: "em_chamas", nome: "Em Chamas", icone: "🔥", secao: "precisao", raridade: "incomum", recompensaEstrelas: 2, ordem: 3, requisito: "Acerte 15 questões consecutivas.", descricao: "Você está em chamas!", dica: "Mantenha a sequência acesa!", condicao: d => d.maiorSequenciaMax >= 15 && d._medalhasPersistidas["boa_sequencia"] },
+        { id: "sequencia_perfeita", nome: "Sequência Perfeita", icone: "⚡", secao: "precisao", raridade: "epico", recompensaEstrelas: 5, ordem: 4, requisito: "Acerte 20 questões seguidas em uma partida perfeita.", descricao: "Impecável!", dica: "Só quem acerta tudo sem errar chega aqui.", condicao: d => d.maiorSequenciaMax >= 20 && d._medalhasPersistidas["em_chamas"] },
+        { id: "segunda_chance", nome: "Segunda Chance", icone: "🎯", secao: "dedicacao", raridade: "comum", recompensaEstrelas: 1, ordem: 1, requisito: "Melhore seu recorde na 2ª tentativa da mesma modalidade.", descricao: "Sempre dá pra melhorar!", dica: "Tente de novo — sempre dá pra melhorar!", condicao: d => d.melhorouNaSegundaTentativa },
+        { id: "veterano", nome: "Veterano", icone: "🎓", secao: "dedicacao", raridade: "incomum", recompensaEstrelas: 2, ordem: 2, requisito: "Jogar 10 partidas completas.", descricao: "Você já é veterano!", dica: "A prática leva à perfeição.", condicao: d => d.totalPartidas >= 10 },
+        { id: "coruja", nome: "Coruja da Tabuada", icone: "🕰️", secao: "dedicacao", raridade: "incomum", recompensaEstrelas: 2, ordem: 3, requisito: "Jogar entre 22h e 6h.", descricao: "Você estuda quando todos dormem.", dica: "Alguns estudam quando todos dormem.", condicao: d => d.temJogoNoturno },
+        { id: "lenda_tabuada", nome: "Lenda da Tabuada", icone: "👑", secao: "dedicacao", raridade: "raro", recompensaEstrelas: 3, ordem: 4, requisito: "Jogar 20 partidas completas.", descricao: "Você virou uma lenda!", dica: "Você já vai virar lenda da tabuada.", condicao: d => d.totalPartidas >= 20 },
+        { id: "semana_copa", nome: "Semana na Copa", icone: "📅", secao: "dedicacao", raridade: "raro", recompensaEstrelas: 3, ordem: 5, requisito: "Jogar em 5 dias diferentes.", descricao: "Constância de campeão.", dica: "Volte todos os dias — constância é o segredo.", condicao: d => d.diasDistintosJogados >= 5 },
+        { id: "volta_por_cima", nome: "Volta por Cima", icone: "🌱", secao: "dedicacao", raridade: "raro", recompensaEstrelas: 3, ordem: 6, requisito: "Após partida com ≤5 acertos, faça ≥15 na próxima.", descricao: "Errar é humano, voltar por cima é campeão.", dica: "Errar é humano. Voltar por cima é campeão.", condicao: d => d.temVoltaPorCima },
+        { id: "colecionador", nome: "Colecionador", icone: "🏅", secao: "explorador", raridade: "comum", recompensaEstrelas: 1, ordem: 1, requisito: "Desbloquear 10 medalhas no álbum.", descricao: "Colecionador nato!", dica: "Colecione medalhas e chegue às 10.", condicao: d => d.conquistasCount >= 10 },
+        { id: "maratonista", nome: "Maratonista", icone: "🏃", secao: "explorador", raridade: "comum", recompensaEstrelas: 1, ordem: 2, requisito: "Jogar 3 partidas no mesmo dia.", descricao: "Maratona concluída!", dica: "Sente e jogue 3 partidas no mesmo dia.", condicao: d => d.maxPartidasEmUmDia >= 3 },
+        { id: "cartografo", nome: "Cartógrafo", icone: "🗺️", secao: "explorador", raridade: "incomum", recompensaEstrelas: 2, ordem: 3, requisito: "Praticar 30 operações diferentes do mapa.", descricao: "Explorador do mapa!", dica: "Explore o mapa e pratique novas operações.", condicao: d => d.operacoesExploradas >= 30 },
+        { id: "poliglota", nome: "Poliglota", icone: "🌐", secao: "explorador", raridade: "incomum", recompensaEstrelas: 2, ordem: 4, requisito: "Jogar nas 3 modalidades (2-5, 6-9 e 1-10).", descricao: "Você é versátil!", dica: "Jogue ao menos 1 partida em cada modalidade.", condicao: d => d.modalidadesJogadas >= 3 },
+        { id: "treinador_elite", nome: "Treinador de Elite", icone: "💪", secao: "explorador", raridade: "raro", recompensaEstrelas: 3, ordem: 5, requisito: "Completar 5 treinos focados.", descricao: "Treinador dedicado.", dica: "Use o treino focado 5 vezes.", condicao: d => d.treinosFocados >= 5 },
+        { id: "base_solida", nome: "Base Sólida", icone: "🧱", secao: "maestria_mapa", raridade: "incomum", recompensaEstrelas: 8, ordem: 1, requisito: "Dominar 100% das tabuadas de 2 a 5 (40 operações ≥90%).", descricao: "Base sólida garantida!", dica: "Jogue o modo 2-5 até todas as células ficarem verdes.", condicao: d => d.baseSolida === true },
+        { id: "mestre_desafios", nome: "Mestre dos Desafios", icone: "⚔️", secao: "maestria_mapa", raridade: "raro", recompensaEstrelas: 10, ordem: 2, requisito: "Dominar 100% das tabuadas de 6 a 9 (40 operações ≥90%).", descricao: "Mestre dos desafios!", dica: "Jogue o modo 6-9 até todas as células ficarem verdes.", condicao: d => d.mestreDesafios === true },
+        { id: "mestre_mapa", nome: "Mestre do Mapa", icone: "🗺️", secao: "maestria_mapa", raridade: "lendario", recompensaEstrelas: 15, ordem: 3, requisito: "Dominar 100% do mapa (100 operações ≥90%).", descricao: "Maestria total!", dica: "Domine todas as 100 operações com ≥90% de acerto.", condicao: d => d.mapaCompleto === true },
+        { id: "guarda_precisao", nome: "Guardião da Precisão", icone: "🔬", secao: "maestria_mapa", raridade: "epico", recompensaEstrelas: 10, ordem: 4, requisito: "100% do mapa com precisão ≥95% em cada operação.", descricao: "Precisão sobre-humana.", dica: "Não basta dominar — é preciso dominar com folga.", condicao: d => d.guardaPrecisao === true },
+        { id: "lenda_mapa", nome: "Lenda do Mapa", icone: "👑", secao: "maestria_mapa", raridade: "lendario", recompensaEstrelas: 20, ordem: 5, requisito: "Manter 100% do mapa por 3 dias diferentes.", descricao: "Lenda viva!", dica: "Depois de dominar tudo, continue jogando por 3 dias para provar constância.", condicao: d => d.lendaMapa === true },
+        { id: "marcha_ligeira", nome: "Marcha Ligeira", icone: "🚶", secao: "corrida_mestre", raridade: "incomum", recompensaEstrelas: 3, ordem: 1, requisito: "Fazer 19/20 em tempo médio ≤ 2,0s.", descricao: "O primeiro passo da velocidade.", dica: "Acerte quase tudo em ritmo ligeiro.", condicao: d => d.melhorTempoMedio19Ou20 !== null && d.melhorTempoMedio19Ou20 <= 2.0 },
+        { id: "corredor", nome: "Corredor", icone: "🏃", secao: "corrida_mestre", raridade: "incomum", recompensaEstrelas: 4, ordem: 2, requisito: "Fazer 19/20 em tempo médio ≤ 1,8s.", descricao: "Em ritmo de corrida!", dica: "Você está correndo com a tabuada.", condicao: d => d.melhorTempoMedio19Ou20 !== null && d.melhorTempoMedio19Ou20 <= 1.8 && d._medalhasPersistidas["marcha_ligeira"] },
+        { id: "velocista", nome: "Velocista", icone: "⚡", secao: "corrida_mestre", raridade: "raro", recompensaEstrelas: 5, ordem: 3, requisito: "Fazer 19/20 em tempo médio ≤ 1,6s.", descricao: "Velocidade de atleta!", dica: "Velocidade de atleta — continue assim!", condicao: d => d.melhorTempoMedio19Ou20 !== null && d.melhorTempoMedio19Ou20 <= 1.6 && d._medalhasPersistidas["corredor"] },
+        { id: "trovao", nome: "Trovão", icone: "🌩️", secao: "corrida_mestre", raridade: "raro", recompensaEstrelas: 6, ordem: 4, requisito: "Fazer 20/20 em tempo médio ≤ 1,4s.", descricao: "Rápido como um trovão!", dica: "Precisão total + velocidade. Você está no topo.", condicao: d => d.melhorTempoMedioPerfeito !== null && d.melhorTempoMedioPerfeito <= 1.4 && d._medalhasPersistidas["velocista"] },
+        { id: "furacao", nome: "Furacão", icone: "🌀", secao: "corrida_mestre", raridade: "epico", recompensaEstrelas: 8, ordem: 5, requisito: "Fazer 20/20 em tempo médio ≤ 1,2s.", descricao: "Imparável!", dica: "Ninguém te segura — você é um furacão!", condicao: d => d.melhorTempoMedioPerfeito !== null && d.melhorTempoMedioPerfeito <= 1.2 && d._medalhasPersistidas["trovao"] },
+        { id: "meteoro", nome: "Meteoro", icone: "☄️", secao: "corrida_mestre", raridade: "epico", recompensaEstrelas: 10, ordem: 6, requisito: "Fazer 20/20 em tempo médio ≤ 1,1s.", descricao: "Quase no topo absoluto!", dica: "Você está a um passo do topo absoluto.", condicao: d => d.melhorTempoMedioPerfeito !== null && d.melhorTempoMedioPerfeito <= 1.1 && d._medalhasPersistidas["furacao"] },
+        { id: "mestre_tabuada", nome: "Mestre da Tabuada", icone: "🏆", secao: "corrida_mestre", raridade: "lendario", recompensaEstrelas: 15, ordem: 7, requisito: "Fazer 20/20 em tempo médio ≤ 1,0s.", descricao: "O auge absoluto!", dica: "Precisão perfeita em velocidade sobre-humana. Você é o Mestre.", condicao: d => d.melhorTempoMedioPerfeito !== null && d.melhorTempoMedioPerfeito <= 1.0 && d._medalhasPersistidas["meteoro"] },
+        { id: "na_disputa", nome: "Na Disputa", icone: "🎯", secao: "rumo_final", raridade: "incomum", recompensaEstrelas: 2, ordem: 1, requisito: "Entrar no Top 6 da turma em qualquer modalidade.", descricao: "Você está na disputa!", dica: "Suba no ranking da sua turma.", condicao: d => d.melhorPosicao !== null && d.melhorPosicao <= 6 },
+        { id: "subiu_ranking", nome: "Subiu no Ranking", icone: "📊", secao: "rumo_final", raridade: "incomum", recompensaEstrelas: 2, ordem: 2, requisito: "Subir 3+ posições desde sua primeira partida.", descricao: "Subindo na tabela!", dica: "Continue treinando para subir no ranking.", condicao: d => d.subiuRanking },
+        { id: "vaga_garantida", nome: "Vaga Garantida", icone: "🎟️", secao: "rumo_final", raridade: "raro", recompensaEstrelas: 3, ordem: 3, requisito: "Entrar no Top 4 da sua turma em qualquer modalidade.", descricao: "Vaga garantida!", dica: "Fique entre os 4 melhores da sua turma.", condicao: d => d.melhorPosicao !== null && d.melhorPosicao <= 4 },
+        { id: "consistente", nome: "Consistente", icone: "🛡️", secao: "rumo_final", raridade: "epico", recompensaEstrelas: 5, ordem: 4, requisito: "Ficar no Top 4 por 3 dias diferentes.", descricao: "Consistência é tudo!", dica: "Mantenha sua posição por vários dias.", condicao: d => d.diasNoTop4 >= 3 },
+        { id: "classificado_triplo", nome: "Classificado Triplo", icone: "🏆", secao: "rumo_final", raridade: "epico", recompensaEstrelas: 5, ordem: 5, requisito: "Ficar no Top 4 em 2 ou mais modalidades.", descricao: "Polivalente!", dica: "Domine múltiplas modalidades.", condicao: d => d.modalidadesTop4 >= 2 },
+        { id: "primeira_media", nome: "Primeira Média", icone: "🏅", secao: "consistencia", raridade: "comum", recompensaEstrelas: 2, ordem: 1, requisito: "Ter média ≥ 8.000 pts em qualquer modalidade (mín. 2 partidas).", descricao: "Sua média começou a brilhar.", dica: "Jogue mais partidas oficiais e mantenha um bom ritmo.", condicao: d => d.mediaMaxima >= 8000 && d.partidasNaModComMaiorMedia >= 2 },
+        { id: "consistente_media", nome: "Consistente", icone: "🎖️", secao: "consistencia", raridade: "incomum", recompensaEstrelas: 4, ordem: 2, requisito: "Ter média ≥ 12.000 pts em qualquer modalidade (mín. 3 partidas).", descricao: "Você está cada vez mais regular.", dica: "Mantenha o ritmo — a média reflete o conjunto das partidas.", condicao: d => d.mediaMaxima >= 12000 && d.partidasNaModComMaiorMedia >= 3 },
+        { id: "regular_media", nome: "Regular", icone: "🏆", secao: "consistencia", raridade: "raro", recompensaEstrelas: 8, ordem: 3, requisito: "Ter média ≥ 15.000 pts em qualquer modalidade (mín. 4 partidas).", descricao: "Poucos chegam aqui com consistência.", dica: "Acerte rápido e sem erros, partida após partida.", condicao: d => d.mediaMaxima >= 15000 && d.partidasNaModComMaiorMedia >= 4 },
+        { id: "elite_media", nome: "Elite", icone: "💎", secao: "consistencia", raridade: "epico", recompensaEstrelas: 15, ordem: 4, requisito: "Ter média ≥ 17.000 pts em qualquer modalidade (mín. 5 partidas).", descricao: "Você é a elite da Copa.", dica: "Sustente 17.000 de média em qualquer modalidade.", condicao: d => d.mediaMaxima >= 17000 && d.partidasNaModComMaiorMedia >= 5 },
+        { id: "lenda_media", nome: "Lenda da Média", icone: "👑", secao: "consistencia", raridade: "lendario", recompensaEstrelas: 25, ordem: 5, requisito: "Ter média ≥ 17.000 pts nas 3 modalidades ao mesmo tempo (mín. 5 partidas em cada).", descricao: "Um feito raríssimo: mestre absoluto em todas as modalidades.", dica: "Só é possível com consistência total nas três frentes — mantenha 17.000 nas 3 simultaneamente.", condicao: d => d.todasMedias17k === true && d.qtd25 >= 5 && d.qtd69 >= 5 && d.qtd010 >= 5 }
+    ];
+    const MEDALS_POR_ID = Object.fromEntries(MEDALS.map(m => [m.id, m]));
+
+    const METAS_MEDAL = {
+        primeira_vitoria:    { campo: "totalPartidas",            alvo: 1,     unidade: "partidas" },
+        iniciante:           { campo: "melhorPontuacao",          alvo: 500,   unidade: "pontos" },
+        dedicado:            { campo: "totalPartidas",            alvo: 5,     unidade: "partidas" },
+        volta_amanha:        { campo: "diasDistintosJogados",     alvo: 2,     unidade: "dias" },
+        rei_chute:           { campo: "temposRapidosMax",         alvo: 3,     unidade: "respostas rápidas" },
+        raio:                { campo: "melhorTempoMedio",         alvo: 2.0,   unidade: "s", invertido: true, casa: 2 },
+        velocidade_relampago:{ campo: "melhorTempoMedioPerfeito", alvo: 1.2,   unidade: "s", invertido: true, casa: 2 },
+        ventania:            { campo: "melhorTempoMedio",         alvo: 1.5,   unidade: "s", invertido: true, casa: 2 },
+        sem_hesitar:         { campo: "melhorTempoMedio",         alvo: 1.0,   unidade: "s", invertido: true, casa: 2 },
+        rei_pontuacao:       { campo: "melhorPontuacao",          alvo: 17000, unidade: "pontos" },
+        boa_sequencia:       { campo: "maiorSequenciaMax",        alvo: 10,    unidade: "acertos seguidos" },
+        dominio_total:       { campo: "partidasCom20Acertos",     alvo: 1,     unidade: "partida perfeita" },
+        em_chamas:           { campo: "maiorSequenciaMax",        alvo: 15,    unidade: "acertos seguidos" },
+        sequencia_perfeita:  { campo: "maiorSequenciaMax",        alvo: 20,    unidade: "acertos seguidos" },
+        veterano:            { campo: "totalPartidas",            alvo: 10,    unidade: "partidas" },
+        lenda_tabuada:       { campo: "totalPartidas",            alvo: 20,    unidade: "partidas" },
+        semana_copa:         { campo: "diasDistintosJogados",     alvo: 5,     unidade: "dias" },
+        colecionador:        { campo: "conquistasCount",          alvo: 10,    unidade: "medalhas" },
+        maratonista:         { campo: "maxPartidasEmUmDia",       alvo: 3,     unidade: "partidas em 1 dia" },
+        cartografo:          { campo: "operacoesExploradas",      alvo: 30,    unidade: "operações" },
+        poliglota:           { campo: "modalidadesJogadas",       alvo: 3,     unidade: "modalidades" },
+        treinador_elite:     { campo: "treinosFocados",           alvo: 5,     unidade: "treinos" },
+        base_solida:         { campo: "operacoesDominadas25",     alvo: 40,    unidade: "operações (2-5)" },
+        mestre_desafios:     { campo: "operacoesDominadas69",     alvo: 40,    unidade: "operações (6-9)" },
+        mestre_mapa:         { campo: "operacoesDominadas",       alvo: 100,   unidade: "operações dominadas" },
+        guarda_precisao:     { campo: "operacoesPrecisao95",      alvo: 100,   unidade: "operações ≥95%" },
+        lenda_mapa:          { campo: "diasMapa100",              alvo: 3,     unidade: "dias no 100%" },
+        marcha_ligeira:      { campo: "melhorTempoMedio19Ou20",   alvo: 2.0,   unidade: "s", invertido: true, casa: 2 },
+        corredor:            { campo: "melhorTempoMedio19Ou20",   alvo: 1.8,   unidade: "s", invertido: true, casa: 2 },
+        velocista:           { campo: "melhorTempoMedio19Ou20",   alvo: 1.6,   unidade: "s", invertido: true, casa: 2 },
+        trovao:              { campo: "melhorTempoMedioPerfeito", alvo: 1.4,   unidade: "s", invertido: true, casa: 2 },
+        furacao:             { campo: "melhorTempoMedioPerfeito", alvo: 1.2,   unidade: "s", invertido: true, casa: 2 },
+        meteoro:             { campo: "melhorTempoMedioPerfeito", alvo: 1.1,   unidade: "s", invertido: true, casa: 2 },
+        mestre_tabuada:      { campo: "melhorTempoMedioPerfeito", alvo: 1.0,   unidade: "s", invertido: true, casa: 2 },
+        na_disputa:          { campo: "melhorPosicao",            alvo: 6,     unidade: "posições", invertido: true },
+        subiu_ranking:       { campo: "melhorPosicao",            alvo: 4,     unidade: "posições", invertido: true },
+        vaga_garantida:      { campo: "melhorPosicao",            alvo: 4,     unidade: "posições", invertido: true },
+        consistente:         { campo: "diasNoTop4",               alvo: 3,     unidade: "dias no top 4" },
+        classificado_triplo: { campo: "modalidadesTop4",          alvo: 2,     unidade: "modalidades no top 4" },
+        primeira_media:      { campo: "mediaMaxima", alvo: 8000,  unidade: "pts de média" },
+        consistente_media:   { campo: "mediaMaxima", alvo: 12000, unidade: "pts de média" },
+        regular_media:       { campo: "mediaMaxima", alvo: 15000, unidade: "pts de média" },
+        elite_media:         { campo: "mediaMaxima", alvo: 17000, unidade: "pts de média" },
+        lenda_media:         { campo: "modalidadesCom17k", alvo: 3, unidade: "modalidades com média ≥ 17.000" }
+    };
+
+    const MAPA_JANELA_AVALIACAO = 10;
+    const MAPA_JANELA_MAX       = 15;
+    const MAPA_MIN_TENT_PADRAO  = 5;
+    const LIMIAR_DOMINIO = 0.90;
+    const LIMIAR_QUASE   = 0.80;
+    const LIMIAR_DESENV  = 0.60;
+
+    const CERT_NIVEIS = {
+        prata: { id: "prata", nome: "Mestre da Tabuada", icone: "🥈", coberturaPct: 85, minTentativas: 5, minTaxa: 0.80, maxTempoMediano: null, medalhaId: "cert_prata", estrelas: 20, raridade: "raro", cor: "prata", descricao: "Você demonstrou domínio consistente da maior parte da tabuada." },
+        ouro: { id: "ouro", nome: "Lenda da Tabuada", icone: "🥇", coberturaPct: 95, minTentativas: 8, minTaxa: 0.90, maxTempoMediano: { "2-5": 2.0, "6-9": 2.5, "0-10": 3.0 }, medalhaId: "cert_ouro", estrelas: 40, raridade: "epico", cor: "ouro", descricao: "Você atingiu velocidade e precisão de campeão." },
+        lendaria: { id: "lendaria", nome: "Maestria Total", icone: "💎", coberturaPct: 100, minTentativas: 10, minTaxa: 0.90, maxTempoMediano: { "2-5": 2.0, "6-9": 2.5, "0-10": 3.0 }, medalhaId: "cert_lendaria", estrelas: 60, raridade: "lendario", cor: "lendaria", descricao: "Domínio absoluto e comprovado de todas as tabuadas." }
+    };
+    const CERT_ORDEM = ["lendaria", "ouro", "prata"];
     // ▲▲▲ FIM [CL.02]
-})();
+
+    // ▼▼▼ [CL.03] Estado Global da Classificatória ─────────────────────
+    let alunoAtual="", turmaAtual="", modalidadeAtual="2-5", perguntaAtual=0, pontosAcumulados=0, acertos=0, erros=0, sequenciaAtual=0, maiorSequencia=0;
+    let temposCorretas=[], respostaCorreta, tempoInicio, timerInterval, timerTimeout, perguntaAberta=false, jogoAtivo=false, finalizando=false, modoTreino=false;
+    let treinoAnonimo = false;
+    let desempenhoTabuadas={}, tipoRankingAtual="turma", temposRespostas=[], acertouPrimeira=false, temposRapidos=0;
+    let chutesRapidos = 0;
+    let desempenhoOperacoes = {};
+    let mapaFonteUltima = {};
+    let mapaFonteAgregada = {};
+    let modoVisualizacaoMapa = "agregado";
+    let treinoFocoOperacoes = null;
+    let treinoListaInteligente = null;
+    let treinoFocoAbsoluto = null;
+    let aguardandoFeedbackErro = false;
+    let promocoesRecentes = [];
+    let pilhaDetalhes = [];
+    let perguntasGeradas=[], tabuadaAtualPergunta=null, focoTreinoTabuadas=[], dificuldadesHistoricas={};
+    let melhorMediaAluno = null, mediaTurma = null;
+    let ultimoMelhorOficial = null, ultimaTentativa = null;
+    let votacaoTimerInterval = null;
+    let countdownTimerInterval = null;
+    let countdownFinalInterval = null;
+    let etapaEstadoCache = null;
+    let tentativasCancelar = 0;
+
+    let recordeProximoAlvoProjecao = 0;
+    let recordePessoalProjecao = 0;
+    let nomeProximoAlvoProjecao = "";
+    let jaTocouFanfarraLider = false;
+    let projecaoAtual = 0;
+    let estadoProjecao = "cinza";
+
+    let desempenhoPartidasCache = [];
+    let desempenhoPartidasFiltradas = [];
+    let desempenhoPartidasGrafico = [];
+    let desempenhoModalidadeAtual = "todas";
+    let comparativoTurmaCache = null;
+
+    let albumEstado = { nome: null, turma: null, persistidas: {}, dados: null, estrelas: 0, pronta: false };
+    let albumSessaoCache = { chave: null, ts: 0, resultado: null };
+    const ALBUM_CACHE_MS = 2 * 60 * 1000;
+
+    const FILTROS_DEFAULT = { status: "todas", raridade: "todas", secao: "todas", ordem: "padrao" };
+    let albumFiltros = { ...FILTROS_DEFAULT };
+
+    let hallFamaCache = null;
+    let hallFamaUltimaAtualizacao = 0;
+    const HALL_FAMA_CACHE_MS = 5 * 60 * 1000;
+    let perfilSyncCache = { chave: null, ts: 0 };
+    const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;
+
+    let modalMapaMod = "todas";
+    let modalMapaFonteAgregada = {};
+    let modalMapaFonteUltima = {};
+    let modalMapaBackup = null;
+    let _homeMapaCache = null;
+    let perfilMapaMod = "todas";
+    let metricaRankingAtual = "pontos";
+    let corridaTipoRankingAtual = "tempo";
+    let _homeModalidadesToken = 0;
+    let filaCertificadosPopups = [];
+
+    // Helper para obter o Firebase Database através da ponte
+    function getDB() {
+        return window.copaApp ? window.copaApp.database : (typeof database !== "undefined" ? database : null);
+    }
+    function chaveAlbum(nome, turma) {
+        return window.copaApp ? window.copaApp.chaveAluno(nome, turma) : `${String(nome).trim().toLowerCase()}|${turma}`;
+    }
+    function chaveAlunoCopa(nome, turma) { return chaveAlbum(nome, turma); }
+    function normalizarNome(n) {
+        return window.copaApp ? window.copaApp.normalizarNome(n) : String(n||"").trim().toLowerCase().replace(/\s+/g, " ");
+    }
+    function escaparHtml(t) {
+        return window.copaApp ? window.copaApp.escaparHtml(t) : String(t||"");
+    }
+    function notificar(m, t, d) {
+        if (window.copaApp) window.copaApp.notificar(m, t, d);
+    }
+    function somAcerto() { if (window.copaApp) window.copaApp.somAcerto(); }
+    function somErro() { if (window.copaApp) window.copaApp.somErro(); }
+    function somConclusao() { if (window.copaApp) window.copaApp.somConclusao(); }
+    function somNovoRecorde() { if (window.copaApp) window.copaApp.somNovoRecorde(); }
+    function somSecaoCompleta() { if (window.copaApp) window.copaApp.somSecaoCompleta(); }
+    function dispararConfetes() { if (window.copaApp) return window.copaApp.dispararConfetes(); return Promise.resolve(); }
+    function formatarDataCurta(ts) { return window.copaApp ? window.copaApp.formatarDataCurta(ts) : "--"; }
+    function formatarDataHoraCurta(ts) { return window.copaApp ? window.copaApp.formatarDataHoraCurta(ts) : "--"; }
+    function obterNomeSalvoAluno() { return window.copaApp ? window.copaApp.obterNomeAluno() : localStorage.getItem("nomeAlunoAtual"); }
+    function obterTurmaSalvaAluno() { return window.copaApp ? window.copaApp.obterTurmaAluno() : localStorage.getItem("turmaAlunoAtual"); }
+    function chaveLocalMapa(n, t, mod) { return `${PREFIXO_LOCAL_MAPA}${chaveAlunoCopa(n, t)}_${mod}`; }
+    function chaveLocalCores(n, t, mod) { return `${PREFIXO_LOCAL_CORES}${chaveAlunoCopa(n, t)}_${mod}`; }
+    function chaveDataDia(ts) { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+    // ▲▲▲ FIM [CL.03]
+
+    // ▼▼▼ [CL.04] Ciclo da Etapa Classificatória e Countdowns ───────────
+    const ETAPA_FASES = {
+        sem_agendamento: "sem_agendamento",
+        pre_evento: "pre_evento",
+        etapa_aberta: "etapa_aberta",
+        etapa_votacao: "etapa_votacao",
+        etapa_definida: "etapa_definida",
+        congelada: "congelada",
+        encerrada: "encerrada"
+    };
+
+    async function obterDadosEtapa(forcar = false) {
+        if (!forcar && etapaEstadoCache && (Date.now() - etapaEstadoCache._ts) < 30000) return etapaEstadoCache;
+        try {
+            const db = getDB();
+            if (!db) return { _ts: Date.now() };
+            const snap = await db.ref(CAMINHO_ETAPA).once("value");
+            const d = snap.val() || {};
+            const cache = { ...d, _ts: Date.now() };
+            etapaEstadoCache = cache;
+            return cache;
+        } catch(e) {
+            console.warn("Falha ao ler etapa:", e);
+            return { _ts: Date.now() };
+        }
+    }
+
+    async function salvarDadosEtapa(patch) {
+        try {
+            const db = getDB();
+            if (!db) return;
+            await db.ref(CAMINHO_ETAPA).update(patch);
+            etapaEstadoCache = null;
+        } catch(e) { console.warn("Falha ao salvar etapa:", e); throw e; }
+    }
+
+    function calcularFaseEtapa(d) {
+        if (!d || !d.inicioEm) return ETAPA_FASES.sem_agendamento;
+        if (d.status === "encerrada") return ETAPA_FASES.encerrada;
+        if (d.status === "congelada") return ETAPA_FASES.congelada;
+        const agora = Date.now();
+        if (agora < d.inicioEm) return ETAPA_FASES.pre_evento;
+        if (d.votacaoFechadaEm) {
+            if (d.fimPrevistoEm && agora > d.fimPrevistoEm) return ETAPA_FASES.encerrada;
+            return ETAPA_FASES.etapa_definida;
+        }
+        if (d.votacaoAberta === true) return ETAPA_FASES.etapa_votacao;
+        return ETAPA_FASES.etapa_aberta;
+    }
+
+    function calcularFimPrevisto(inicioEm, duracao) {
+        if (!inicioEm) return null;
+        const d = new Date(inicioEm + duracao * 24 * 60 * 60 * 1000);
+        d.setHours(23, 59, 59, 999);
+        return d.getTime();
+    }
+
+    function etapaPermiteClassificatoria(fase) {
+        return fase === ETAPA_FASES.etapa_aberta || fase === ETAPA_FASES.etapa_votacao || fase === ETAPA_FASES.etapa_definida;
+    }
+
+    function formatarContagemDeTempo(ms) {
+        if (ms <= 0) return { dias: "00", horas: "00", min: "00", seg: "00" };
+        const s = Math.floor(ms / 1000);
+        const dias = Math.floor(s / 86400);
+        const horas = Math.floor((s % 86400) / 3600);
+        const min = Math.floor((s % 3600) / 60);
+        const seg = s % 60;
+        const pad = (n) => String(n).padStart(2, "0");
+        return { dias: pad(dias), horas: pad(horas), min: pad(min), seg: pad(seg) };
+    }
+
+    function atualizarCountdownVisual(inicioEm) {
+        const elD = document.getElementById("cd-dias");
+        const elH = document.getElementById("cd-horas");
+        const elM = document.getElementById("cd-min");
+        const elS = document.getElementById("cd-seg");
+        if (!elD || !elH || !elM || !elS) return;
+        const restante = Math.max(0, inicioEm - Date.now());
+        const t = formatarContagemDeTempo(restante);
+        elD.textContent = t.dias; elH.textContent = t.horas; elM.textContent = t.min; elS.textContent = t.seg;
+    }
+
+    function pararCountdown() {
+        if (countdownTimerInterval) { clearInterval(countdownTimerInterval); countdownTimerInterval = null; }
+        if (countdownFinalInterval) { clearInterval(countdownFinalInterval); countdownFinalInterval = null; }
+    }
+
+    function iniciarCountdown(inicioEm) {
+        pararCountdown();
+        atualizarCountdownVisual(inicioEm);
+        countdownTimerInterval = setInterval(() => {
+            atualizarCountdownVisual(inicioEm);
+            if (Date.now() >= inicioEm) {
+                pararCountdown();
+                etapaEstadoCache = null;
+                verificarEIniciarEtapaSeNecessario()
+                    .catch(e => console.warn("Erro ao iniciar etapa:", e))
+                    .finally(async () => {
+                        await atualizarTelaInicialComEtapa();
+                        await renderizarCardVotacao();
+                    });
+            }
+        }, 1000);
+    }
+
+    function iniciarCountdownFinal(fimEm) {
+        const container = document.getElementById("countdown-final-container");
+        if (!container) return;
+        if (countdownFinalInterval) clearInterval(countdownFinalInterval);
+        const atualizarTimer = () => {
+            const agora = Date.now();
+            const restante = fimEm - agora;
+            if (restante <= 0 || restante > 24 * 60 * 60 * 1000) {
+                container.classList.add("hidden");
+                container.innerHTML = "";
+                if (restante <= 0 && countdownFinalInterval) {
+                    clearInterval(countdownFinalInterval);
+                    countdownFinalInterval = null;
+                }
+                return;
+            }
+            const t = formatarContagemDeTempo(restante);
+            container.classList.remove("hidden");
+            container.innerHTML = `
+                <div class="countdown-final-alerta">
+                    <div class="countdown-final-texto"><span style="font-size:16px;">⏳</span> ÚLTIMAS HORAS! O evento encerra em:</div>
+                    <div class="countdown-final-timer">${t.horas}:${t.min}:${t.seg}</div>
+                </div>
+            `;
+        };
+        atualizarTimer();
+        countdownFinalInterval = setInterval(atualizarTimer, 1000);
+    }
+
+    async function resolverFaseAtual() {
+        const dados = await obterDadosEtapa();
+        return { tipo: calcularFaseEtapa(dados), dados };
+    }
+    // ▲▲▲ FIM [CL.04]
+
+    // ▼▼▼ [CL.05] Motor do Mapa 10x10 e Certificados ───────────────────
+    function normalizarHistoricoOperacao(valor) {
+        if (!valor) return [];
+        if (Array.isArray(valor.historico)) return valor.historico.slice();
+        if (Array.isArray(valor.respostas)) {
+            return valor.respostas.map(r => {
+                const out = { acertou: !!r.acertou, tempo: Number(r.tempo) || 0, data: Date.now() };
+                if (r.tentativas !== undefined) out.tentativas = Number(r.tentativas) || 1;
+                if (r.pistaUsada !== undefined) out.pistaUsada = r.pistaUsada;
+                return out;
+            });
+        }
+        const acertos = Number(valor.acertos) || 0;
+        const erros   = Number(valor.erros)   || 0;
+        const total   = acertos + erros;
+        if (total === 0) return [];
+        const pseudo = [];
+        const agora = Date.now();
+        for (let i = 0; i < Math.min(acertos, MAPA_JANELA_MAX); i++) pseudo.push({ acertou: true,  tempo: 0, data: agora });
+        for (let i = 0; i < Math.min(erros,   MAPA_JANELA_MAX); i++) pseudo.push({ acertou: false, tempo: 0, data: agora });
+        return pseudo.slice(-MAPA_JANELA_MAX);
+    }
+
+    function statsDaOperacao(historico) {
+        const lista = (historico || []).slice(-MAPA_JANELA_AVALIACAO);
+        const tentativas = lista.length;
+        if (tentativas === 0) {
+            return { tentativas: 0, acertos: 0, taxa: 0, tempoMediano: null, tempoMedio: null, capMaximo: "verde" };
+        }
+        const acertos = lista.filter(r => r.acertou).length;
+        const taxa = acertos / tentativas;
+        const tempos = lista.filter(r => r.acertou && Number.isFinite(r.tempo) && r.tempo > 0)
+                            .map(r => r.tempo).sort((a, b) => a - b);
+        let mediana = null;
+        if (tempos.length) {
+            const meio = Math.floor(tempos.length / 2);
+            mediana = (tempos.length % 2 === 0) ? (tempos[meio - 1] + tempos[meio]) / 2 : tempos[meio];
+        }
+        const tMedio = tempos.length ? tempos.reduce((s, v) => s + v, 0) / tempos.length : null;
+
+        const recentes = lista.slice(-5);
+        let temPistaAlta = false;
+        let temPistaBaixa = false;
+        for (const r of recentes) {
+            const tent = Number(r.tentativas) || 1;
+            const pista = r.pistaUsada;
+            const pistaNum = (typeof pista === "number") ? pista : null;
+            if (pista === "revelou" || (pistaNum !== null && pistaNum >= 3) || tent >= 3) {
+                temPistaAlta = true;
+            } else if ((pistaNum !== null && pistaNum >= 1) || tent >= 2) {
+                temPistaBaixa = true;
+            }
+        }
+        const capMaximo = temPistaAlta ? "amarelo" : (temPistaBaixa ? "azul" : "verde");
+        return { tentativas, acertos, taxa, tempoMediano: mediana, tempoMedio: tMedio, capMaximo };
+    }
+
+    function estadoDaOperacao(historico, minTent = MAPA_MIN_TENT_PADRAO) {
+        const s = statsDaOperacao(historico);
+        if (s.tentativas === 0) return "cinza";
+        if (s.taxa < LIMIAR_DESENV) return "vermelho";
+        if (s.taxa < LIMIAR_QUASE)  return "amarelo";
+        if (s.taxa < LIMIAR_DOMINIO) return "azul";
+        if (s.tentativas >= minTent) {
+            if (s.capMaximo === "amarelo") return "amarelo";
+            if (s.capMaximo === "azul")    return "azul";
+            return "verde";
+        }
+        return "cinza-parcial";
+    }
+
+    function corDaOperacao(d) {
+        return estadoDaOperacao(normalizarHistoricoOperacao(d));
+    }
+
+    function obterOperacoesDaModalidade(mod) {
+        const fatores = MODALIDADES[mod]?.fatores || [];
+        const ops = [];
+        fatores.forEach(a => { for (let b = 1; b <= 10; b++) ops.push(`${a}x${b}`); });
+        return ops;
+    }
+
+    async function obterMapaFirebase(nome, turma, mod) {
+        try {
+            const db = getDB();
+            if (!db) return obterMapaLocal(nome, turma, mod);
+            const chave = chaveAlunoCopa(nome, turma);
+            const snap = await db.ref(`${CAMINHO_MAPA_TABUADAS}/${chave}/${mod}`).once("value");
+            const dados = snap.val();
+            if (dados) {
+                localStorage.setItem(chaveLocalMapa(nome, turma, mod), JSON.stringify(dados));
+                return dados;
+            }
+            localStorage.removeItem(chaveLocalMapa(nome, turma, mod));
+            return null;
+        } catch(e) {
+            return obterMapaLocal(nome, turma, mod);
+        }
+    }
+
+    function obterMapaLocal(nome, turma, mod) {
+        try { const raw = localStorage.getItem(chaveLocalMapa(nome, turma, mod)); return raw ? JSON.parse(raw) : null; }
+        catch(e) { return null; }
+    }
+
+    async function salvarMapaFirebase(nome, turma, mod, dados) {
+        localStorage.setItem(chaveLocalMapa(nome, turma, mod), JSON.stringify(dados));
+        try {
+            const db = getDB();
+            if (!db) return;
+            const chave = chaveAlunoCopa(nome, turma);
+            await db.ref(`${CAMINHO_MAPA_TABUADAS}/${chave}/${mod}`).set(dados);
+            _homeMapaCache = null;
+        } catch(e) {}
+    }
+
+    async function incrementarMapaAluno(nome, turma, mod, deltas) {
+        if (!deltas || Object.keys(deltas).length === 0) return;
+        let atual = await obterMapaFirebase(nome, turma, mod) || obterMapaLocal(nome, turma, mod) || {};
+        const agora = Date.now();
+        Object.entries(deltas).forEach(([k, d]) => {
+            if (!atual[k]) atual[k] = { historico: [] };
+            let hist = normalizarHistoricoOperacao(atual[k]);
+            if (Array.isArray(d.respostas)) {
+                d.respostas.forEach(r => {
+                    hist.push({ acertou: !!r.acertou, tempo: Number(r.tempo) || 0, data: agora });
+                });
+            } else if (d.tentativas || d.acertos || d.erros) {
+                const tot = (d.acertos || 0) + (d.erros || 0);
+                const ac  = d.acertos || 0;
+                for (let i = 0; i < tot; i++) hist.push({ acertou: i < ac, tempo: 0, data: agora });
+            }
+            if (hist.length > MAPA_JANELA_MAX) hist = hist.slice(-MAPA_JANELA_MAX);
+            atual[k] = { historico: hist };
+        });
+        await salvarMapaFirebase(nome, turma, mod, atual);
+        _homeMapaCache = null;
+        return atual;
+    }
+
+    async function obterDesempenhoOperacoesGlobal(nome, turma) {
+        const mods = Object.keys(MODALIDADES);
+        const resultados = await Promise.all(
+            mods.map(m => obterMapaFirebase(nome, turma, m).catch(() => null))
+        );
+        const combinado = {};
+        mods.forEach((m, i) => {
+            let dados = resultados[i];
+            if (!dados) return;
+            Object.entries(dados).forEach(([k, d]) => {
+                const h = normalizarHistoricoOperacao(d);
+                if (!combinado[k]) combinado[k] = { historico: [] };
+                combinado[k].historico = combinado[k].historico.concat(h);
+                if (combinado[k].historico.length > MAPA_JANELA_MAX)
+                    combinado[k].historico = combinado[k].historico.slice(-MAPA_JANELA_MAX);
+            });
+        });
+        return combinado;
+    }
+
+    function dominadaParaNivel(historico, cfg) {
+        const s = statsDaOperacao(historico);
+        if (s.tentativas < cfg.minTentativas) return false;
+        if (s.taxa < cfg.minTaxa) return false;
+        return true;
+    }
+
+    function calcularProgressoCertificado(fonte, mod, nivel) {
+        const cfg = CERT_NIVEIS[nivel];
+        const ops = obterOperacoesDaModalidade(mod);
+        const totalOps = ops.length;
+        const exigido = Math.ceil((cfg.coberturaPct / 100) * totalOps);
+        let dominadas = 0;
+        let dominadasRapidas = 0;
+        let algumLento = false;
+        ops.forEach(op => {
+            const h = normalizarHistoricoOperacao(fonte[op]);
+            if (!dominadaParaNivel(h, cfg)) return;
+            dominadas++;
+            if (cfg.maxTempoMediano) {
+                const s = statsDaOperacao(h);
+                const maxT = cfg.maxTempoMediano[mod];
+                if (s.tempoMediano != null && s.tempoMediano <= maxT) dominadasRapidas++;
+                else algumLento = true;
+            }
+        });
+        const exigidoVelocidade = !!cfg.maxTempoMediano;
+        const velocidadeOk = !exigidoVelocidade || (dominadas > 0 && dominadasRapidas === dominadas);
+        const coberturaPct = totalOps ? (dominadas / totalOps) * 100 : 0;
+        const conquistado = dominadas >= exigido && velocidadeOk;
+        return { nivel, mod, cfg, conquistado, dominadas, dominadasRapidas, exigido, totalOps, coberturaPct, exigidoVelocidade, velocidadeOk, algumLento };
+    }
+
+    function resumoCertificadosModalidade(fonte, mod) {
+        const out = {};
+        for (const nivel of CERT_ORDEM) out[nivel] = calcularProgressoCertificado(fonte, mod, nivel);
+        return out;
+    }
+    // ▲▲▲ FIM [CL.05]
