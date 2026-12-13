@@ -2018,10 +2018,3 @@
         renderizarPainelEvento
     };
     // ▲▲▲ FIM [CL.12]
-// ▼▼▼ [CL.13] Inicializador automático do Módulo Classificatória
-window.addEventListener("DOMContentLoaded", () => {
-    if (typeof atualizarTelaInicialComEtapa === "function") atualizarTelaInicialComEtapa();
-    if (typeof preencherHomeEsports === "function") preencherHomeEsports();
-    if (typeof renderizarMapaHome === "function") renderizarMapaHome();
-    if (typeof renderizarMetaPessoal === "function") renderizarMetaPessoal();
-});
