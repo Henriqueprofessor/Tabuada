@@ -3158,7 +3158,7 @@
     // [19] JS-BOOT · Inicialização, Ponte copaApp e Listeners Core
     // ═══════════════════════════════════════════════════════════════════════
 
-    // ▼▼▼ [19.01] Listeners Globais ─────────────────────────────────────────
+    // ▼▼▼ [19.01] Listeners Globais Core ──────────────────────────────────
     document.getElementById("btn-som")?.addEventListener("click", toggleSom);
     document.addEventListener("click", desbloquearAudio, { passive: true });
     document.addEventListener("touchstart", desbloquearAudio, { passive: true });
@@ -3180,6 +3180,7 @@
         try { await navigator.serviceWorker.register('sw.js', { scope: './' }); } catch(e) {}
     }
 
+    // Listener de reload global seguro (sem conflitos de storage antigo)
     function iniciarListenerAtualizacaoForcada() {
         if (!database) return;
         database.ref("config/comando_reload").on("value", (snap) => {
@@ -3191,17 +3192,6 @@
                 const url = new URL(window.location.href);
                 url.searchParams.set("v", Date.now().toString(36));
                 window.location.replace(url.toString());
-            }
-        });
-        database.ref("config/comando_limpar_storage").on("value", (snap) => {
-            const ts = snap.val();
-            if (!ts) return;
-            const ultimo = Number(localStorage.getItem('ultimo_clear_storage') || 0);
-            if (ts > ultimo) {
-                localStorage.setItem('ultimo_clear_storage', ts);
-                localStorage.clear();
-                alert("⚠️ A competição foi reiniciada pelo professor.");
-                location.reload();
             }
         });
     }
@@ -3311,7 +3301,6 @@
             await modulo.renderizarHallDaFama(container, window.copaApp);
         } catch(e) { container.innerHTML = "Erro ao carregar Hall da Maratona."; }
     }
-    // ▲▲▲ FIM [19.01]
 
     // ▼▼▼ [19.10] Ponte Central — window.copaApp ───────────────────────────
     (function () {
@@ -3338,9 +3327,8 @@
             otimizacaoAtiva: () => otimizacaoV109Ativa()
         };
     })();
-    // ▲▲▲ FIM [19.10]
 
-    // ▼▼▼ [19.03] Boot da Aplicação ────────────────────────────────────────
+    // ▼▼▼ [19.03] Boot da Aplicação Core ──────────────────────────────────
     window.addEventListener("DOMContentLoaded", async () => {
         firebase.initializeApp(firebaseConfig);
         database = firebase.database();
