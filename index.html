@@ -20370,18 +20370,25 @@ function abrirBuscarAlunoComMeusDados() {
         container.innerHTML = cards.map(c => `<div class="desempenho-card ${c.classe || ""}"><span class="desempenho-icone">${c.icone}</span><span class="desempenho-valor">${c.valor}</span><span class="desempenho-rotulo">${c.rotulo}</span></div>`).join("");
     }
     function calcularMeuDestaque(nome, turma, partidas) {
-        if (!partidas || partidas.length < 2) return null;
-        const ordenadas = [...partidas].sort((a, b) => new Date(a.data || 0) - new Date(b.data || 0));
-        const primeiras = ordenadas.slice(0, Math.min(3, ordenadas.length));
-        const ultimas = ordenadas.slice(-Math.min(3, ordenadas.length));
-        const mediaIni = primeiras.reduce((s, p) => s + (Number(p.pontos) || 0), 0) / primeiras.length;
-        const mediaFim = ultimas.reduce((s, p) => s + (Number(p.pontos) || 0), 0) / ultimas.length;
-        const totalAcertos = partidas.reduce((s, p) => s + (Number(p.acertos) || 0), 0);
-        const totalErros = partidas.reduce((s, p) => s + (Number(p.erros) || 0), 0);
-        const totalPerguntas = totalAcertos + totalErros;
-        const precisao = totalPerguntas ? (totalAcertos / totalPerguntas) * 100 : 0;
-        return { mediaIni: Math.round(mediaIni), mediaFim: Math.round(mediaFim), evolucaoPct, totalPartidas: partidas.length, precisao, totalAcertos, totalErros };
-    }
+    if (!partidas || partidas.length < 2) return null;
+    const ordenadas = [...partidas].sort((a, b) => new Date(a.data || 0) - new Date(b.data || 0));
+    const primeiras = ordenadas.slice(0, Math.min(3, ordenadas.length));
+    const ultimas = ordenadas.slice(-Math.min(3, ordenadas.length));
+    const mediaIni = primeiras.reduce((s, p) => s + (Number(p.pontos) || 0), 0) / primeiras.length;
+    const mediaFim = ultimas.reduce((s, p) => s + (Number(p.pontos) || 0), 0) / ultimas.length;
+    const totalAcertos = partidas.reduce((s, p) => s + (Number(p.acertos) || 0), 0);
+    const totalErros = partidas.reduce((s, p) => s + (Number(p.erros) || 0), 0);
+    const totalPerguntas = totalAcertos + totalErros;
+    const precisao = totalPerguntas ? (totalAcertos / totalPerguntas) * 100 : 0;
+    // [FIX v10.14.1] evolucaoPct faltava no return — variação % da média inicial → média final.
+    // Guarda: mediaIni === 0 não permite % (divisão por zero). Convenção adotada:
+    //   - começou em 0 e continua em 0  → 0%
+    //   - começou em 0 e subiu           → 100% ("saiu do zero")
+    const evolucaoPct = mediaIni > 0
+        ? ((mediaFim - mediaIni) / mediaIni) * 100
+        : (mediaFim > 0 ? 100 : 0);
+    return { mediaIni: Math.round(mediaIni), mediaFim: Math.round(mediaFim), evolucaoPct, totalPartidas: partidas.length, precisao, totalAcertos, totalErros };
+}
     function renderizarMeuDestaque() {
         const container = document.getElementById("desempenho-destaque");
         if (!container) return;
