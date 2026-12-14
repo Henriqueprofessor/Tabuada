@@ -1084,7 +1084,7 @@
                 verificarEIniciarEtapaSeNecessario()
                     .catch(e => console.warn("Erro ao iniciar etapa:", e))
                     .finally(async () => {
-                        await atualizarTelaInicialComEtapa();
+                        if (typeof window.atualizarTelaInicialComEtapa === "function") await window.atualizarTelaInicialComEtapa();
                         await renderizarCardVotacao();
                     });
             }
@@ -2018,26 +2018,5 @@
         renderizarPainelEvento
     };
     // ▲▲▲ FIM [CL.12]
-
-// ▼▼▼ [CL.14] Exportar para o window (funciona com type="module")
-window.atualizarTelaInicialComEtapa = atualizarTelaInicialComEtapa;
-window.preencherHomeEsports = preencherHomeEsports;
-window.renderizarMapaHome = renderizarMapaHome;
-window.renderizarMetaPessoal = renderizarMetaPessoal;
-window.iniciarTreinoInteligenteDaHome = iniciarTreinoInteligenteDaHome;
-window.jogarModalidadeHome = jogarModalidadeHome;
-window.treinarModalidadeHome = treinarModalidadeHome;
-window.abrirCorrida = abrirCorrida;
-window.abrirAlbum = abrirAlbum;
-window.fecharModalSecaoCompleta = fecharModalSecaoCompleta;
-window.fecharDetalheMedalha = fecharDetalheMedalha;
-window.fecharOnboardingAlbum = fecharOnboardingAlbum;
-window.abrirDetalheOperacao = abrirDetalheOperacao;
-window.voltarDetalhe = voltarDetalhe;
-window.trocarModMapaPerfil = trocarModMapaPerfil;
-window.mudarTabuadaHeatmap = mudarTabuadaHeatmap;
-window.abrirHeatmapOperacao = abrirHeatmapOperacao;
-window.abrirPerfilAlunoHeatmap = abrirPerfilAlunoHeatmap;
-window.alternarMostrarSemDados = alternarMostrarSemDados;
 
 })();
