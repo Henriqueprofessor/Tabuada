@@ -2039,3 +2039,5 @@ window.mudarTabuadaHeatmap = mudarTabuadaHeatmap;
 window.abrirHeatmapOperacao = abrirHeatmapOperacao;
 window.abrirPerfilAlunoHeatmap = abrirPerfilAlunoHeatmap;
 window.alternarMostrarSemDados = alternarMostrarSemDados;
+
+})();
