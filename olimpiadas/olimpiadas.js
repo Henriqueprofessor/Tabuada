@@ -166,3 +166,63 @@ window.selecionarModCorrida = selecionarModCorrida;
 window.iniciarCorrida = iniciarCorrida;
 window.responderCorrida = responderCorrida;
 window.sairCorridaResultado = sairCorridaResultado;
+// ═══════════════════════════════════════════════════════════════════════
+// COPA DA TABUADA CEIB 2026 — MÓDULO OLIMPÍADAS (PARTE 2: MAPA E RANKING)
+// ═══════════════════════════════════════════════════════════════════════
+
+const MAPA_JANELA_AVALIACAO = 10;
+const MAPA_JANELA_MAX = 15;
+const MAPA_MIN_TENT_PADRAO = 5;
+
+function normalizarHistoricoOperacao(valor) {
+    if (!valor) return [];
+    if (Array.isArray(valor.historico)) return valor.historico.slice();
+    if (Array.isArray(valor.respostas)) {
+        return valor.respostas.map(r => ({ acertou: !!r.acertou, tempo: Number(r.tempo) || 0, data: Date.now() }));
+    }
+    const acertos = Number(valor.acertos) || 0;
+    const erros = Number(valor.erros) || 0;
+    const pseudo = [];
+    for (let i = 0; i < Math.min(acertos, MAPA_JANELA_MAX); i++) pseudo.push({ acertou: true, tempo: 0, data: Date.now() });
+    for (let i = 0; i < Math.min(erros, MAPA_JANELA_MAX); i++) pseudo.push({ acertou: false, tempo: 0, data: Date.now() });
+    return pseudo;
+}
+
+function statsDaOperacao(historico) {
+    const lista = (historico || []).slice(-MAPA_JANELA_AVALIACAO);
+    const tentativas = lista.length;
+    if (tentativas === 0) return { tentativas: 0, acertos: 0, taxa: 0, tempoMediano: null };
+    const acertos = lista.filter(r => r.acertou).length;
+    const taxa = acertos / tentativas;
+    const tempos = lista.filter(r => r.acertou && r.tempo > 0).map(r => r.tempo).sort((a, b) => a - b);
+    let mediana = null;
+    if (tempos.length) {
+        const meio = Math.floor(tempos.length / 2);
+        mediana = (tempos.length % 2 === 0) ? (tempos[meio - 1] + tempos[meio]) / 2 : tempos[meio];
+    }
+    return { tentativas, acertos, taxa, tempoMediano: mediana };
+}
+
+function estadoDaOperacao(historico, minTent = MAPA_MIN_TENT_PADRAO) {
+    const s = statsDaOperacao(historico);
+    if (s.tentativas === 0) return "cinza";
+    if (s.taxa < 0.60) return "vermelho";
+    if (s.taxa < 0.80) return "amarelo";
+    if (s.taxa < 0.90) return "azul";
+    if (s.tentativas >= minTent) return "verde";
+    return "cinza-parcial";
+}
+
+function gerarDicaDecomposicao(fA, fB) {
+    const r = fA * fB;
+    if (fA === 1 || fB === 1) return `Todo número multiplicado por 1 é ele mesmo.`;
+    if (fA === 10 || fB === 10) return `Multiplicar por 10 é só acrescentar um zero no final: <strong>${r}</strong>.`;
+    if (fA === 9 || fB === 9) return `Pense em 10 vezes o número e subtraia uma vez dele: <strong>${r}</strong>.`;
+    return `${fA} × ${fB} = somar ${fA}, ${fB} vezes = <strong>${r}</strong>.`;
+}
+
+// Exportações globais de suporte ao Mapa nas Olimpíadas
+window.normalizarHistoricoOperacao = normalizarHistoricoOperacao;
+window.statsDaOperacao = statsDaOperacao;
+window.estadoDaOperacao = estadoDaOperacao;
+window.gerarDicaDecomposicao = gerarDicaDecomposicao;
