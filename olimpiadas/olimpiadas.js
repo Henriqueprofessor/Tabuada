@@ -226,3 +226,82 @@ window.normalizarHistoricoOperacao = normalizarHistoricoOperacao;
 window.statsDaOperacao = statsDaOperacao;
 window.estadoDaOperacao = estadoDaOperacao;
 window.gerarDicaDecomposicao = gerarDicaDecomposicao;
+// ═══════════════════════════════════════════════════════════════════════
+// COPA DA TABUADA CEIB 2026 — MÓDULO OLIMPÍADAS (PARTE 3: ÁLBUM, HALL E COACH)
+// ═══════════════════════════════════════════════════════════════════════
+
+// ─── MÓDULO DE PATENTES E ESTRELAS ───
+const PATENTES_OLIMPIADAS = [
+    { id: "reserva",  nome: "Reserva",  icone: "🥾", minEstrelas: 0 },
+    { id: "titular",  nome: "Titular",  icone: "⚽", minEstrelas: 15 },
+    { id: "destaque", nome: "Destaque", icone: "⭐", minEstrelas: 35 },
+    { id: "craque",   nome: "Craque",   icone: "🌟", minEstrelas: 60 },
+    { id: "idolo",    nome: "Ídolo",    icone: "👑", minEstrelas: 85 },
+    { id: "imortal",  nome: "Imortal",  icone: "🏆", minEstrelas: 105 }
+];
+
+function calcularPatenteOlimpiadas(estrelas) {
+    const n = Number(estrelas) || 0;
+    let atual = PATENTES_OLIMPIADAS[0];
+    for (const p of PATENTES_OLIMPIADAS) { if (n >= p.minEstrelas) atual = p; else break; }
+    return atual;
+}
+
+// ─── MÓDULO HALL DA FAMA ISOLADO ───
+async function abrirHallDaFamaOlimpiadas() {
+    if (typeof mostrarTela === "function") mostrarTela("tela-hall-fama");
+    const container = document.getElementById("hall-fama-conteudo");
+    if (!container) return;
+    container.innerHTML = `<div class="desempenho-loading">⏳ Carregando Hall da Fama das Olimpíadas...</div>`;
+    
+    try {
+        const db = (typeof database !== "undefined") ? database : null;
+        if (!db) throw new Error("Banco de dados não disponível.");
+        
+        const snap = await db.ref("copa_hall_resumo").once("value");
+        const dados = snap.val() || {};
+        const lista = Object.values(dados).sort((a, b) => (b.scoreAlbum || 0) - (a.scoreAlbum || 0));
+
+        if (!lista.length) {
+            container.innerHTML = `<div class="hall-vazio">Nenhum registro no Hall da Fama ainda.</div>`;
+            return;
+        }
+
+        let html = `<div class="hall-card" style="grid-column: 1 / -1;">
+            <div class="hall-card-titulo"><span class="icone">🏆</span> Hall da Fama Geral</div>
+            <div class="hall-card-sub">Destaques consolidados do ecossistema de Olimpíadas.</div>
+            <ul class="hall-lista">`;
+            
+        lista.slice(0, 10).forEach((item, i) => {
+            const pos = i + 1;
+            const medal = pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : `${pos}º`;
+            html += `<li class="hall-item">
+                <span class="hall-item-pos">${medal}</span>
+                <span class="hall-item-nome">${typeof escaparHtml === 'function' ? escaparHtml(item.nome) : item.nome}<small>Turma ${item.turma}</small></span>
+                <span class="hall-item-valor">${item.scoreAlbum || 0} pts</span>
+            </li>`;
+        });
+        html += `</ul></div>`;
+        container.innerHTML = html;
+    } catch(e) {
+        console.warn("[Olimpíadas Hall] Erro:", e);
+        container.innerHTML = `<div class="hall-vazio">Não foi possível carregar o Hall da Fama.</div>`;
+    }
+}
+
+// ─── MÓDULO COACH COM IA (GERADOR DE PROMPT) ───
+function abrirCoachOlimpiadas() {
+    const modal = document.getElementById("modal-ajuda-ia");
+    if (modal) modal.classList.remove("hidden");
+    const ta = document.getElementById("ia-modal-textarea");
+    if (ta) {
+        const nome = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : "Atleta";
+        const turma = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : "--";
+        ta.value = `Olá Coach! Sou ${nome} da turma ${turma} participando das Olimpíadas e Corridas de Tabuada. Analise meu desempenho e me dê dicas de como melhorar minha velocidade e precisão nas pistas!`;
+    }
+}
+
+// Exportações globais finais do ecossistema unificado
+window.abrirHallDaFamaOlimpiadas = abrirHallDaFamaOlimpiadas;
+window.abrirCoachOlimpiadas = abrirCoachOlimpiadas;
+window.calcularPatenteOlimpiadas = calcularPatenteOlimpiadas;
