@@ -27700,13 +27700,55 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
     }
     // ▲▲▲ FIM [19.12]
 
-    // ▼▼▼ [19.13] Lógica do Ranking da Maratona (Aluno) ───────────────
+// ▼▼▼ [19.13] Lógica do Ranking da Maratona (Aluno) ───────────────
     let _escopoRankingMaratona = 'geral';
     let _metricaRankingMaratona = 'tempo';
     let _blocoRankingMaratona = 'b1';
     let _turmaFiltrada = null;
     let _eventoRankingMaratonaId = null;
     let _eventoRankingMaratonaMeta = null;
+
+    function _safeNomeExibicaoMaratona(nome, turma) {
+        if (typeof _obterNomeExibicaoRankingMaratona === "function") {
+            return _obterNomeExibicaoRankingMaratona(nome || "", turma || "");
+        }
+        return nome || "Aluno";
+    }
+
+    function _safeFormatarDataCurtaMaratona(data) {
+        if (typeof formatarDataCurta === "function") {
+            return formatarDataCurta(data);
+        }
+        if (!data) return "—";
+        const dt = new Date(data);
+        if (isNaN(dt.getTime())) return "—";
+        return dt.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+    }
+
+    function _safeFatorBlocoMaratona(bloco) {
+        if (typeof _BLOCO_FATORES_RANK !== "undefined" && _BLOCO_FATORES_RANK && _BLOCO_FATORES_RANK[bloco] !== undefined) {
+            return _BLOCO_FATORES_RANK[bloco];
+        }
+        const padrao = { b1: 2, b2: 3, b3: 4, b4: 5 };
+        return padrao[bloco] || "";
+    }
+
+    function _safeRenderEmptyMaratona(msg) {
+        if (typeof _renderEmptyRankingMaratona === "function") {
+            return _renderEmptyRankingMaratona(msg);
+        }
+        return `<div class="maratona-rank-empty"><span class="maratona-rank-empty-emoji">🏁</span>${escaparHtml(msg)}</div>`;
+    }
+
+    function _safeRenderNotaMaratona(tipo, total, num, fator) {
+        if (typeof _renderNotaRankingMaratona === "function") {
+            return _renderNotaRankingMaratona(tipo, total, num, fator);
+        }
+        if (tipo === 'barreira') {
+            return `<div class="maratona-rank-nota">🏁 Bloco ${escaparHtml(String(num || ''))}${fator ? ` (Tabuada do ${escaparHtml(String(fator))})` : ''} · ${total} registro(s).</div>`;
+        }
+        return `<div class="maratona-rank-nota">⏱️ ${total} aluno(s) completaram a maratona.</div>`;
+    }
 
     async function abrirRankingMaratona(opts = {}) {
         mostrarTela("tela-ranking-maratona");
@@ -27924,7 +27966,10 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
             if (_escopoRankingMaratona === 'turmas') await _renderRankingTurmasAgregadas(container);
             else if (_metricaRankingMaratona === 'tempo') await _renderRankingTempoTotal(container);
             else await _renderRankingBarreira(container);
-        } catch (e) { container.innerHTML = `<div class="maratona-rank-empty">Erro ao carregar dados.</div>`; }
+        } catch (e) {
+            console.error("[Ranking Maratona] Erro ao carregar dados:", e);
+            container.innerHTML = `<div class="maratona-rank-empty">Erro ao carregar dados.</div>`;
+        }
     }
 
     async function carregarMeusRecordesMaratona() {
@@ -27956,17 +28001,20 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
         if (_escopoRankingMaratona === 'porTurma' && _turmaFiltrada) lista = lista.filter(t => String(t.turma) === String(_turmaFiltrada));
         lista.sort((a, b) => a.tempoTotal - b.tempoTotal || new Date(a.data || 0) - new Date(b.data || 0));
 
-        if (!lista.length) { container.innerHTML = _renderEmptyRankingMaratona("Ninguém completou a maratona ainda."); return; }
+        if (!lista.length) { container.innerHTML = _safeRenderEmptyMaratona("Ninguém completou a maratona ainda."); return; }
         const nomeAluno = obterNomeSalvoAluno(), turmaAluno = obterTurmaSalvaAluno();
 
         let html = `<div class="tabela-container"><table class="maratona-tabela-rank"><thead><tr><th class="center" style="width:56px;">Pos.</th><th>Nome</th><th class="center" style="width:70px;">Turma</th><th style="text-align:right;">Tempo Total</th><th class="center" style="width:80px;">Data</th></tr></thead><tbody>`;
         lista.forEach((r, i) => {
-            const pos = i + 1, ehVoce = (nomeAluno && turmaAluno && normalizarNome(r.nome) === normalizarNome(nomeAluno) && r.turma === turmaAluno);
+            const pos = i + 1;
+            const rNome = r.nome || "";
+            const rTurma = r.turma || "";
+            const ehVoce = (nomeAluno && turmaAluno && normalizarNome(rNome) === normalizarNome(nomeAluno) && String(rTurma) === String(turmaAluno));
             const medalha = pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : `${pos}º`;
-            const nomeExibicao = _obterNomeExibicaoRankingMaratona(r.nome, r.turma);
-            html += `<tr class="${pos <= 3 ? `podio-${pos}` : ""} ${ehVoce ? "voce-linha" : ""}"><td class="center" style="font-weight:800;">${medalha}</td><td>${escaparHtml(nomeExibicao)}${pos === 1 ? '<span class="maratona-badge-recorde">👑 TOP 1</span>' : ''}${ehVoce ? ' <span class="ranking-voce-tag">Você</span>' : ''}</td><td class="center">${escaparHtml(r.turma)}</td><td class="tempo">${(r.tempoTotal / 1000).toFixed(2)}s</td><td class="center tempo data">${formatarDataCurta(r.data)}</td></tr>`;
+            const nomeExibicao = _safeNomeExibicaoMaratona(rNome, rTurma);
+            html += `<tr class="${pos <= 3 ? `podio-${pos}` : ""} ${ehVoce ? "voce-linha" : ""}"><td class="center" style="font-weight:800;">${medalha}</td><td>${escaparHtml(nomeExibicao)}${pos === 1 ? '<span class="maratona-badge-recorde">👑 TOP 1</span>' : ''}${ehVoce ? ' <span class="ranking-voce-tag">Você</span>' : ''}</td><td class="center">${escaparHtml(rTurma)}</td><td class="tempo">${(Number(r.tempoTotal) / 1000).toFixed(2)}s</td><td class="center tempo data">${_safeFormatarDataCurtaMaratona(r.data)}</td></tr>`;
         });
-        html += `</tbody></table></div>` + _renderNotaRankingMaratona('tempo', lista.length);
+        html += `</tbody></table></div>` + _safeRenderNotaMaratona('tempo', lista.length);
         container.innerHTML = html;
     }
 
@@ -27977,17 +28025,20 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
         if (_escopoRankingMaratona === 'porTurma' && _turmaFiltrada) lista = lista.filter(m => String(m.turma) === String(_turmaFiltrada));
         lista.sort((a, b) => a.tempo - b.tempo || new Date(a.data || 0) - new Date(b.data || 0));
 
-        if (!lista.length) { container.innerHTML = _renderEmptyRankingMaratona(`Nenhum recorde do Bloco ${num} registrado.`); return; }
+        if (!lista.length) { container.innerHTML = _safeRenderEmptyMaratona(`Nenhum recorde do Bloco ${num} registrado.`); return; }
         const nomeAluno = obterNomeSalvoAluno(), turmaAluno = obterTurmaSalvaAluno();
 
         let html = `<div class="tabela-container"><table class="maratona-tabela-rank"><thead><tr><th class="center" style="width:56px;">Pos.</th><th>Nome</th><th class="center" style="width:70px;">Turma</th><th style="text-align:right;">Tempo B${num}</th><th class="center" style="width:80px;">Data</th></tr></thead><tbody>`;
         lista.forEach((r, i) => {
-            const pos = i + 1, ehVoce = (nomeAluno && turmaAluno && normalizarNome(r.nome) === normalizarNome(nomeAluno) && r.turma === turmaAluno);
+            const pos = i + 1;
+            const rNome = r.nome || "";
+            const rTurma = r.turma || "";
+            const ehVoce = (nomeAluno && turmaAluno && normalizarNome(rNome) === normalizarNome(nomeAluno) && String(rTurma) === String(turmaAluno));
             const medalha = pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : `${pos}º`;
-            const nomeExibicao = _obterNomeExibicaoRankingMaratona(r.nome, r.turma);
-            html += `<tr class="${pos <= 3 ? `podio-${pos}` : ""} ${ehVoce ? "voce-linha" : ""}"><td class="center" style="font-weight:800;">${medalha}</td><td>${escaparHtml(nomeExibicao)}${pos === 1 ? '<span class="maratona-badge-recorde">👑 TOP 1</span>' : ''}${ehVoce ? ' <span class="ranking-voce-tag">Você</span>' : ''}</td><td class="center">${escaparHtml(r.turma)}</td><td class="tempo">${(r.tempo / 1000).toFixed(2)}s</td><td class="center tempo data">${formatarDataCurta(r.data)}</td></tr>`;
+            const nomeExibicao = _safeNomeExibicaoMaratona(rNome, rTurma);
+            html += `<tr class="${pos <= 3 ? `podio-${pos}` : ""} ${ehVoce ? "voce-linha" : ""}"><td class="center" style="font-weight:800;">${medalha}</td><td>${escaparHtml(nomeExibicao)}${pos === 1 ? '<span class="maratona-badge-recorde">👑 TOP 1</span>' : ''}${ehVoce ? ' <span class="ranking-voce-tag">Você</span>' : ''}</td><td class="center">${escaparHtml(rTurma)}</td><td class="tempo">${(Number(r.tempo) / 1000).toFixed(2)}s</td><td class="center tempo data">${_safeFormatarDataCurtaMaratona(r.data)}</td></tr>`;
         });
-        html += `</tbody></table></div>` + _renderNotaRankingMaratona('barreira', lista.length, num, _BLOCO_FATORES_RANK[bloco]);
+        html += `</tbody></table></div>` + _safeRenderNotaMaratona('barreira', lista.length, num, _safeFatorBlocoMaratona(bloco));
         container.innerHTML = html;
     }
 
@@ -28010,13 +28061,16 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
         });
         agregados.sort((a, b) => a.media - b.media || String(a.turma).localeCompare(String(b.turma)));
 
-        if (!agregados.length) { container.innerHTML = _renderEmptyRankingMaratona(`Nenhuma turma tem ${MIN} alunos completos.`); return; }
+        if (!agregados.length) { container.innerHTML = _safeRenderEmptyMaratona(`Nenhuma turma tem ${MIN} alunos completos.`); return; }
         const turmaAluno = obterTurmaSalvaAluno();
 
         let html = `<div class="tabela-container"><table class="maratona-tabela-turmas"><thead><tr><th class="center" style="width:56px;">Pos.</th><th>Turma</th><th style="text-align:right;">Média Top ${MIN}</th><th>Melhor Aluno</th><th class="center" style="width:90px;">Completos</th></tr></thead><tbody>`;
         agregados.forEach((t, i) => {
             const pos = i + 1, ehMinha = turmaAluno && String(t.turma) === String(turmaAluno);
-            html += `<tr class="${pos <= 3 ? `podio-${pos}` : ""} ${ehMinha ? "turma-aluno" : ""}"><td class="center" style="font-weight:800;">${pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : `${pos}º`}</td><td>Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span class="ranking-voce-tag">Sua</span>' : ''}</td><td class="tempo">${(t.media / 1000).toFixed(2)}s</td><td>${escaparHtml(_obterNomeExibicaoRankingMaratona(t.melhorAluno.nome, t.melhorAluno.turma))} <small>(${(t.melhorAluno.tempoTotal/1000).toFixed(2)}s)</small></td><td class="center">${t.totalCompletos}</td></tr>`;
+            const mNome = t.melhorAluno?.nome || "Aluno";
+            const mTurma = t.melhorAluno?.turma || "";
+            const mTempo = Number(t.melhorAluno?.tempoTotal || 0);
+            html += `<tr class="${pos <= 3 ? `podio-${pos}` : ""} ${ehMinha ? "turma-aluno" : ""}"><td class="center" style="font-weight:800;">${pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : `${pos}º`}</td><td>Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span class="ranking-voce-tag">Sua</span>' : ''}</td><td class="tempo">${(t.media / 1000).toFixed(2)}s</td><td>${escaparHtml(_safeNomeExibicaoMaratona(mNome, mTurma))} <small>(${(mTempo/1000).toFixed(2)}s)</small></td><td class="center">${t.totalCompletos}</td></tr>`;
         });
         html += `</tbody></table></div><div class="maratona-rank-nota">📊 Média dos ${MIN} melhores tempos de cada turma.</div>`;
         container.innerHTML = html;
