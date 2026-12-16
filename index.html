@@ -25146,16 +25146,6 @@ function abrirBuscarAlunoComMeusDados() {
         abrirMenuTreino(mod);
     }
 
-    // --- FALLBACK DE SEGURANÇA PARA O RANKING DA CORRIDA (Evita ReferenceError) ---
-    if (typeof window._renderizarRankingCorrida !== "function") {
-        window._renderizarRankingCorrida = function(dadosCorrida) {
-            console.warn("[Aviso de Arquitetura] _renderizarRankingCorrida chamada via fallback seguro.", dadosCorrida);
-            const containerRanking = document.getElementById("container-ranking-corrida");
-            if (containerRanking) {
-                containerRanking.innerHTML = `<div style="padding: 12px; text-align: center; color: var(--text-secondary);">Ranking da corrida carregando ou indisponível no momento.</div>`;
-            }
-        };
-    }
     // ▲▲▲ FIM [18.09]
 
 
@@ -25749,7 +25739,7 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
     }
     // ▲▲▲ FIM [18.11]
 
-    // ▼▼▼ [18.12] Motor da Corrida de Tabuada ─────────────────────────
+// ▼▼▼ [18.12] Motor da Corrida de Tabuada ─────────────────────────
     const CAMINHO_CORRIDAS = "copa_corridas";
 
     const CORRIDA_DISTANCIAS = {
@@ -26175,7 +26165,7 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
         _renderizarResultadoCorrida(resultado);
 
         _persistirRankingCorrida(resultado).then(record => {
-            _renderizarRankingCorrida(resultado, record).catch(err => { console.warn("[Corrida] Falha ranking:", err); });
+            _renderRankingCorrida(resultado, record).catch(err => { console.warn("[Corrida] Falha ranking:", err); });
         }).catch(err => { console.warn("[Corrida] Falha persist ranking:", err); });
 
         _renderizarRevisaoErrosCorrida(resultado);
@@ -26312,6 +26302,9 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
 
         container.innerHTML = titulo + linhas;
     }
+
+    // Alias de compatibilidade caso outro trecho do código chame pelo nome alternativo
+    window._renderizarRankingCorrida = _renderRankingCorrida;
 
     function _renderizarResultadoCorrida(resultado) {
         const emojiEl   = document.getElementById("corrida-resultado-emoji");
