@@ -24881,7 +24881,7 @@ function abrirBuscarAlunoComMeusDados() {
     }
     // ▲▲▲ FIM [18.08]
 
-    // ▼▼▼ [18.09] Home — Card de modalidades + ação de jogar/treinar ─
+  // ▼▼▼ [18.09] Home — Card de modalidades + ação de jogar/treinar ─
     let _homeModalidadesToken = 0;
 
     function modalidadePermitidaParaOficial(mod) {
@@ -25002,12 +25002,12 @@ function abrirBuscarAlunoComMeusDados() {
             ]).then((results) => {
                 if (meuToken !== _homeModalidadesToken) return;
                 
-                const partidas = results[results.length - 2];
+                const partidas = results[results.length - 2] || [];
                 const snapTreinos = results[results.length - 1];
                 const treinosPorMod = (snapTreinos && snapTreinos.val()) || {};
 
                 modsParaRenderizar.forEach((mod, index) => {
-                    const ranking = results[index];
+                    const ranking = results[index] || [];
                     const idx = ranking.findIndex(r => normalizarNome(r.nome) === normalizarNome(nome) && r.turma === turma);
                     const posicao = idx === -1 ? null : idx + 1;
                     const minhas = partidas.filter(p => p.modalidade === mod);
@@ -25024,17 +25024,24 @@ function abrirBuscarAlunoComMeusDados() {
                     const elPts = document.getElementById(`home-pts-${mod}`);
                     const elBarra = document.getElementById(`home-barra-${mod}`);
 
+                    // BLINDAGEM CIRÚRGICA CONTRA NULL (Evita TypeError no textContent)
                     if (jogou) {
-                        if (posicao <= 4) { elLinha.classList.add("zona-top4"); elStatus.textContent = "Zona de classificação"; }
-                        else if (posicao <= 6) { elLinha.classList.add("zona-reserva"); elStatus.textContent = "Zona de reserva"; }
-                        else { elStatus.textContent = "Em disputa"; }
-                        elPos.innerHTML = `${posicao}º <small>de ${ranking.length}</small>`;
-                        elPts.textContent = `${pontos.toLocaleString("pt-BR")} pts`;
+                        if (elLinha) {
+                            if (posicao <= 4) elLinha.classList.add("zona-top4");
+                            else if (posicao <= 6) elLinha.classList.add("zona-reserva");
+                        }
+                        if (elStatus) {
+                            if (posicao <= 4) elStatus.textContent = "Zona de classificação";
+                            else if (posicao <= 6) elStatus.textContent = "Zona de reserva";
+                            else elStatus.textContent = "Em disputa";
+                        }
+                        if (elPos) elPos.innerHTML = `${posicao}º <small>de ${ranking.length}</small>`;
+                        if (elPts) elPts.textContent = `${pontos.toLocaleString("pt-BR")} pts`;
                     } else if (treinos > 0) {
-                        elStatus.textContent = "Sem partida oficial";
+                        if (elStatus) elStatus.textContent = "Sem partida oficial";
                     }
 
-                    if (totalJogos > 0) {
+                    if (totalJogos > 0 && elBarra) {
                         const pctOfi = (oficiais / totalJogos) * 100;
                         const pctTre = (treinos / totalJogos) * 100;
                         elBarra.innerHTML = `
@@ -25138,7 +25145,19 @@ function abrirBuscarAlunoComMeusDados() {
         if (!nome || !turma) { mostrarTela("tela-single"); return; }
         abrirMenuTreino(mod);
     }
+
+    // --- FALLBACK DE SEGURANÇA PARA O RANKING DA CORRIDA (Evita ReferenceError) ---
+    if (typeof window._renderizarRankingCorrida !== "function") {
+        window._renderizarRankingCorrida = function(dadosCorrida) {
+            console.warn("[Aviso de Arquitetura] _renderizarRankingCorrida chamada via fallback seguro.", dadosCorrida);
+            const containerRanking = document.getElementById("container-ranking-corrida");
+            if (containerRanking) {
+                containerRanking.innerHTML = `<div style="padding: 12px; text-align: center; color: var(--text-secondary);">Ranking da corrida carregando ou indisponível no momento.</div>`;
+            }
+        };
+    }
     // ▲▲▲ FIM [18.09]
+
 
     // ▼▼▼ [18.10] Coach da Copa + FAB ───────────────────────────────
     const IA_TIMEOUT_COLETA_MS = 4500;
