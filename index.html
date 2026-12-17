@@ -25862,6 +25862,21 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
         `;
     }
 
+    function abrirModalComoFuncionaCorrida() {
+        const modal = document.getElementById("modal-explicacao-corrida");
+        const corpo = document.getElementById("modal-explicacao-corrida-corpo");
+        if (!modal || !corpo) return;
+        corpo.innerHTML = construirConteudoComoFuncionaCorrida();
+        modal.classList.remove("hidden");
+        setTimeout(() => { modal.querySelector(".modal-explicacao-fechar")?.focus(); }, 60);
+    }
+
+    function fecharModalComoFuncionaCorrida() {
+        const modal = document.getElementById("modal-explicacao-corrida");
+        if (modal) modal.classList.add("hidden");
+        document.getElementById("btn-como-funciona-corrida")?.focus();
+    }
+
     async function iniciarCorrida(distanciaId) {
         const cfgDist = CORRIDA_DISTANCIAS[distanciaId];
         if (!cfgDist) return;
@@ -26489,6 +26504,8 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
         if (e.key !== "Escape") return;
         const m = document.getElementById("modal-ranking-corrida");
         if (m && !m.classList.contains("hidden")) fecharModalRankingCorrida();
+        const mExp = document.getElementById("modal-explicacao-corrida");
+        if (mExp && !mExp.classList.contains("hidden")) fecharModalComoFuncionaCorrida();
     });
 
     (function _patchMostrarTelaParaCorrida() {
