@@ -1823,16 +1823,21 @@ function _mostrarPopupNovasMedalhas(ids) {
     overlay.className = "maratona-modal-compare";
     overlay.style.zIndex = "999999";
 
+    const tituloModal = medalhas.length > 1 ? `🎉 NOVAS MEDALHAS! (${medalhas.length})` : "🎉 NOVA MEDALHA!";
+
     let html = `
-        <div class="maratona-modal-card" style="max-width: 400px; text-align: center;">
-            <div class="maratona-modal-header"><h3>🎉 NOVA MEDALHA!</h3></div>
-            <div class="maratona-modal-body" style="padding: 24px 20px;">
+        <div class="maratona-modal-card" style="max-width: 420px; text-align: center;" role="dialog" aria-modal="true" aria-label="${tituloModal}">
+            <div class="maratona-modal-header">
+                <h3>${tituloModal}</h3>
+                <button type="button" class="maratona-modal-close" aria-label="Fechar">&times;</button>
+            </div>
+            <div class="maratona-modal-body" style="padding: 18px 20px;">
     `;
 
     medalhas.forEach(m => {
         html += `
-            <div style="margin-bottom: 16px; display: flex; align-items: center; gap: 12px; background: rgba(0,0,0,0.3); padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);">
-                <span style="font-size: 36px;">${m.icone}</span>
+            <div style="margin-bottom: 12px; display: flex; align-items: center; gap: 12px; background: rgba(0,0,0,0.3); padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);">
+                <span style="font-size: 36px; flex-shrink: 0;">${m.icone}</span>
                 <div style="text-align: left;">
                     <div style="font-size: 16px; font-weight: 900; color: #fff;">${_escapeHtml(m.nome)}</div>
                     <div style="font-size: 12px; color: #94a3b8;">${_escapeHtml(m.requisito)}</div>
@@ -1842,13 +1847,30 @@ function _mostrarPopupNovasMedalhas(ids) {
     });
 
     html += `
-            <button type="button" class="maratona-btn-comecar" onclick="this.closest('.maratona-modal-compare').remove()" style="margin-top: 10px;">Ver no Álbum 🚀</button>
+            </div>
+            <div style="padding: 14px 20px; background: rgba(0,0,0,0.28); border-top: 1px solid rgba(34,211,238,0.2); flex-shrink: 0;">
+                <button type="button" class="maratona-btn-comecar" data-fechar-medalhas style="margin-top: 0;">Continuar 🚀</button>
             </div>
         </div>
     `;
 
     overlay.innerHTML = html;
+
+    const fechar = () => {
+        document.removeEventListener("keydown", onEsc);
+        overlay.remove();
+    };
+    const onEsc = (ev) => {
+        if (ev.key === "Escape") fechar();
+    };
+
+    overlay.querySelector(".maratona-modal-close")?.addEventListener("click", fechar);
+    overlay.querySelector("[data-fechar-medalhas]")?.addEventListener("click", fechar);
+    overlay.addEventListener("click", (ev) => { if (ev.target === overlay) fechar(); });
+    document.addEventListener("keydown", onEsc);
+
     document.body.appendChild(overlay);
+    setTimeout(() => { overlay.querySelector("[data-fechar-medalhas]")?.focus(); }, 60);
 
     try {
         if (window.maratonaDispararFogos) window.maratonaDispararFogos(3);
