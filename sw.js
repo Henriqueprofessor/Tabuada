@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'copa-v10.15.0';
+const CACHE_VERSION = 'copa-v10.16.0';
 const CACHE_ESTATICOS = [
   './',
   './index.html',
@@ -57,10 +57,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((resp) => {
-        if (resp && resp.status === 200) {
-          const copia = resp.clone();
-          caches.open(CACHE_VERSION).then((c) => c.put(req, copia)).catch(() => {});
-        }
+          if (resp && resp.status === 200) {
+            const copia = resp.clone();
+            caches.open(CACHE_VERSION).then((c) => c.put(req, copia)).catch(() => {});
+          }
           return resp;
         })
         .catch(async () => {
