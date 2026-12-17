@@ -3117,7 +3117,7 @@
         ];
         container.innerHTML = cards.map(c => `<div class="desempenho-card ${c.classe || ""}"><span class="desempenho-icone">${c.icone}</span><span class="desempenho-valor">${c.valor}</span><span class="desempenho-rotulo">${c.rotulo}</span></div>`).join("");
     }
-    function calcularMeuDestaque(nome, turma, partidas) {
+function calcularMeuDestaque(nome, turma, partidas) {
         if (!partidas || partidas.length < 2) return null;
         const ordenadas = [...partidas].sort((a, b) => new Date(a.data || 0) - new Date(b.data || 0));
         const primeiras = ordenadas.slice(0, Math.min(3, ordenadas.length));
@@ -3128,6 +3128,9 @@
         const totalErros = partidas.reduce((s, p) => s + (Number(p.erros) || 0), 0);
         const totalPerguntas = totalAcertos + totalErros;
         const precisao = totalPerguntas ? (totalAcertos / totalPerguntas) * 100 : 0;
+        const evolucaoPct = mediaIni > 0 
+            ? Math.round(((mediaFim - mediaIni) / mediaIni) * 100) 
+            : (mediaFim > 0 ? 100 : 0);
         return { mediaIni: Math.round(mediaIni), mediaFim: Math.round(mediaFim), evolucaoPct, totalPartidas: partidas.length, precisao, totalAcertos, totalErros };
     }
     function renderizarMeuDestaque() {
