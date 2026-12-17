@@ -94,7 +94,7 @@ const _MARATONA_MODULO_URL = (typeof document !== "undefined" && document.curren
         container.innerHTML = `
             <div class="mapa-home-titulo" style="color: var(--neon-gold); font-size: 16px;">🏁 Maratona com Barreiras</div>
             <div style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 16px; line-height:1.5;">O evento oficial do momento! São 4 blocos, 40 perguntas e um cronômetro. Vença as barreiras e bata o recorde!</div>
-            <button id="btn-jogar-maratona" class="botao-verde" style="width: 100%; margin: 0; padding:16px; font-size:16px; background: linear-gradient(135deg, #d97706 0%, #b45309 100%); box-shadow: 0 4px 0 #7c2d12;" onclick="abrirMaratona()">▶ JOGAR MARATONA AGORA</button>
+            <button id="btn-jogar-maratona" class="botao-verde" style="width: 100%; margin: 0; padding:16px; font-size:16px; color: #ffffff; background: linear-gradient(135deg, #b45309 0%, #92400e 100%); box-shadow: 0 4px 0 #78350f;" onclick="abrirMaratona()">▶ JOGAR MARATONA AGORA</button>
             <button class="home-btn-link" style="margin-top:12px; border-color:var(--neon-gold); color:var(--neon-gold);" onclick="abrirRankingMaratona()">🏆 Ver Ranking do Evento</button>
         `;
         if (hero && hero.nextSibling) telaInicial.insertBefore(container, hero.nextSibling);
