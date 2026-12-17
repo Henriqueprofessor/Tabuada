@@ -2202,16 +2202,30 @@
     <!-- ▲▲▲ FIM [04.38] -->
     <!-- ▲▲▲ FIM [04] HTML MODAIS E SCRIPTS ─────────────────────────────── -->
 
-    <script>
+<script src="versao.js"></script>
+<script>
     // ═══════════════════════════════════════════════════════════════════════
     // [05] JS-CFG · Constantes e configuração global
     // ═══════════════════════════════════════════════════════════════════════
 
-    // ▼▼▼ [05.01] Versão e chaves de storage ───────────────────────────────
+// ▼▼▼ [05.01] Versão e chaves de storage ───────────────────────────────
     // v10.14.0 · LGPD Compliance (Consentimento, pseudonimização, bloqueio de busca)
-    const APP_VERSION = "10.16.0";
+    // APP_VERSION agora vem do arquivo central versao.js (mantemos fallback de segurança)
+    if (typeof APP_VERSION === "undefined") { var APP_VERSION = "10.16.0"; }
 const STORAGE_TURMA_ALUNO = "turmaAlunoAtual";
 const STORAGE_NOME_ALUNO = "nomeAlunoAtual";
+
+function sincronizarVersaoNaTela() {
+    const hdr = document.getElementById("header-versao-atual");
+    if (hdr) hdr.textContent = "v" + APP_VERSION;
+    const mais = document.getElementById("mais-versao-atual");
+    if (mais) mais.textContent = "· v" + APP_VERSION;
+}
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", sincronizarVersaoNaTela);
+} else {
+    sincronizarVersaoNaTela();
+}
 
 function verificarVersao() {
     const versaoLocal = localStorage.getItem('appVersao');
@@ -2226,7 +2240,7 @@ function verificarVersao() {
     }
 }
 verificarVersao();
-	// ▲▲▲ FIM [05.01]
+     // ▲▲▲ FIM [05.01]
 
     // ▼▼▼ [05.02] Firebase e caminhos ──────────────────────────────────────
     const firebaseConfig = {
@@ -4335,7 +4349,7 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
         const isHTTPS = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
         if (!isHTTPS) return;
         try {
-            const reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
+            const reg = await navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' });
             console.info('✅ PWA: Service Worker registrado em', reg.scope);
         } catch (e) {
             console.info('ℹ️ PWA: Service Worker não disponível (opcional). App segue normal.');
