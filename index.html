@@ -2211,8 +2211,6 @@
 
 // ▼▼▼ [05.01] Versão e chaves de storage ───────────────────────────────
     // v10.14.0 · LGPD Compliance (Consentimento, pseudonimização, bloqueio de busca)
-    // APP_VERSION agora vem do arquivo central versao.js (mantemos fallback de segurança)
-    if (typeof APP_VERSION === "undefined") { var APP_VERSION = "10.16.0"; }
 const STORAGE_TURMA_ALUNO = "turmaAlunoAtual";
 const STORAGE_NOME_ALUNO = "nomeAlunoAtual";
 
@@ -2222,17 +2220,17 @@ function sincronizarVersaoNaTela() {
     const mais = document.getElementById("mais-versao-atual");
     if (mais) mais.textContent = "· v" + APP_VERSION;
 }
-if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", sincronizarVersaoNaTela);
-} else {
-    sincronizarVersaoNaTela();
-}
 
 function verificarVersao() {
     const versaoLocal = localStorage.getItem('appVersao');
+    if (!versaoLocal) {
+        // Primeiro acesso neste aparelho: só registra a versão sem forçar 2º carregamento
+        localStorage.setItem('appVersao', APP_VERSION);
+        return;
+    }
     if (versaoLocal !== APP_VERSION) {
         localStorage.setItem('appVersao', APP_VERSION);
-        // Se a URL atual já não tem a versão nova, força o reload com cache-bust
+        // Se havia uma versão antiga e a URL ainda não tem a versão nova, força o reload com cache-bust
         const url = new URL(window.location.href);
         if (url.searchParams.get('v') !== APP_VERSION) {
             url.searchParams.set('v', APP_VERSION);
@@ -2240,8 +2238,21 @@ function verificarVersao() {
         }
     }
 }
-verificarVersao();
-     // ▲▲▲ FIM [05.01]
+
+function _iniciarControleVersao() {
+    if (typeof window.APP_VERSION === "undefined") {
+        window.APP_VERSION = "10.16.0";
+    }
+    sincronizarVersaoNaTela();
+    verificarVersao();
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", _iniciarControleVersao);
+} else {
+    _iniciarControleVersao();
+}
+	// ▲▲▲ FIM [05.01]
 
     // ▼▼▼ [05.02] Firebase e caminhos ──────────────────────────────────────
     const firebaseConfig = {
