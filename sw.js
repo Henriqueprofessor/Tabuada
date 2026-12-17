@@ -1,10 +1,19 @@
-const CACHE_VERSION = 'copa-v10.14.0';
+const CACHE_VERSION = 'copa-v10.15.0';
 const CACHE_ESTATICOS = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
+  './copa/estilos.css',
+  './copa/progresso.js',
+  './copa/competitivo.js',
+  './copa/painel-home.js',
+  './copa/corrida.js',
+  './maratona/maratona.css',
+  './maratona/maratona.js',
+  './maratona/maratona-integracao.js',
+  './maratona/maratona-coach.js',
   'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.0/dist/confetti.browser.min.js',
   'https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js'
@@ -48,8 +57,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((resp) => {
+        if (resp && resp.status === 200) {
           const copia = resp.clone();
           caches.open(CACHE_VERSION).then((c) => c.put(req, copia)).catch(() => {});
+        }
           return resp;
         })
         .catch(async () => {
