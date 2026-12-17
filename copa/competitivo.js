@@ -130,7 +130,7 @@
     }
     // ▲▲▲ FIM [13.02]
 
-    // ▼▼▼ [13.03] Rankings derivados ────────────────────────────────────
+// ▼▼▼ [13.03] Rankings derivados ────────────────────────────────────
     // v10.9.0-fix: Fallback corrigido. Se o resumo estiver vazio, assume
     // lista vazia ([]). Só usa o legado (download pesado) se der erro de rede.
 
@@ -187,17 +187,37 @@
         return obterRankingPorPontos(mod, turma);
     }
 
-    async function obterRankingPorPontos(mod, t = null) {
+    async function obterRankingPorPontos(mod, t = null, incluirTotalPartidas = false) {
         const resumo = await _obterListaBestDoResumo(mod, t);
         if (resumo !== null) return resumo;
 
         // ─── Fallback legacy (só roda se otimização inativa ou erro) ───
-        const rank = await obterRanking();
+        const [rank, partidas] = await Promise.all([
+            obterRanking(),
+            incluirTotalPartidas ? obterPartidas() : Promise.resolve(null)
+        ]);
+
+        let contagemPorAluno = null;
+        if (Array.isArray(partidas)) {
+            contagemPorAluno = new Map();
+            partidas.forEach(p => {
+                if (!p || p.modalidade !== mod) return;
+                if (t && p.turma !== t) return;
+                const c = `${normalizarNome(p.nome)}|${p.turma}`;
+                contagemPorAluno.set(c, (contagemPorAluno.get(c) || 0) + 1);
+            });
+        }
+
         let f = rank.filter(r => r.modalidade === mod);
         if (t) f = f.filter(r => r.turma === t);
         const m = new Map();
         f.forEach(r => { const c = `${normalizarNome(r.nome)}|${r.turma}`; if (!m.has(c) || ehMelhorResultado(r, m.get(c))) m.set(c, r); });
-        return Array.from(m.values()).sort(compararParaOrdenacao);
+        const lista = Array.from(m.values()).map(r => {
+            if (!contagemPorAluno) return r;
+            const c = `${normalizarNome(r.nome)}|${r.turma}`;
+            return { ...r, totalPartidas: contagemPorAluno.get(c) || 1 };
+        });
+        return lista.sort(compararParaOrdenacao);
     }
 
     async function obterRankingPorPrecisao(mod, t = null) {
@@ -980,7 +1000,7 @@
             let rank = [], tit = "";
 
             if (metricaRankingAtual === "pontos" && tipoRankingAtual === "turma") {
-                rank = await obterRankingPorPontos(mod, turma);
+                rank = await obterRankingPorPontos(mod, turma, true);
                 tit = `🏆 Turmas · ${turma} — ${MODALIDADES[mod]?.nome}`;
                 th.innerHTML = `<tr><th>Pos.</th><th>Nome</th><th>Turma</th><th>Acertos</th><th>Tempo médio</th><th>Jogos</th><th>Pontos</th><th>Status</th>`;
                 if (!rank.length) { ti.innerText = tit; tb.innerHTML = `<tr><td colspan="8"><div class="ranking-vazio"><span class="emoji-vazio">🏆</span>Nenhum resultado ainda.<br>Seja o primeiro!</div></td></tr>`; return; }
