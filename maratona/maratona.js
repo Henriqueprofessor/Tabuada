@@ -1146,49 +1146,6 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
 })();
 // ▲▲▲ FIM [M.21]
 
-
-// ▼▼▼ [M.22-B] Botão "Testar Fogos" no Painel ─── INÍCIO ───
-(function maratonaTestarFogos() {
-  if (window.__maratonaTestarFogosOK) return;
-  window.__maratonaTestarFogosOK = true;
-
-  var SELETOR_PAINEL = '[id*="painel" i],[id*="professor" i],[class*="painel" i],[class*="professor" i],[id*="admin" i],[class*="admin" i]';
-
-  function sincronizar() {
-    var painel = null;
-    var lista = document.querySelectorAll(SELETOR_PAINEL);
-    for (var i = 0; i < lista.length; i++) {
-      if (lista[i].offsetParent !== null && lista[i].getBoundingClientRect().width > 200) {
-        painel = lista[i];
-        break;
-      }
-    }
-    
-    var btnExistente = document.getElementById('maratona-btn-testar-fogos');
-    
-    if (painel && !btnExistente) {
-      var b = document.createElement('button');
-      b.id = 'maratona-btn-testar-fogos';
-      b.type = 'button';
-      b.textContent = '🧪 Testar Fogos';
-      b.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:100000;padding:12px 18px;border-radius:999px;border:2px solid #FFD700;background:linear-gradient(135deg,#1a1a2e,#16213e);color:#FFD700;font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 6px 22px rgba(255,215,0,.35);';
-      b.onclick = function() {
-        if (typeof window.maratonaDispararFogos === 'function') {
-          window.maratonaDispararFogos(5);
-          b.textContent = '🎆 Fogos!';
-          setTimeout(function() { b.textContent = '🧪 Testar Fogos'; }, 1800);
-        }
-      };
-      document.body.appendChild(b);
-    } else if (!painel && btnExistente) {
-      btnExistente.remove();
-    }
-  }
-
-  setInterval(sincronizar, 1000);
-})();
-// ▲▲▲ FIM [M.22-B]
-
 // ▼▼▼ [M.29-B] INÍCIO — Ferramenta de Comparação (Duelo de Tempos) ───
 (function maratonaDueloTempos() {
   if (window.__maratonaDueloTemposOK) return;
