@@ -586,3 +586,112 @@ const _MARATONA_MODULO_URL = (typeof document !== "undefined" && document.curren
         container.innerHTML = html;
     }
     // ▲▲▲ FIM [19.13]
+
+// ▼▼▼ [16.07] Histórico da Maratona no Desempenho ───────────────
+    async function renderizarHistoricoMaratona(nome, turma) {
+        const container = document.getElementById("desempenho-maratona-historico-container");
+        if (!container) return;
+
+        if (!nome || !turma) {
+            container.innerHTML = "";
+            container.classList.add("hidden");
+            return;
+        }
+
+        const chave = chaveAlbum(nome, turma);
+
+        try {
+            const snapEv = await database.ref('copa_maratona/eventos').once('value');
+            const eventos = snapEv.val() || {};
+            let eventoId = null;
+
+            for (const [id, dados] of Object.entries(eventos)) {
+                const meta = dados && dados.meta;
+                if (meta && meta.ativo === true) {
+                    eventoId = id;
+                    break;
+                }
+            }
+
+            if (!eventoId) {
+                container.innerHTML = "";
+                container.classList.add("hidden");
+                return;
+            }
+
+            const snapHist = await database.ref(`copa_maratona/eventos/${eventoId}/historico/${chave}`).once('value');
+            const dadosHist = snapHist.val();
+
+            if (!dadosHist) {
+                container.innerHTML = "";
+                container.classList.add("hidden");
+                return;
+            }
+
+            const lista = Object.values(dadosHist)
+                .filter(c => c && typeof c === "object")
+                .sort((a, b) => new Date(b.data || 0) - new Date(a.data || 0));
+
+            if (!lista.length) {
+                container.innerHTML = "";
+                container.classList.add("hidden");
+                return;
+            }
+
+            let html = `
+                <div class="maratona-hist-wrap">
+                    <div class="maratona-hist-cabecalho">
+                        <div class="maratona-hist-titulo">🏁 Histórico da Maratona</div>
+                        <span style="font-size:11.5px;color:var(--text-muted);">${lista.length} ${lista.length === 1 ? "corrida" : "corridas"}</span>
+                    </div>
+                    <div class="maratona-hist-lista">
+            `;
+
+            lista.forEach(corrida => {
+                const dataFmt = (typeof formatarDataHoraCurta === "function")
+                    ? formatarDataHoraCurta(corrida.data)
+                    : (corrida.data ? new Date(corrida.data).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
+                const ehCompleto = corrida.status === "completo";
+
+                const tempoTotalStr = (corrida.tempoTotal > 0)
+                    ? (corrida.tempoTotal / 1000).toFixed(2) + 's'
+                    : '—';
+
+                let blocosHtml = "";
+                for (let i = 0; i < 4; i++) {
+                    const t = corrida.temposBlocos && corrida.temposBlocos[i];
+                    if (t > 0) {
+                        blocosHtml += `<span class="maratona-hist-bloco-tag completo">B${i + 1}: ${(t / 1000).toFixed(1)}s</span>`;
+                    } else if (!ehCompleto && i === (corrida.temposBlocos ? corrida.temposBlocos.length : 0)) {
+                        blocosHtml += `<span class="maratona-hist-bloco-tag">B${i + 1}: Parou</span>`;
+                    } else {
+                        blocosHtml += `<span class="maratona-hist-bloco-tag">B${i + 1}: —</span>`;
+                    }
+                }
+
+                html += `
+                    <div class="maratona-hist-item ${ehCompleto ? '' : 'dnf'}">
+                        <div class="maratona-hist-data">${escaparHtml(dataFmt)}</div>
+                        <div class="maratona-hist-blocos">${blocosHtml}</div>
+                        <div class="maratona-hist-tempo ${ehCompleto ? '' : 'dnf-tempo'}">
+                            ${ehCompleto ? tempoTotalStr : 'DNF'}
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += `
+                    </div>
+                </div>
+            `;
+
+            container.innerHTML = html;
+            container.classList.remove("hidden");
+
+        } catch (e) {
+            console.warn("[Desempenho] Falha ao renderizar histórico da maratona:", e);
+            container.innerHTML = "";
+            container.classList.add("hidden");
+        }
+    }
+    // ▲▲▲ FIM [16.07]
