@@ -4548,23 +4548,38 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
     }
     // ▲▲▲ FIM [19.04]
 
-    // ▼▼▼ [19.05] Listener de Atualização Forçada ────────────────────
+// ▼▼▼ [19.05] Listener de Atualização Forçada ────────────────────
     function iniciarListenerAtualizacaoForcada() {
         try {
-            database.ref("config/comando_reload").on("value", (snap) => {
+            database.ref("config/comando_reload").on("value", async (snap) => {
                 const ts = snap.val();
                 if (!ts) return;
                 const ultimo = Number(localStorage.getItem('ultimo_reload_forcado') || 0);
                 if (ts > ultimo) {
                     localStorage.setItem('ultimo_reload_forcado', ts);
-                    console.info("[Sistema] O professor solicitou uma atualização. Recarregando...");
+                    console.info("[Sistema] O professor solicitou uma atualização. Limpando cache e recarregando...");
+
+                    try {
+                        if ('caches' in window) {
+                            const chaves = await caches.keys();
+                            await Promise.all(chaves.map(k => caches.delete(k)));
+                        }
+                    } catch (err) {}
+
+                    try {
+                        if ('serviceWorker' in navigator) {
+                            const regs = await navigator.serviceWorker.getRegistrations();
+                            await Promise.all(regs.map(r => r.unregister()));
+                        }
+                    } catch (err) {}
+
                     const url = new URL(window.location.href);
                     url.searchParams.set("v", Date.now().toString(36));
                     window.location.replace(url.toString());
                 }
             });
 
-            database.ref("config/comando_limpar_storage").on("value", (snap) => {
+            database.ref("config/comando_limpar_storage").on("value", async (snap) => {
                 const ts = snap.val();
                 if (!ts) return;
                 const ultimo = Number(localStorage.getItem('ultimo_clear_storage') || 0);
@@ -4583,11 +4598,19 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
                     }
                     chavesParaLimpar.forEach(k => localStorage.removeItem(k));
 
-                    if ('serviceWorker' in navigator) {
-                        navigator.serviceWorker.getRegistrations().then(function(registrations) {
-                            for (let registration of registrations) { registration.unregister(); }
-                        });
-                    }
+                    try {
+                        if ('caches' in window) {
+                            const chaves = await caches.keys();
+                            await Promise.all(chaves.map(k => caches.delete(k)));
+                        }
+                    } catch (err) {}
+
+                    try {
+                        if ('serviceWorker' in navigator) {
+                            const registrations = await navigator.serviceWorker.getRegistrations();
+                            await Promise.all(registrations.map(r => r.unregister()));
+                        }
+                    } catch (err) {}
 
                     alert("⚠️ O professor reiniciou a competição. O aplicativo será reiniciado para você fazer um novo cadastro.");
                     const url = new URL(window.location.href);
