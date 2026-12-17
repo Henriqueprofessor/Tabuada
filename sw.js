@@ -1,7 +1,10 @@
-const CACHE_VERSION = 'copa-v10.16.0';
+importScripts('./versao.js');
+
+const CACHE_VERSION = 'copa-v' + APP_VERSION;
 const CACHE_ESTATICOS = [
   './',
   './index.html',
+  './versao.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -49,6 +52,29 @@ self.addEventListener('fetch', (event) => {
 
   // Ignora requisições do Firebase para não conflitar com dados dinâmicos
   if (url.hostname.endsWith('firebaseio.com') || url.hostname.endsWith('firebase.com')) {
+    return;
+  }
+
+  // Estratégia Network-First para versao.js (sempre verifica a versão mais nova na rede)
+  if (url.pathname.endsWith('/versao.js') || url.pathname === '/versao.js') {
+    event.respondWith(
+      fetch(new Request(req.url, { cache: 'no-cache' }))
+        .then((resp) => {
+          if (resp && resp.status === 200) {
+            const copia = resp.clone();
+            caches.open(CACHE_VERSION).then((c) => c.put(req, copia)).catch(() => {});
+          }
+          return resp;
+        })
+        .catch(async () => {
+          const cached = await caches.match(req);
+          if (cached) return cached;
+          return new Response('var APP_VERSION = "' + APP_VERSION + '";', {
+            status: 200,
+            headers: { 'Content-Type': 'application/javascript; charset=utf-8' }
+          });
+        })
+    );
     return;
   }
 
