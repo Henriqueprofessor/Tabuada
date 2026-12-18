@@ -971,7 +971,7 @@
     }
     // ▲▲▲ FIM [17.06]
 
-    // ▼▼▼ [17.07] Gerenciamento de alunos e CSV ───────────────────────
+// ▼▼▼ [17.07] Gerenciamento de alunos, Ficha PDF e CSV ───────────────
     let alunosParaGerenciar = [];
 
     async function abrirGerenciarAlunos() {
@@ -1018,12 +1018,15 @@
             <thead><tr><th>Nome</th><th>Turma</th><th>Partidas</th><th>Ações</th></tr></thead><tbody>`;
         
         lista.forEach(al => {
+            const nomeEsc = escaparHtml(al.nome);
+            const turmaEsc = escaparHtml(al.turma);
             html += `<tr>
-                <td style="color:var(--text-primary);font-weight:700;">${escaparHtml(al.nome)}</td>
-                <td>${escaparHtml(al.turma)}</td>
+                <td style="color:var(--text-primary);font-weight:700;">${nomeEsc}</td>
+                <td>${turmaEsc}</td>
                 <td style="text-align:center;">${al.totalPartidas}</td>
-                <td style="text-align:right;">
-                    <button class="btn-excluir" onclick="excluirAlunoPainel('${escaparHtml(al.nome).replace(/'/g,"\\'")}', '${al.turma}')">Excluir</button>
+                <td style="text-align:right; white-space:nowrap;">
+                    <button type="button" class="btn-ficha-tabela" data-nome="${nomeEsc}" data-turma="${turmaEsc}" onclick="abrirFichaIndividualAluno(this.dataset.nome, this.dataset.turma)">📄 Ficha</button>
+                    <button class="btn-excluir" onclick="excluirAlunoPainel('${nomeEsc.replace(/'/g,"\\'")}', '${turmaEsc}')">Excluir</button>
                 </td>
             </tr>`;
         });
@@ -1041,6 +1044,273 @@
             return matchNome && matchTurma;
         });
         renderizarListaAlunos(filtrados);
+    }
+
+    async function carregarAlunosParaFichaPainel(turma) {
+        const sel = document.getElementById("ficha-select-aluno");
+        if (!sel) return;
+        if (!turma) {
+            sel.innerHTML = `<option value="">Escolha a turma primeiro</option>`;
+            sel.disabled = true;
+            return;
+        }
+        sel.disabled = true;
+        sel.innerHTML = `<option value="">⏳ Carregando alunos…</option>`;
+
+        try {
+            const [snapHall, snapRank] = await Promise.all([
+                database.ref(CAMINHO_HALL_RESUMO).once("value").catch(() => null),
+                database.ref(CAMINHO_RANKING).once("value").catch(() => null)
+            ]);
+
+            const mapaAlunos = new Map();
+            const addAluno = (n, t) => {
+                if (!n || String(t) !== String(turma)) return;
+                const k = normalizarNome(n);
+                if (!mapaAlunos.has(k)) mapaAlunos.set(k, n);
+            };
+
+            Object.values((snapHall && snapHall.val()) || {}).forEach(a => addAluno(a?.nome, a?.turma));
+            Object.values((snapRank && snapRank.val()) || {}).forEach(r => addAluno(r?.nome, r?.turma));
+
+            const lista = Array.from(mapaAlunos.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+            if (!lista.length) {
+                sel.innerHTML = `<option value="">Nenhum aluno com dados nesta turma</option>`;
+                sel.disabled = true;
+                return;
+            }
+
+            sel.disabled = false;
+            sel.innerHTML = `<option value="">Selecione o aluno (${lista.length})</option>` +
+                lista.map(n => `<option value="${escaparHtml(n)}">${escaparHtml(n)}</option>`).join("");
+        } catch (e) {
+            console.warn("[Ficha] Erro ao listar alunos:", e);
+            sel.innerHTML = `<option value="">Erro ao carregar</option>`;
+            sel.disabled = true;
+        }
+    }
+
+    function abrirFichaSelecionadaPainel() {
+        if (!exigirProfessorAutenticado()) return;
+        const turma = document.getElementById("ficha-filtro-turma")?.value || "";
+        const nome = document.getElementById("ficha-select-aluno")?.value || "";
+        if (!turma) { notificar("Selecione uma turma primeiro.", "aviso"); return; }
+        if (!nome) { notificar("Selecione um aluno na lista.", "aviso"); return; }
+        abrirFichaIndividualAluno(nome, turma);
+    }
+
+    async function abrirFichaIndividualAluno(nome, turma) {
+        if (!exigirProfessorAutenticado()) return;
+        if (!nome || !turma) return;
+
+        const modal = document.getElementById("modal-ficha-aluno");
+        const corpo = document.getElementById("ficha-aluno-conteudo");
+        if (!modal || !corpo) return;
+
+        modal.classList.remove("hidden");
+        corpo.innerHTML = `<div class="desempenho-loading" style="color:#334155;">⏳ Compilando ficha pedagógica de ${escaparHtml(nome)}…</div>`;
+
+        const chave = chaveAlbum(nome, turma);
+        try {
+            const [partidas, mapaGlobal, certs, snapMedals, snapTreinos, ofensiva, snapCorridas] = await Promise.all([
+                (typeof obterHistoricoAluno === "function" ? obterHistoricoAluno(nome, turma).catch(() => []) : Promise.resolve([])),
+                (typeof obterDesempenhoOperacoesGlobal === "function" ? obterDesempenhoOperacoesGlobal(nome, turma).catch(() => ({})) : Promise.resolve({})),
+                (typeof obterCertificadosFirebase === "function" ? obterCertificadosFirebase(nome, turma).catch(() => ({})) : Promise.resolve({})),
+                database.ref(`${CAMINHO_MEDALS}/${chave}`).once("value").catch(() => null),
+                database.ref(`${CAMINHO_TREINOS_FOCADOS}/${chave}`).once("value").catch(() => null),
+                (typeof obterOfensivaAluno === "function" ? obterOfensivaAluno(nome, turma).catch(() => null) : Promise.resolve(null)),
+                database.ref("copa_corridas").once("value").catch(() => null)
+            ]);
+
+            // 1. Estatísticas de partidas
+            const totalPartidas = partidas.length;
+            const totalTreinos = Number(snapTreinos && snapTreinos.val()) || 0;
+            const totalMedalhas = Object.keys((snapMedals && snapMedals.val()) || {}).length;
+            const melhorPontuacao = partidas.reduce((m, p) => Math.max(m, Number(p.pontos) || 0), 0);
+            const somaAcertos = partidas.reduce((s, p) => s + (Number(p.acertos) || 0), 0);
+            const somaErros = partidas.reduce((s, p) => s + (Number(p.erros) || 0), 0);
+            const totalQ = somaAcertos + somaErros;
+            const precisaoGeral = totalQ > 0 ? Math.round((somaAcertos / totalQ) * 100) : 0;
+
+            // 2. Domínio por tabuada (2 a 9) e operações críticas
+            const minTent = (typeof MAPA_MIN_TENT_PADRAO !== "undefined") ? MAPA_MIN_TENT_PADRAO : 5;
+            const fatoresMapa = (typeof FATORES_MAPA !== "undefined") ? FATORES_MAPA : [1,2,3,4,5,6,7,8,9,10];
+            const tabuadasInfo = [];
+            let totalDominadas = 0;
+
+            [2, 3, 4, 5, 6, 7, 8, 9].forEach(tab => {
+                let dom = 0, prat = 0;
+                for (let b = 1; b <= 10; b++) {
+                    const h = (typeof normalizarHistoricoOperacao === "function")
+                        ? normalizarHistoricoOperacao(mapaGlobal[`${tab}x${b}`])
+                        : [];
+                    if (h.length > 0) prat++;
+                    const dominada = (typeof dominadaParaNivel === "function")
+                        ? dominadaParaNivel(h, { minTentativas: minTent, minTaxa: 0.9 })
+                        : false;
+                    if (dominada) dom++;
+                }
+                totalDominadas += dom;
+                const pct = Math.round((dom / 10) * 100);
+                tabuadasInfo.push({ tab, dom, prat, pct });
+            });
+
+            const opsFracas = [];
+            if (typeof normalizarHistoricoOperacao === "function" && typeof statsDaOperacao === "function") {
+                fatoresMapa.forEach(a => {
+                    fatoresMapa.forEach(b => {
+                        const h = normalizarHistoricoOperacao(mapaGlobal[`${a}x${b}`]);
+                        if (h.length === 0) return;
+                        const s = statsDaOperacao(h);
+                        if (s.taxa < 0.75) {
+                            opsFracas.push({ op: `${a}×${b}`, taxa: s.taxa, acertos: s.acertos, tentativas: s.tentativas });
+                        }
+                    });
+                });
+                opsFracas.sort((x, y) => x.taxa - y.taxa || y.tentativas - x.tentativas);
+            }
+
+            // 3. Certificados conquistados
+            const certsLista = [];
+            const rotMod = { "2-5": "2-5", "6-9": "6-9", "0-10": "1-10" };
+            const nomesCert = { prata: "🥈 Prata", ouro: "🥇 Ouro", lendaria: "👑 Lendária" };
+            for (const mod of ["2-5", "6-9", "0-10"]) {
+                const pm = (certs && certs[mod]) || {};
+                for (const nv of ["lendaria", "ouro", "prata"]) {
+                    if (pm[nv]) certsLista.push(`${nomesCert[nv]} (${rotMod[mod]})`);
+                }
+            }
+
+            // 4. Corridas / Olimpíadas (se tiver)
+            const corridasDados = (snapCorridas && snapCorridas.val()) || {};
+            const nomesProvas = {
+                "100m": "100m", "200m": "200m", "maratona": "500m",
+                "sprint_10": "Sprint 10", "meia_20": "Meia 20", "ultra_50": "Ultra 50"
+            };
+            const corridasAluno = [];
+            Object.entries(corridasDados).forEach(([pathKey, alunosObj]) => {
+                if (!alunosObj || !alunosObj[chave]) return;
+                const reg = alunosObj[chave];
+                const [pId, mod] = pathKey.split("__");
+                const nomeProva = nomesProvas[pId] || pId;
+                const metrica = reg.tipo === "distancia"
+                    ? `${(Number(reg.tempoTotalMs || 0) / 1000).toFixed(2)}s`
+                    : `${reg.acertos || 0} acertos`;
+                corridasAluno.push(`${nomeProva} (${mod}): <strong>${metrica}</strong> · ${Math.round((reg.precisao || 0) * 100)}%`);
+            });
+
+            // 5. Parecer pedagógico automático
+            const fortes = tabuadasInfo.filter(t => t.pct >= 80).map(t => t.tab);
+            const reforco = tabuadasInfo.filter(t => t.prat > 0 && t.pct < 50).map(t => t.tab);
+            let parecer = "";
+            if (totalPartidas === 0 && totalTreinos === 0 && corridasAluno.length === 0) {
+                parecer = "O aluno ainda não possui registros suficientes de prática no aplicativo para diagnóstico detalhado.";
+            } else {
+                const partesParecer = [];
+                if (fortes.length) partesParecer.push(`demonstra ótimo domínio nas tabuadas do <strong>${fortes.join(", ")}</strong>`);
+                if (reforco.length) partesParecer.push(`necessita de reforço direcionado nas tabuadas do <strong>${reforco.join(", ")}</strong>`);
+                if (opsFracas.length) partesParecer.push(`com atenção especial às operações: <strong>${opsFracas.slice(0, 5).map(o => o.op).join(", ")}</strong>`);
+                parecer = partesParecer.length
+                    ? `No acompanhamento atual, o aluno ${partesParecer.join("; ")}.`
+                    : `O aluno está em progresso regular (${totalDominadas}/80 operações principais dominadas) com ${precisaoGeral}% de precisão geral.`;
+            }
+
+            const ofensivaAtual = Number(ofensiva?.atual) || 0;
+            const ofensivaRec = Number(ofensiva?.recorde) || 0;
+            const dataEmissao = new Date().toLocaleDateString("pt-BR");
+
+            let html = `
+                <div class="ficha-topo">
+                    <div>
+                        <div class="ficha-escola">Colégio Estadual Ismael Branco · Copa da Tabuada 2026</div>
+                        <div class="ficha-doc-titulo">Ficha Pedagógica Individual</div>
+                        <div class="ficha-aluno-dados"><strong>Aluno(a):</strong> ${escaparHtml(nome)} &nbsp;|&nbsp; <strong>Turma:</strong> ${escaparHtml(turma)}</div>
+                    </div>
+                    <div class="ficha-meta-dir">
+                        <div><strong>Emissão:</strong> ${dataEmissao}</div>
+                        <div><strong>Ofensiva:</strong> 🔥 ${ofensivaAtual}d (Rec: ${ofensivaRec}d)</div>
+                    </div>
+                </div>
+
+                <div class="ficha-kpis">
+                    <div class="ficha-kpi">
+                        <span class="ficha-kpi-rotulo">Partidas Oficiais</span>
+                        <span class="ficha-kpi-valor">${totalPartidas}</span>
+                    </div>
+                    <div class="ficha-kpi">
+                        <span class="ficha-kpi-rotulo">Treinos</span>
+                        <span class="ficha-kpi-valor">${totalTreinos}</span>
+                    </div>
+                    <div class="ficha-kpi">
+                        <span class="ficha-kpi-rotulo">Precisão Geral</span>
+                        <span class="ficha-kpi-valor">${totalQ > 0 ? precisaoGeral + "%" : "—"}</span>
+                    </div>
+                    <div class="ficha-kpi">
+                        <span class="ficha-kpi-rotulo">Melhor Pontuação</span>
+                        <span class="ficha-kpi-valor">${melhorPontuacao > 0 ? melhorPontuacao.toLocaleString("pt-BR") : "—"}</span>
+                    </div>
+                </div>
+
+                <div class="ficha-secao-titulo">🗺️ Raio-X por Tabuada (Domínio das Operações)</div>
+                <div class="ficha-tabuadas-grid">
+                    ${tabuadasInfo.map(t => {
+                        const clsCor = t.pct >= 80 ? "ok" : (t.pct >= 50 ? "medio" : "baixo");
+                        const statusTxt = t.prat === 0 ? "⬜ Não praticada"
+                            : t.pct >= 80 ? "✅ Dominada"
+                            : t.pct >= 50 ? "⚡ Em evolução"
+                            : "⚠️ Reforço";
+                        return `<div class="ficha-tab-card">
+                            <div class="ficha-tab-l1"><span>Tabuada do ${t.tab}</span><span>${t.pct}%</span></div>
+                            <div class="ficha-tab-barra"><div class="ficha-tab-fill ${clsCor}" style="width:${t.pct}%"></div></div>
+                            <div class="ficha-tab-status">${statusTxt} (${t.dom}/10)</div>
+                        </div>`;
+                    }).join("")}
+                </div>
+
+                <div class="ficha-colunas">
+                    <div class="ficha-box">
+                        <strong style="display:block; margin-bottom:6px; color:#0f172a;">🔴 Operações Críticas para Reforço</strong>
+                        ${opsFracas.length
+                            ? opsFracas.slice(0, 6).map(o => `<div>• <strong>${o.op}</strong> — ${Math.round(o.taxa * 100)}% de acerto (${o.acertos}/${o.tentativas})</div>`).join("")
+                            : `<div>✨ Nenhuma operação crítica abaixo de 75% detectada.</div>`
+                        }
+                    </div>
+                    <div class="ficha-box">
+                        <strong style="display:block; margin-bottom:6px; color:#0f172a;">🏅 Conquistas & Olimpíadas</strong>
+                        <div>• Medalhas no Álbum: <strong>${totalMedalhas}</strong></div>
+                        <div>• Certificados: <strong>${certsLista.length ? certsLista.join(", ") : "Nenhum ainda"}</strong></div>
+                        ${corridasAluno.length ? `<div style="margin-top:4px;">• Corridas: ${corridasAluno.slice(0, 3).join(" | ")}</div>` : ""}
+                    </div>
+                </div>
+
+                <div class="ficha-parecer">
+                    <strong>💡 Síntese Pedagógica:</strong> ${parecer}
+                </div>
+
+                <div class="ficha-assinaturas">
+                    <div class="ficha-ass-linha">Prof. Henrique Angelo da Silva · Matemática</div>
+                    <div class="ficha-ass-linha">Ciente do Responsável</div>
+                </div>
+            `;
+
+            corpo.innerHTML = html;
+        } catch (e) {
+            console.warn("[Ficha] Falha ao gerar ficha:", e);
+            corpo.innerHTML = `<div class="desempenho-empty-msg" style="color:#b91c1c;">Erro ao gerar ficha do aluno.</div>`;
+        }
+    }
+
+    function fecharFichaIndividualAluno(e) {
+        if (e && e.target && e.target.closest(".modal-card")) return;
+        document.body.classList.remove("imprimindo-ficha");
+        document.getElementById("modal-ficha-aluno")?.classList.add("hidden");
+    }
+
+    function imprimirFichaAluno() {
+        document.body.classList.add("imprimindo-ficha");
+        const limpar = () => { document.body.classList.remove("imprimindo-ficha"); };
+        window.addEventListener("afterprint", limpar, { once: true });
+        setTimeout(() => { window.print(); }, 60);
     }
 
     async function excluirAlunoPainel(nome, turma) {
