@@ -143,7 +143,7 @@
         document.getElementById("btn-como-funciona-corrida")?.focus();
     }
 
-    async function iniciarCorrida(distanciaId) {
+async function iniciarCorrida(distanciaId, modalidadeForcada = null) {
         const cfgDist = CORRIDA_DISTANCIAS[distanciaId];
         if (!cfgDist) return;
 
@@ -164,7 +164,9 @@
         } catch(e) { console.warn("[Corrida] Falha ao validar etapa:", e); }
 
         const modBtn = document.querySelector(".corrida-mod-btn.ativa[data-mod]");
-        const modalidade = modBtn && MODALIDADES[modBtn.dataset.mod] ? modBtn.dataset.mod : "0-10";
+        const modalidade = (modalidadeForcada && MODALIDADES[modalidadeForcada])
+            ? modalidadeForcada
+            : (modBtn && MODALIDADES[modBtn.dataset.mod] ? modBtn.dataset.mod : "0-10");
 
         if (corridaEstado && corridaEstado.timerIntervalId) clearInterval(corridaEstado.timerIntervalId);
 
@@ -196,8 +198,10 @@
             finalizando: false
         };
 
-        document.getElementById("corrida-hud-acertos").textContent = "0";
-        document.getElementById("corrida-hud-erros").textContent = "0";
+        const hudAcertos = document.getElementById("corrida-hud-acertos");
+        const hudErros = document.getElementById("corrida-hud-erros");
+        if (hudAcertos) hudAcertos.textContent = "0";
+        if (hudErros) hudErros.textContent = "0";
         
         if (cfgDist.tipo === "tempo") {
             _atualizarDisplayTimer(corridaEstado.timerMs);
@@ -208,11 +212,20 @@
         _atualizarDotsErrosCorrida();
         document.body.classList.add("corrida-ativa");
 
+        if (typeof mostrarTela === "function") mostrarTela("tela-corrida");
         _mostrarViewCorrida("jogo");
         _iniciarTimerCorrida();
         _proximaContaCorrida();
     }
 
+    async function iniciarCorridaDireto(distanciaId, modalidade = "0-10") {
+        if (typeof selecionarModCorrida === "function") selecionarModCorrida(modalidade);
+        const cfg = CORRIDA_DISTANCIAS[distanciaId];
+        if (cfg && typeof selecionarTipoCorrida === "function") {
+            selecionarTipoCorrida(cfg.tipo || "tempo");
+        }
+        await iniciarCorrida(distanciaId, modalidade);
+    }
     function _gerarDeckCorrida(modalidade) {
         const fatores = MODALIDADES[modalidade]?.fatores || [];
         const ops = [];
