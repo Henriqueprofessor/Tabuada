@@ -2576,10 +2576,10 @@
         }
         /* ▲▲▲ FIM [02.81] */
 
-/* ▼▼▼ [02.82] Esqueleto da Home — FCP/LCP imediato ─────── INÍCIO ─── */
-        /* v10.13.22 · Otimização de CLS:
-           · Alturas calibradas milimetricamente para não haver "salto" quando
-             o esqueleto é trocado pelo card real do Firebase. */
+/* ▼▼▼ [02.82] Esqueleto da Home — FCP/LCP imediato (GPU Composited) ─ INÍCIO ─── */
+        /* v10.13.22 · Otimização de CLS e GPU:
+           · Alturas calibradas para zero salto (CLS = 0).
+           · Animação apenas via opacity na GPU (elimina repaint de CPU no LCP). */
 
         .home-skeleton-card {
             background: linear-gradient(160deg, rgba(19, 42, 71, 0.85) 0%, rgba(15, 35, 64, 0.85) 100%);
@@ -2595,7 +2595,7 @@
             pointer-events: none;
             user-select: none;
             opacity: 0.72;
-            min-height: 640px; /* Bate com a altura do card real no mobile */
+            min-height: 640px;
             contain: layout paint;
         }
 
@@ -2620,15 +2620,17 @@
         #meta-pessoal-container > .home-skeleton-home-card { min-height: 100px; }
         #mapa-home-container  > .home-skeleton-home-card { min-height: 260px; }
 
+        @keyframes skeleton-pulse-gpu {
+            0%, 100% { opacity: 0.45; }
+            50%      { opacity: 0.95; }
+        }
+
         .home-skeleton-bar {
             height: 12px;
             border-radius: 6px;
-            background: linear-gradient(90deg,
-                rgba(148, 163, 184, 0.14) 25%,
-                rgba(148, 163, 184, 0.28) 50%,
-                rgba(148, 163, 184, 0.14) 75%);
-            background-size: 200% 100%;
-            animation: skeleton-loading 1.5s infinite;
+            background: rgba(148, 163, 184, 0.22);
+            animation: skeleton-pulse-gpu 1.4s ease-in-out infinite;
+            will-change: opacity;
         }
         .home-skeleton-bar.titulo { height: 14px; width: 45%; margin-bottom: 2px; }
         .home-skeleton-bar.curta  { width: 30%; }
@@ -2649,11 +2651,10 @@
             background: rgba(10, 22, 40, 0.55);
             border: 1px solid rgba(56, 189, 248, 0.10);
             border-radius: 10px;
-            min-height: 145px; /* Altura exata de cada linha no mobile */
+            min-height: 145px;
             flex: 0 0 auto;
         }
 
-        /* No desktop, o card real fica em 3 colunas e é mais baixo */
         @media (min-width: 900px) {
             .home-skeleton-card { min-height: 360px; }
             .home-skeleton-linhas-mod {
