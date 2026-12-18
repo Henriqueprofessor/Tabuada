@@ -3627,7 +3627,19 @@ function calcularMeuDestaque(nome, turma, partidas) {
     }
     // ▲▲▲ FIM [16.05]
 
-    // ▼▼▼ [16.06] Orquestração do Desempenho ────────────────────────
+// ▼▼▼ [16.06] Orquestração do Desempenho ────────────────────────
+    let desempenhoAbaAtiva = "classificatoria";
+    let desempenhoOlimpiadasModAtual = "0-10";
+
+    const PROVAS_OLIMPICAS_CFG = {
+        "100m":     { id: "100m",     nome: "100m Tabuada", icone: "🏃",   tipo: "tempo",     sub: "Sprint · 1 min · até 3 erros" },
+        "200m":     { id: "200m",     nome: "200m Tabuada", icone: "🏃‍♂️", tipo: "tempo",     sub: "Meia distância · 2 min · até 6 erros" },
+        "maratona": { id: "maratona", nome: "500m Tabuada", icone: "🏃‍♀️", tipo: "tempo",     sub: "Resistência · 5 min · até 15 erros" },
+        "sprint_10":{ id: "sprint_10",nome: "Sprint 10",    icone: "🎯",   tipo: "distancia", sub: "10 perguntas · +3s por erro" },
+        "meia_20":  { id: "meia_20",  nome: "Meia 20",      icone: "🎯",   tipo: "distancia", sub: "20 perguntas · +3s por erro" },
+        "ultra_50": { id: "ultra_50", nome: "Ultra 50",     icone: "🎯",   tipo: "distancia", sub: "50 perguntas · +3s por erro" }
+    };
+
     function abrirMeuDesempenho() {
         mostrarTela("tela-desempenho");
         comparativoTurmaCache = null;
@@ -3636,6 +3648,7 @@ function calcularMeuDestaque(nome, turma, partidas) {
         const selTurma = document.getElementById("desempenho-turma");
         const texto = document.getElementById("desempenho-identificacao-texto");
         const conteudo = document.getElementById("desempenho-conteudo");
+        const ctnOlimp = document.getElementById("desempenho-olimpiadas-conteudo");
         const vazio = document.getElementById("desempenho-vazio");
 
         const nome = obterNomeSalvoAluno();
@@ -3657,6 +3670,7 @@ function calcularMeuDestaque(nome, turma, partidas) {
             if (selTurma) { selTurma.value = ""; selTurma.disabled = false; }
             if (texto) texto.textContent = "Você ainda não se identificou neste aparelho. Digite o nome do aluno para ver a trajetória:";
             conteudo?.classList.add("hidden");
+            ctnOlimp?.classList.add("hidden");
             vazio?.classList.add("hidden");
         }
     }
@@ -3683,9 +3697,59 @@ function calcularMeuDestaque(nome, turma, partidas) {
         }
 
         document.getElementById("desempenho-vazio").classList.add("hidden");
-        document.getElementById("desempenho-conteudo").classList.remove("hidden");
         document.getElementById("desempenho-nome-curr").textContent = nome;
         document.getElementById("desempenho-turma-curr").textContent = turma;
+
+        // Configura a aba padrão com base no evento ativo
+        if (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas") {
+            desempenhoAbaAtiva = "olimpiadas";
+        } else {
+            desempenhoAbaAtiva = "classificatoria";
+        }
+
+        const seletorEvento = document.getElementById("desempenho-seletor-evento");
+        if (seletorEvento) {
+            seletorEvento.classList.remove("hidden");
+            seletorEvento.style.display = "flex";
+        }
+
+        renderizarHistoricoMaratona(nome, turma);
+        await aplicarTrocaAbaDesempenho(nome, turma);
+    }
+
+    function alternarAbaDesempenho(aba) {
+        desempenhoAbaAtiva = aba;
+        const nome = document.getElementById("desempenho-nome-curr")?.textContent || obterNomeSalvoAluno();
+        const turma = document.getElementById("desempenho-turma-curr")?.textContent || obterTurmaSalvaAluno();
+        aplicarTrocaAbaDesempenho(nome, turma);
+    }
+
+    async function aplicarTrocaAbaDesempenho(nome, turma) {
+        const isOlimp = desempenhoAbaAtiva === "olimpiadas";
+        const ctnClass = document.getElementById("desempenho-conteudo");
+        const ctnOlimp = document.getElementById("desempenho-olimpiadas-conteudo");
+        const btnOlimp = document.getElementById("btn-desp-aba-olimpiadas");
+        const btnClass = document.getElementById("btn-desp-aba-classificatoria");
+
+        if (btnOlimp) btnOlimp.classList.toggle("ativa", isOlimp);
+        if (btnClass) btnClass.classList.toggle("ativa", !isOlimp);
+
+        if (isOlimp) {
+            ctnClass?.classList.add("hidden");
+            if (ctnOlimp) {
+                ctnOlimp.classList.remove("hidden");
+                await renderizarDesempenhoOlimpiadas(nome, turma);
+            }
+        } else {
+            ctnOlimp?.classList.add("hidden");
+            if (ctnClass) {
+                ctnClass.classList.remove("hidden");
+                await carregarConteudoClassificatoria(nome, turma);
+            }
+        }
+    }
+
+    async function carregarConteudoClassificatoria(nome, turma) {
         document.getElementById("desempenho-stats").innerHTML = skeletonStatsCards(7);
         document.getElementById("desempenho-chart").innerHTML = skeletonTexto(2);
         document.getElementById("desempenho-turma-container").innerHTML = skeletonTexto(3);
@@ -3693,8 +3757,6 @@ function calcularMeuDestaque(nome, turma, partidas) {
         document.getElementById("desempenho-historico").innerHTML = `<div class="desempenho-historico-skeleton"><div class="linha-sk"></div><div class="linha-sk"></div><div class="linha-sk"></div></div>`;
         const certCtn = document.getElementById("desempenho-certificados-container");
         if (certCtn) certCtn.innerHTML = `<div class="desempenho-loading" style="grid-column:1/-1;">⏳ Carregando certificados…</div>`;
-        
-        renderizarHistoricoMaratona(nome, turma);
 
         let partidas = [];
         try { partidas = await obterHistoricoAluno(nome, turma); }
@@ -3734,8 +3796,214 @@ function calcularMeuDestaque(nome, turma, partidas) {
         renderizarEvolucaoRanking();
         renderizarHistoricoPartidas();
     }
-    // ▲▲▲ FIM [16.06]
 
+    // ═══════════════════════════════════════════════════════════════
+    // MÓDULO EXCLUSIVO: DESEMPENHO DAS OLIMPÍADAS (CORRIDAS)
+    // ═══════════════════════════════════════════════════════════════
+
+    function mudarModalidadeDesempenhoOlimpiadas(mod) {
+        desempenhoOlimpiadasModAtual = mod;
+        const nome = document.getElementById("desempenho-nome-curr")?.textContent || obterNomeSalvoAluno();
+        const turma = document.getElementById("desempenho-turma-curr")?.textContent || obterTurmaSalvaAluno();
+        renderizarDesempenhoOlimpiadas(nome, turma);
+    }
+
+    async function renderizarDesempenhoOlimpiadas(nome, turma) {
+        const ctn = document.getElementById("desempenho-olimpiadas-conteudo");
+        if (!ctn) return;
+
+        ctn.innerHTML = `<div class="desempenho-loading">⏳ Buscando seus recordes olímpicos…</div>`;
+
+        const modAtual = desempenhoOlimpiadasModAtual || "0-10";
+        const chave = (typeof chaveAlbum === "function") ? chaveAlbum(nome, turma) : null;
+
+        let dadosCorridas = {};
+        try {
+            if (typeof database !== "undefined") {
+                const snap = await database.ref("copa_corridas").once("value");
+                dadosCorridas = snap.val() || {};
+            }
+        } catch(e) {
+            console.warn("[Desempenho Olimpíadas] Erro ao ler corridas:", e);
+        }
+
+        // Processa as 6 provas olímpicas para o aluno
+        const provasIds = ["100m", "200m", "maratona", "sprint_10", "meia_20", "ultra_50"];
+        const resultados = {};
+        let totalProvasJogadas = 0;
+        let totalElegiveis = 0;
+        let podiosContador = 0;
+
+        provasIds.forEach(pId => {
+            const pathKey = `${pId}__${modAtual}`;
+            const rankingObj = dadosCorridas[pathKey] || {};
+            const cfg = PROVAS_OLIMPICAS_CFG[pId];
+
+            // Ordena o ranking para calcular a colocação real
+            const listaRanking = Object.values(rankingObj).filter(r => r && r.elegivel);
+            listaRanking.sort((a, b) => {
+                if (cfg.tipo === "distancia") return (a.tempoTotalMs || 999999) - (b.tempoTotalMs || 999999);
+                if (b.acertos !== a.acertos) return b.acertos - a.acertos;
+                if (Math.abs(b.precisao - a.precisao) > 0.0001) return b.precisao - a.precisao;
+                return (a.tempoMedioMs || 999999) - (b.tempoMedioMs || 999999);
+            });
+
+            const meuRegistro = (chave && rankingObj[chave]) ? rankingObj[chave] : null;
+            let posicao = null;
+
+            if (meuRegistro) {
+                totalProvasJogadas++;
+                if (meuRegistro.elegivel) totalElegiveis++;
+
+                const idx = listaRanking.findIndex(r => normalizarNome(r.nome || "") === normalizarNome(nome) && String(r.turma || "") === String(turma));
+                if (idx !== -1) {
+                    posicao = idx + 1;
+                    if (posicao <= 3) podiosContador++;
+                }
+            }
+
+            resultados[pId] = { cfg, meuRegistro, posicao, totalNoRank: listaRanking.length };
+        });
+
+        const rotuloMod = { "0-10": "Tabuadas 1-10", "2-5": "Tabuadas 2-5", "6-9": "Tabuadas 6-9" }[modAtual] || modAtual;
+
+        let html = `
+            <div class="desempenho-cabecalho" style="border-left: 4px solid var(--neon-cyan); background: linear-gradient(135deg, rgba(34,211,238,0.12) 0%, rgba(19,42,71,0.95) 100%);">
+                <div class="desempenho-cabecalho-esq">
+                    <span class="desempenho-aluno-nome">${escaparHtml(nome)}</span>
+                    <span class="desempenho-aluno-turma">Turma <strong>${escaparHtml(turma)}</strong> · Atleta das Olimpíadas</span>
+                </div>
+                <span class="desempenho-cabecalho-emoji">🏟️</span>
+            </div>
+
+            <!-- Resumo Olímpico -->
+            <div class="desempenho-stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-top: 14px;">
+                <div class="desempenho-stat-card">
+                    <span class="desempenho-stat-rotulo">PROVAS COM RECORDE</span>
+                    <span class="desempenho-stat-valor" style="color:var(--neon-cyan);">${totalProvasJogadas}/6</span>
+                    <span class="desempenho-stat-desc">nesta modalidade</span>
+                </div>
+                <div class="desempenho-stat-card">
+                    <span class="desempenho-stat-rotulo">ELEGÍVEIS NO RANKING</span>
+                    <span class="desempenho-stat-valor" style="color:var(--neon-green);">${totalElegiveis}</span>
+                    <span class="desempenho-stat-desc">precisão ≥ 80%</span>
+                </div>
+                <div class="desempenho-stat-card">
+                    <span class="desempenho-stat-rotulo">PÓDIOS (TOP 3)</span>
+                    <span class="desempenho-stat-valor" style="color:var(--neon-gold);">${podiosContador}</span>
+                    <span class="desempenho-stat-desc">medalhas olímpicas</span>
+                </div>
+            </div>
+
+            <!-- Seletor de Modalidade Olímpica -->
+            <div class="desempenho-filtros" style="margin-top: 18px;">
+                <button type="button" class="desempenho-filtro-btn ${modAtual === '0-10' ? 'ativa' : ''}" onclick="mudarModalidadeDesempenhoOlimpiadas('0-10')">⭐ Tabuadas 1-10</button>
+                <button type="button" class="desempenho-filtro-btn ${modAtual === '2-5' ? 'ativa' : ''}" onclick="mudarModalidadeDesempenhoOlimpiadas('2-5')">📚 Tabuadas 2-5</button>
+                <button type="button" class="desempenho-filtro-btn ${modAtual === '6-9' ? 'ativa' : ''}" onclick="mudarModalidadeDesempenhoOlimpiadas('6-9')">🎯 Tabuadas 6-9</button>
+            </div>
+
+            <!-- SEÇÃO 1: Provas por Tempo -->
+            <h3 class="desempenho-secao-titulo" style="margin-top:20px; display:flex; justify-content:space-between; align-items:center;">
+                <span>⏱️ Corridas por Tempo · ${escaparHtml(rotuloMod)}</span>
+                <small style="font-size:11px; color:var(--text-muted); font-weight:700; text-transform:none;">Mais acertos antes do tempo esgotar</small>
+            </h3>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 8px;">
+        `;
+
+        ["100m", "200m", "maratona"].forEach(pId => {
+            html += _construirCardProvaDesempenho(resultados[pId]);
+        });
+
+        html += `
+            </div>
+
+            <!-- SEÇÃO 2: Provas por Distância -->
+            <h3 class="desempenho-secao-titulo" style="margin-top:24px; display:flex; justify-content:space-between; align-items:center;">
+                <span>🎯 Corridas por Distância · ${escaparHtml(rotuloMod)}</span>
+                <small style="font-size:11px; color:var(--text-muted); font-weight:700; text-transform:none;">Menor tempo total (+3s por erro)</small>
+            </h3>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 8px;">
+        `;
+
+        ["sprint_10", "meia_20", "ultra_50"].forEach(pId => {
+            html += _construirCardProvaDesempenho(resultados[pId]);
+        });
+
+        html += `
+            </div>
+
+            <div style="margin-top: 24px; text-align: center;">
+                <button type="button" class="botao-verde" style="width: 100%; padding: 14px; font-size: 15px; border-radius: 12px;" onclick="abrirCorrida()">
+                    🏁 Ir para a Pista de Corrida
+                </button>
+            </div>
+        `;
+
+        ctn.innerHTML = html;
+    }
+
+    function _construirCardProvaDesempenho(item) {
+        const { cfg, meuRegistro, posicao, totalNoRank } = item;
+
+        if (!meuRegistro) {
+            return `
+                <div style="background: rgba(10,22,40,0.55); border: 1px dashed rgba(56,189,248,0.25); border-radius: 12px; padding: 14px; text-align: left; display:flex; flex-direction:column; justify-content:space-between; gap: 8px;">
+                    <div>
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <strong style="font-size:14px; color:var(--text-primary);">${cfg.icone} ${escaparHtml(cfg.nome)}</strong>
+                            <span style="font-size:10px; background:rgba(148,163,184,0.15); color:var(--text-muted); padding:2px 6px; border-radius:6px; font-weight:800;">SEM REGISTRO</span>
+                        </div>
+                        <p style="font-size:11.5px; color:var(--text-muted); margin:4px 0 0; line-height:1.4;">${escaparHtml(cfg.sub)}</p>
+                    </div>
+                    <button type="button" onclick="abrirCorrida()" style="width:100%; background:rgba(34,211,238,0.08); border:1px solid rgba(34,211,238,0.3); color:var(--neon-cyan); border-radius:8px; padding:8px; font-size:12px; font-weight:800; cursor:pointer; margin:0;">
+                        ▶ Disputar prova
+                    </button>
+                </div>
+            `;
+        }
+
+        const ehDist = cfg.tipo === "distancia";
+        const precisaoPct = Math.round((meuRegistro.precisao || 0) * 100);
+        const tempoMedio = meuRegistro.tempoMedioMs ? (meuRegistro.tempoMedioMs / 1000).toFixed(2) + "s/conta" : "—";
+        const tempoTotal = (meuRegistro.tempoTotalMs / 1000).toFixed(2) + "s";
+        
+        let posBadge = `<span style="font-size:11px; color:var(--text-muted);">Fora do ranking oficial</span>`;
+        if (posicao) {
+            const medalha = posicao === 1 ? "🥇 1º" : posicao === 2 ? "🥈 2º" : posicao === 3 ? "🥉 3º" : `${posicao}º`;
+            posBadge = `<span style="font-size:11px; font-weight:900; color:var(--neon-gold);">${medalha} lugar <small style="color:var(--text-muted); font-weight:600;">(de ${totalNoRank})</small></span>`;
+        }
+
+        const elegBadge = meuRegistro.elegivel
+            ? `<span style="font-size:10px; background:rgba(16,185,129,0.2); color:#6ee7b7; border:1px solid #10b981; padding:2px 6px; border-radius:6px; font-weight:900;">🏅 ELEGÍVEL</span>`
+            : `<span style="font-size:10px; background:rgba(239,68,68,0.18); color:#fca5a5; border:1px solid #ef4444; padding:2px 6px; border-radius:6px; font-weight:800;">🎯 &lt;80% PREC.</span>`;
+
+        const valorPrincipal = ehDist
+            ? `<div style="font-size:24px; font-weight:900; color:var(--neon-gold); font-variant-numeric:tabular-nums;">${tempoTotal} <small style="font-size:11.5px; color:var(--text-muted); font-weight:700;">tempo total</small></div>`
+            : `<div style="font-size:24px; font-weight:900; color:var(--neon-green); font-variant-numeric:tabular-nums;">${meuRegistro.acertos} <small style="font-size:11.5px; color:var(--text-muted); font-weight:700;">acertos</small></div>`;
+
+        return `
+            <div style="background: linear-gradient(160deg, rgba(19,42,71,0.95) 0%, rgba(15,35,64,0.95) 100%); border: 1px solid var(--border-neon); border-radius: 12px; padding: 14px; text-align: left; display:flex; flex-direction:column; justify-content:space-between; gap: 8px; box-shadow: var(--shadow-card);">
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <strong style="font-size:14px; color:var(--text-primary);">${cfg.icone} ${escaparHtml(cfg.nome)}</strong>
+                        ${elegBadge}
+                    </div>
+                    <div style="margin: 8px 0 4px;">
+                        ${valorPrincipal}
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-secondary); margin-top:4px;">
+                        <span>Precisão: <strong style="color:#fff;">${precisaoPct}%</strong></span>
+                        <span>Ritmo: <strong style="color:#fff;">${tempoMedio}</strong></span>
+                    </div>
+                </div>
+                <div style="border-top:1px dashed rgba(148,163,184,0.2); padding-top:6px; margin-top:4px; display:flex; justify-content:space-between; align-items:center;">
+                    ${posBadge}
+                    <button type="button" onclick="abrirRankingCorrida('${cfg.id}')" style="background:none; border:none; color:var(--neon-cyan); font-size:11px; font-weight:800; cursor:pointer; padding:0; text-decoration:underline;">Ver Top 50 →</button>
+                </div>
+            </div>
+        `;
+    }
+    // ▲▲▲ FIM [16.06]
     // ▼▼▼ [16.07] Histórico da Maratona no Desempenho ───────────────
     async function renderizarHistoricoMaratona(nome, turma) {
         const container = document.getElementById("desempenho-maratona-historico-container");
