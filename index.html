@@ -4447,7 +4447,7 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
     }
     // ▲▲▲ FIM [19.02]
 
-    // ▼▼▼ [19.03] Boot ──────────────────────────────────────────────
+// ▼▼▼ [19.03] Boot ──────────────────────────────────────────────
     async function registrarServiceWorker() {
         if (!('serviceWorker' in navigator)) return;
         const isHTTPS = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
@@ -4460,15 +4460,9 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
         }
     }
 
-    window.addEventListener("DOMContentLoaded", async () => {
+    window.addEventListener("DOMContentLoaded", () => {
         firebase.initializeApp(firebaseConfig);
         database = firebase.database();
-
-        atualizarBotaoMinhaTurma();
-        mudarTipoRanking("turma");
-        configurarToqueSecreto();
-        inicializarAudio();
-        atualizarAcessoSeConhecido();
 
         const elVHeader = document.getElementById("header-versao-atual");
         if (elVHeader) elVHeader.textContent = "v" + APP_VERSION;
@@ -4477,48 +4471,60 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
         const elVMenu = document.getElementById("mais-versao-atual");
         if (elVMenu) elVMenu.textContent = "· v" + APP_VERSION;
 
+        atualizarAcessoSeConhecido();
         mostrarTela("tela-inicial");
 
-        try { ativarObserverAlertaFoco(); } catch(e) {}
-        try { await renderizarAlertaFocoAbsoluto(); } catch(e) {}
-        renderizarTreinoInteligenteHome().catch(e => console.warn("Falha treino:", e));
+        // Quebra inicializações secundárias em outro frame para manter TBT baixo
+        setTimeout(() => {
+            try { atualizarBotaoMinhaTurma(); } catch(e) {}
+            try { mudarTipoRanking("turma"); } catch(e) {}
+            try { configurarToqueSecreto(); } catch(e) {}
+            try { inicializarAudio(); } catch(e) {}
+            try { ativarObserverAlertaFoco(); } catch(e) {}
+        }, 0);
 
-        if ('requestIdleCallback' in window) {
-            requestIdleCallback(() => {
-                iniciarListenerAtualizacaoForcada();
-                verificarVersaoPublicada().catch(() => {});
-                try { iniciarListenerVersao(); } catch(e) {}
-                iniciarListenerMsgAluno();
-            }, { timeout: 2000 });
-        } else {
-            setTimeout(() => {
-                iniciarListenerAtualizacaoForcada();
-                verificarVersaoPublicada().catch(() => {});
-                try { iniciarListenerVersao(); } catch(e) {}
-                iniciarListenerMsgAluno();
-            }, 50);
-        }
+        // Dispara buscas iniciais da Home em PARALELO (sem esperar uma terminar para começar a outra)
+        setTimeout(async () => {
+            try {
+                const pAlerta = renderizarAlertaFocoAbsoluto().catch(() => {});
+                const pTreino = renderizarTreinoInteligenteHome().catch(e => console.warn("Falha treino:", e));
+                const pModos = Promise.all([ obterModoEvento(), obterModoClassificatoria() ]).then(() => {
+                    if (typeof atualizarHeaderModoEvento === "function") atualizarHeaderModoEvento();
+                    if (typeof atualizarTelaInicialComEtapa === "function") {
+                        return atualizarTelaInicialComEtapa();
+                    }
+                }).catch(e => {
+                    console.warn("[Boot] Falha ao carregar configurações de modo:", e);
+                });
+
+                await Promise.all([ pAlerta, pTreino, pModos ]);
+            } catch (e) {
+                console.warn("[Boot] Falha geral:", e);
+            }
+
+            (async () => {
+                try {
+                    await verificarEIniciarEtapaSeNecessario();
+                    await verificarEFecharVotacaoSeNecessario();
+                    await verificarEEncerrarEtapaSeNecessario();
+                } catch(e) { console.warn("Falha ciclo de vida da etapa:", e); }
+                try { await renderizarCardVotacao(); } catch(e) {}
+            })();
+        }, 10);
+
+        const agendarExtras = (fn) => {
+            if ('requestIdleCallback' in window) requestIdleCallback(fn, { timeout: 2000 });
+            else setTimeout(fn, 120);
+        };
+
+        agendarExtras(() => {
+            iniciarListenerAtualizacaoForcada();
+            verificarVersaoPublicada().catch(() => {});
+            try { iniciarListenerVersao(); } catch(e) {}
+            iniciarListenerMsgAluno();
+        });
 
         window.addEventListener('load', () => { setTimeout(registrarServiceWorker, 1500); });
-
-        try {
-            await Promise.all([ obterModoEvento(), obterModoClassificatoria() ]);
-            if (typeof atualizarHeaderModoEvento === "function") atualizarHeaderModoEvento();
-            
-            if (typeof atualizarTelaInicialComEtapa === "function") {
-                await atualizarTelaInicialComEtapa();
-            }
-        } catch (e) {
-            console.warn("[Boot] Falha ao carregar configurações de modo:", e);
-        }
-        (async () => {
-            try {
-                await verificarEIniciarEtapaSeNecessario();
-                await verificarEFecharVotacaoSeNecessario();
-                await verificarEEncerrarEtapaSeNecessario();
-            } catch(e) { console.warn("Falha ciclo de vida da etapa:", e); }
-            try { await renderizarCardVotacao(); } catch(e) {}
-        })();
 
         if (votacaoTimerInterval) clearInterval(votacaoTimerInterval);
         votacaoTimerInterval = setInterval(async () => {
@@ -4536,7 +4542,6 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
         setInterval(() => { hallFamaCache = null; }, HALL_FAMA_CACHE_MS);
     });
     // ▲▲▲ FIM [19.03]
-
     // ▼▼▼ [19.04] Verificação de versão publicada + clique no badge ────
     const CAMINHO_ULTIMA_VERSAO = "config/ultimaVersao";
 
