@@ -1477,8 +1477,9 @@
 let perfilMapaMod = "todas";
 
 async function carregarPerfil() {
-    const nome = document.getElementById("perfil-nome").value.trim();
-    const turma = document.getElementById("perfil-turma").value;
+    const nomeInput = document.getElementById("perfil-nome")?.value || "";
+    const nome = nomeInput.trim();
+    const turma = document.getElementById("perfil-turma")?.value || "";
     
     const meuNome = obterNomeSalvoAluno();
     const minhaTurma = obterTurmaSalvaAluno();
@@ -1491,18 +1492,35 @@ async function carregarPerfil() {
 
     if (!nome || !turma) { notificar("Digite nome e turma", "aviso"); return; }
 
-    const partidas = await obterHistoricoAluno(nome, turma);
-    if (!partidas.length) { notificar("Nenhuma partida encontrada.", "aviso"); return; }
-    const melhor = partidas.reduce((a, b) => a.pontos > b.pontos ? a : b);
-
-    const rankingPromise   = obterRankingPorPontos(melhor.modalidade, turma).catch(() => []);
-    const medalhasPromise  = obterMedalsFirebase(melhor.nome, melhor.turma).catch(() => ({}));
-    const mapaPromise      = obterDesempenhoOperacoesGlobal(melhor.nome, melhor.turma).catch(() => ({}));
-
-    let dadosCompilados = null;
-    const chave = `${normalizarNome(melhor.nome)}|${melhor.turma}`;
+    const chave = `${normalizarNome(nome)}|${turma}`;
     const agora = Date.now();
 
+    // Busca dados em paralelo (partidas da classificatória + medalhas + mapa global)
+    const [partidas, medalhasAluno, mapaGlobal2] = await Promise.all([
+        obterHistoricoAluno(nome, turma).catch(() => []),
+        (typeof obterMedalsFirebase === "function" ? obterMedalsFirebase(nome, turma).catch(() => ({})) : Promise.resolve({})),
+        (typeof obterDesempenhoOperacoesGlobal === "function" ? obterDesempenhoOperacoesGlobal(nome, turma).catch(() => ({})) : Promise.resolve({}))
+    ]);
+
+    const temPartidas = Array.isArray(partidas) && partidas.length > 0;
+    const temMapa = mapaGlobal2 && Object.keys(mapaGlobal2).length > 0;
+    const temMedalhas = medalhasAluno && Object.keys(medalhasAluno).length > 0;
+
+    // Se não tiver partidas, nem mapa, nem medalhas, aí sim o aluno não possui registros
+    if (!temPartidas && !temMapa && !temMedalhas) {
+        notificar("Nenhuma atividade encontrada para este aluno.", "aviso");
+        return;
+    }
+
+    const melhor = temPartidas
+        ? partidas.reduce((a, b) => (Number(a.pontos) || 0) > (Number(b.pontos) || 0) ? a : b)
+        : { nome, turma, modalidade: "0-10", pontos: 0, acertos: 0, tempoMedio: 0, maiorSequencia: 0 };
+
+    const rankingPromise = temPartidas
+        ? obterRankingPorPontos(melhor.modalidade, turma).catch(() => [])
+        : Promise.resolve([]);
+
+    let dadosCompilados = null;
     const cacheAlbumQuente = typeof albumSessaoCache !== "undefined"
         && albumSessaoCache.chave === chave
         && (agora - albumSessaoCache.ts) < ALBUM_CACHE_MS
@@ -1511,9 +1529,9 @@ async function carregarPerfil() {
     if (cacheAlbumQuente) {
         dadosCompilados = albumSessaoCache.resultado.dados || null;
         perfilSyncCache = { chave, ts: agora };
-    } else {
+    } else if (typeof sincronizarMedalhas === "function") {
         notificar("🔄 Sincronizando conquistas…", "info", 5000);
-        const syncPromise = sincronizarMedalhas(melhor.nome, melhor.turma);
+        const syncPromise = sincronizarMedalhas(nome, turma);
         try {
             const resultadoSync = await Promise.race([
                 syncPromise,
@@ -1535,39 +1553,59 @@ async function carregarPerfil() {
         }
     }
 
-    const [rt, medalhasAluno, mapaGlobal2] = await Promise.all([
-        rankingPromise, medalhasPromise, mapaPromise
-    ]);
+    const rt = await rankingPromise;
 
-    const ma = partidas.reduce((s, p) => s + p.acertos, 0) / partidas.length;
-    document.getElementById("perfil-melhor-pontos").innerHTML = `<span class="estatistica-destaque">${melhor.pontos}</span> pts`;
-    document.getElementById("perfil-media-acertos").innerHTML = `<span class="estatistica-destaque">${ma.toFixed(1)}</span> /20`;
-    document.getElementById("perfil-melhor-tempo").innerHTML = `<span class="estatistica-destaque">${melhor.tempoMedio.toFixed(2)}</span> s`;
-    document.getElementById("perfil-total-partidas").innerHTML = `<span class="estatistica-destaque">${partidas.length}</span>`;
-    document.getElementById("perfil-melhor-sequencia").innerHTML = `<span class="estatistica-destaque">${melhor.maiorSequencia}</span>`;
+    // Exibição dos dados clássicos (com suporte a alunos que só jogaram Olimpíadas/Corridas)
+    const elPts = document.getElementById("perfil-melhor-pontos");
+    const elMedia = document.getElementById("perfil-media-acertos");
+    const elTempo = document.getElementById("perfil-melhor-tempo");
+    const elTotalPartidas = document.getElementById("perfil-total-partidas");
+    const elSeq = document.getElementById("perfil-melhor-sequencia");
+    const elStatus = document.getElementById("perfil-melhor-status");
 
-    const ip = rt.findIndex(r => normalizarNome(r.nome) === normalizarNome(melhor.nome));
-    const pos = ip === -1 ? rt.length + 1 : ip + 1;
-    const status = pos <= VAGAS_CLASSIFICACAO ? "Classificado" : (pos <= 6 ? "Reserva" : "Participante");
-    document.getElementById("perfil-melhor-status").innerHTML = `<span class="tag tag-${status === 'Classificado' ? 'classificado' : status === 'Reserva' ? 'reserva' : 'participante'}">${status}</span>`;
+    if (temPartidas) {
+        const ma = partidas.reduce((s, p) => s + (Number(p.acertos) || 0), 0) / partidas.length;
+        if (elPts) elPts.innerHTML = `<span class="estatistica-destaque">${melhor.pontos}</span> pts`;
+        if (elMedia) elMedia.innerHTML = `<span class="estatistica-destaque">${ma.toFixed(1)}</span> /20`;
+        if (elTempo) elTempo.innerHTML = `<span class="estatistica-destaque">${(Number(melhor.tempoMedio) || 0).toFixed(2)}</span> s`;
+        if (elTotalPartidas) elTotalPartidas.innerHTML = `<span class="estatistica-destaque">${partidas.length}</span>`;
+        if (elSeq) elSeq.innerHTML = `<span class="estatistica-destaque">${melhor.maiorSequencia || 0}</span>`;
 
-    const idsMedalhas = Object.keys(medalhasAluno || {}).filter(id => MEDALS_POR_ID[id]);
-
-    if (idsMedalhas.length > 0) {
-        document.getElementById("perfil-conquistas").innerHTML = idsMedalhas.map(id => {
-            const m = MEDALS_POR_ID[id];
-            const rar = RARIDADES[m.raridade];
-            return `<div class="conquista-card desbloqueada" title="${escaparHtml(m.descricao)} · ${rar.nome}">${m.icone} ${escaparHtml(m.nome)}</div>`;
-        }).join("");
+        const ip = rt.findIndex(r => normalizarNome(r.nome) === normalizarNome(melhor.nome));
+        const pos = ip === -1 ? rt.length + 1 : ip + 1;
+        const status = pos <= VAGAS_CLASSIFICACAO ? "Classificado" : (pos <= 6 ? "Reserva" : "Participante");
+        if (elStatus) elStatus.innerHTML = `<span class="tag tag-${status === 'Classificado' ? 'classificado' : status === 'Reserva' ? 'reserva' : 'participante'}">${status}</span>`;
     } else {
-        document.getElementById("perfil-conquistas").innerHTML = `<div style="font-size:13px;color:#64748b;padding:8px 0;">Nenhuma medalha conquistada ainda. <button onclick="abrirAlbum()" style="width:auto;background:transparent;color:#0066cc;text-decoration:underline;padding:0;margin:0 0 0 4px;font-size:13px;font-weight:700;box-shadow:none;border:none;cursor:pointer;">Ver no Álbum →</button></div>`;
+        if (elPts) elPts.innerHTML = `<span class="estatistica-destaque">—</span>`;
+        if (elMedia) elMedia.innerHTML = `<span class="estatistica-destaque">—</span>`;
+        if (elTempo) elTempo.innerHTML = `<span class="estatistica-destaque">—</span>`;
+        if (elTotalPartidas) elTotalPartidas.innerHTML = `<span class="estatistica-destaque">0</span> <small style="font-size:11px;color:var(--text-muted);">(corridas ativas)</small>`;
+        if (elSeq) elSeq.innerHTML = `<span class="estatistica-destaque">—</span>`;
+        if (elStatus) elStatus.innerHTML = `<span class="tag tag-participante">Olimpíadas / Treino</span>`;
     }
 
+    // Renderização das Conquistas
+    const elConquistas = document.getElementById("perfil-conquistas");
+    const idsMedalhas = Object.keys(medalhasAluno || {}).filter(id => typeof MEDALS_POR_ID !== "undefined" && MEDALS_POR_ID[id]);
+
+    if (elConquistas) {
+        if (idsMedalhas.length > 0) {
+            elConquistas.innerHTML = idsMedalhas.map(id => {
+                const m = MEDALS_POR_ID[id];
+                const rar = (typeof RARIDADES !== "undefined" && RARIDADES[m.raridade]) ? RARIDADES[m.raridade] : { nome: "" };
+                return `<div class="conquista-card desbloqueada" title="${escaparHtml(m.descricao || '')} · ${rar.nome}">${m.icone || '🏅'} ${escaparHtml(m.nome || '')}</div>`;
+            }).join("");
+        } else {
+            elConquistas.innerHTML = `<div style="font-size:13px;color:#64748b;padding:8px 0;">Nenhuma medalha conquistada ainda. <button onclick="abrirAlbum()" style="width:auto;background:transparent;color:#0066cc;text-decoration:underline;padding:0;margin:0 0 0 4px;font-size:13px;font-weight:700;box-shadow:none;border:none;cursor:pointer;">Ver no Álbum →</button></div>`;
+        }
+    }
+
+    // Progresso das Conquistas
     const containerProg = document.getElementById("perfil-conquistas-progresso");
     if (containerProg) {
         if (!dadosCompilados) {
             containerProg.innerHTML = `<div style="font-size:13px;color:#94a3b8;padding:8px 0;font-style:italic;line-height:1.5;">⏳ O progresso das medalhas está sendo sincronizado em segundo plano.<br>Tente novamente em instantes — na próxima consulta já deve estar pronto.</div>`;
-        } else {
+        } else if (typeof MEDALS !== "undefined" && typeof calcularProgressoMedalha === "function") {
             const dados = dadosCompilados;
             const idsConquistados = new Set(idsMedalhas);
 
@@ -1588,11 +1626,11 @@ async function carregarPerfil() {
                 containerProg.innerHTML = emProgresso.map(({ medalha, prog }) => {
                     const pct = Math.max(0, Math.min(100, prog.pct));
                     const cls = pct >= 85 ? "perto" : pct >= 60 ? "quase" : "";
-                    const rar = RARIDADES[medalha.raridade];
-                    const titulo = `${medalha.descricao} · ${rar.nome} · ${Math.round(pct)}% completo`;
+                    const rar = (typeof RARIDADES !== "undefined" && RARIDADES[medalha.raridade]) ? RARIDADES[medalha.raridade] : { nome: "" };
+                    const titulo = `${medalha.descricao || ''} · ${rar.nome} · ${Math.round(pct)}% completo`;
                     return `<div class="conquista-card em-progresso" title="${escaparHtml(titulo)}">
                         <div class="prog-linha">
-                            <span class="prog-nome">${medalha.icone} ${escaparHtml(medalha.nome)}</span>
+                            <span class="prog-nome">${medalha.icone || '🏅'} ${escaparHtml(medalha.nome || '')}</span>
                             <span class="prog-pct">${Math.round(pct)}%</span>
                         </div>
                         <div class="prog-barra">
@@ -1604,17 +1642,19 @@ async function carregarPerfil() {
         }
     }
 
+    // Configuração e Renderização do Mapa de Tabuadas
     if (melhor.desempenhoTabuadas) desempenhoTabuadas = melhor.desempenhoTabuadas;
-    alunoAtual = melhor.nome; turmaAtual = melhor.turma;
-    treinoFocoOperacoes = null; promocoesRecentes = [];
+    alunoAtual = nome;
+    turmaAtual = turma;
+    treinoFocoOperacoes = null;
+    promocoesRecentes = [];
     mapaFonteUltima = melhor.desempenhoOperacoes || {};
-    mapaFonteAgregada = mapaGlobal2 || {};
-    if (!Object.keys(mapaFonteAgregada).length) mapaFonteAgregada = mapaFonteUltima;
+    mapaFonteAgregada = (mapaGlobal2 && Object.keys(mapaGlobal2).length) ? mapaGlobal2 : mapaFonteUltima;
 
     perfilMapaMod = "todas";
     renderizarMapaPerfil();
 
-    document.getElementById("perfil-conteudo").classList.remove("hidden");
+    document.getElementById("perfil-conteudo")?.classList.remove("hidden");
 }
 
 function renderizarMapaPerfil() {
@@ -1655,14 +1695,18 @@ function abrirBuscarAluno() {
     if (nome && turma) atalho.classList.remove("hidden");
     else atalho.classList.add("hidden");
 }
+
 function preencherPerfilComMeusDados() {
     const nome = obterNomeSalvoAluno();
     const turma = obterTurmaSalvaAluno();
     if (!nome || !turma) { notificar("Você ainda não se identificou neste aparelho.", "aviso"); return; }
-    document.getElementById("perfil-nome").value = nome;
-    document.getElementById("perfil-turma").value = turma;
+    const inNome = document.getElementById("perfil-nome");
+    const selTurma = document.getElementById("perfil-turma");
+    if (inNome) inNome.value = nome;
+    if (selTurma) selTurma.value = turma;
     carregarPerfil();
 }
+
 function abrirBuscarAlunoComMeusDados() {
     const nome = obterNomeSalvoAluno();
     const turma = obterTurmaSalvaAluno();
@@ -1670,8 +1714,10 @@ function abrirBuscarAlunoComMeusDados() {
     mostrarTela("tela-perfil");
     const atalho = document.getElementById("perfil-atalho-meu");
     if (atalho) atalho.classList.add("hidden");
-    document.getElementById("perfil-nome").value = nome;
-    document.getElementById("perfil-turma").value = turma;
+    const inNome = document.getElementById("perfil-nome");
+    const selTurma = document.getElementById("perfil-turma");
+    if (inNome) inNome.value = nome;
+    if (selTurma) selTurma.value = turma;
     carregarPerfil();
 }
 // ▲▲▲ FIM [13.10]
