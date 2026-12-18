@@ -141,7 +141,7 @@
     }
     // ▲▲▲ FIM [09.02]
 
-    // ▼▼▼ [09.03] Leitura/escrita do mapa (novo formato) ────────────────
+// ▼▼▼ [09.03] Leitura/escrita do mapa (novo formato) ────────────────
     async function obterMapaFirebase(nome, turma, mod) {
         try {
             const chave = chaveAlunoCopa(nome, turma);
@@ -203,6 +203,10 @@
         await salvarMapaFirebase(nome, turma, mod, atual);
         // ⚠️ OTIMIZAÇÃO: Garante limpeza do cache após salvar
         if (typeof _homeMapaCache !== "undefined") _homeMapaCache = null;
+
+        // Atualiza a Ofensiva diária (Classificatória, Treinos e Corridas passam por aqui)
+        registrarOfensivaDia(nome, turma).catch(() => {});
+
         return atual;
     }
 
@@ -232,8 +236,191 @@
         });
         return combinado;
     }
-    // ▲▲▲ FIM [09.03]
 
+    // ─── Motor de Ofensiva (Streak diária nos 3 eventos) ───
+    function _obterDataLocalKey(dt = new Date()) {
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, "0");
+        const d = String(dt.getDate()).padStart(2, "0");
+        return `${y}-${m}-${d}`;
+    }
+
+    function _obterOntemLocalKey() {
+        const dt = new Date();
+        dt.setDate(dt.getDate() - 1);
+        return _obterDataLocalKey(dt);
+    }
+
+    function _chaveLocalOfensiva(nome, turma) {
+        return `${PREFIXO_LOCAL_OFENSIVA}${chaveAlunoCopa(nome, turma)}`;
+    }
+
+    function obterOfensivaLocal(nome, turma) {
+        try {
+            const raw = localStorage.getItem(_chaveLocalOfensiva(nome, turma));
+            return raw ? JSON.parse(raw) : null;
+        } catch(e) { return null; }
+    }
+
+    async function obterOfensivaAluno(nome, turma) {
+        if (!nome || !turma) return null;
+        try {
+            const chave = chaveAlunoCopa(nome, turma);
+            const snap = await database.ref(`${CAMINHO_OFENSIVA}/${chave}`).once("value");
+            const dados = snap.val();
+            if (dados) {
+                try { localStorage.setItem(_chaveLocalOfensiva(nome, turma), JSON.stringify(dados)); } catch(e) {}
+                return dados;
+            }
+            return obterOfensivaLocal(nome, turma);
+        } catch(e) {
+            return obterOfensivaLocal(nome, turma);
+        }
+    }
+
+    async function registrarOfensivaDia(nome, turma) {
+        if (!nome || !turma) return null;
+        const hoje = _obterDataLocalKey();
+        const ontem = _obterOntemLocalKey();
+        const chave = chaveAlunoCopa(nome, turma);
+        if (!chave) return null;
+
+        let atualObj = null;
+        try {
+            const snap = await database.ref(`${CAMINHO_OFENSIVA}/${chave}`).once("value");
+            atualObj = snap.val();
+        } catch(e) {
+            atualObj = obterOfensivaLocal(nome, turma);
+        }
+        if (!atualObj) atualObj = obterOfensivaLocal(nome, turma) || {};
+
+        if (atualObj.ultimoDia === hoje) {
+            const dias = Array.isArray(atualObj.diasRecentes) ? atualObj.diasRecentes : [];
+            if (dias.includes(hoje)) return atualObj;
+        }
+
+        let novoAtual = 1;
+        let subiuHoje = false;
+        if (atualObj.ultimoDia === hoje) {
+            novoAtual = Math.max(1, Number(atualObj.atual) || 1);
+        } else if (atualObj.ultimoDia === ontem) {
+            novoAtual = (Number(atualObj.atual) || 0) + 1;
+            subiuHoje = true;
+        } else {
+            novoAtual = 1;
+            subiuHoje = true;
+        }
+
+        const novoRecorde = Math.max(Number(atualObj.recorde) || 0, novoAtual);
+        const setDias = new Set(Array.isArray(atualObj.diasRecentes) ? atualObj.diasRecentes : []);
+        setDias.add(hoje);
+        const diasRecentes = Array.from(setDias).sort().slice(-14);
+
+        const novoObj = {
+            atual: novoAtual,
+            recorde: novoRecorde,
+            ultimoDia: hoje,
+            diasRecentes,
+            atualizadoEm: Date.now()
+        };
+
+        try { localStorage.setItem(_chaveLocalOfensiva(nome, turma), JSON.stringify(novoObj)); } catch(e) {}
+        try { await database.ref(`${CAMINHO_OFENSIVA}/${chave}`).set(novoObj); } catch(e) {}
+
+        if (subiuHoje && novoAtual >= 2 && typeof notificar === "function") {
+            setTimeout(() => {
+                notificar(`🔥 Ofensiva: ${novoAtual} dias seguidos treinando!`, "sucesso", 4500);
+            }, 600);
+        }
+
+        if (typeof renderizarOfensivaHome === "function") {
+            renderizarOfensivaHome(nome, turma, novoObj);
+        }
+        return novoObj;
+    }
+
+    function _renderizarHtmlOfensiva(dados) {
+        const hoje = _obterDataLocalKey();
+        const ontem = _obterOntemLocalKey();
+        const diasSet = new Set(Array.isArray(dados?.diasRecentes) ? dados.diasRecentes : []);
+        const ultimo = dados?.ultimoDia || null;
+        const recorde = Number(dados?.recorde) || 0;
+        const atual = Number(dados?.atual) || 0;
+
+        let cls = "nova";
+        let titulo = "🔥 Comece sua ofensiva hoje!";
+        let sub = "Jogue qualquer partida, treino, corrida ou maratona.";
+
+        if (ultimo === hoje && atual > 0) {
+            cls = "ativa";
+            titulo = `🔥 ${atual} ${atual === 1 ? "dia seguido" : "dias seguidos"}!`;
+            sub = recorde > atual
+                ? `Ofensiva garantida hoje · Recorde: ${recorde} dias`
+                : `Novo recorde pessoal ativo hoje!`;
+        } else if (ultimo === ontem && atual > 0) {
+            cls = "risco";
+            titulo = `⏳ ${atual} ${atual === 1 ? "dia seguido" : "dias seguidos"} — jogue hoje!`;
+            sub = `Faça 1 partida ou treino hoje para não perder sua sequência.`;
+        } else if (recorde > 0) {
+            cls = "nova";
+            titulo = `🔥 Recomece sua ofensiva hoje!`;
+            sub = `Seu melhor recorde é de ${recorde} ${recorde === 1 ? "dia" : "dias"}.`;
+        }
+
+        const letrasSemana = ["D", "S", "T", "Q", "Q", "S", "S"];
+        let dotsHtml = "";
+        for (let offset = 6; offset >= 0; offset--) {
+            const dt = new Date();
+            dt.setDate(dt.getDate() - offset);
+            const k = _obterDataLocalKey(dt);
+            const letra = letrasSemana[dt.getDay()];
+            const feito = diasSet.has(k);
+            const ehHoje = offset === 0;
+            const dotCls = feito ? "feito" : (ehHoje ? "hoje-pendente" : "");
+            const titleTxt = ehHoje ? (feito ? "Hoje: concluído!" : "Hoje: jogue para marcar") : k;
+            dotsHtml += `<span class="ofensiva-dia-dot ${dotCls}" title="${titleTxt}">${feito ? "🔥" : letra}</span>`;
+        }
+
+        return `
+            <div class="ofensiva-pill ${cls}">
+                <div class="ofensiva-info">
+                    <span class="ofensiva-titulo">${escaparHtml(titulo)}</span>
+                    <span class="ofensiva-sub">${escaparHtml(sub)}</span>
+                </div>
+                <div class="ofensiva-dias-mini" aria-label="Últimos 7 dias de prática">
+                    ${dotsHtml}
+                </div>
+            </div>
+        `;
+    }
+
+    async function renderizarOfensivaHome(nome, turma, dadosJaCarregados = null) {
+        const ctn = document.getElementById("hero-ofensiva-container");
+        if (!ctn) return;
+
+        if (!nome || !turma) {
+            ctn.innerHTML = "";
+            ctn.style.minHeight = "0";
+            return;
+        }
+
+        ctn.style.minHeight = "";
+
+        if (dadosJaCarregados) {
+            ctn.innerHTML = _renderizarHtmlOfensiva(dadosJaCarregados);
+            return;
+        }
+
+        // Desenha primeiro do cache local para não causar pulo na tela (CLS = 0)
+        const local = obterOfensivaLocal(nome, turma);
+        ctn.innerHTML = _renderizarHtmlOfensiva(local);
+
+        const remoto = await obterOfensivaAluno(nome, turma);
+        if (remoto) {
+            ctn.innerHTML = _renderizarHtmlOfensiva(remoto);
+        }
+    }
+    // ▲▲▲ FIM [09.03]
     // ▼▼▼ [09.04] Últimas cores + promoções ────────────────────────────
     async function obterUltimasCoresFirebase(nome, turma, mod) {
         try {
