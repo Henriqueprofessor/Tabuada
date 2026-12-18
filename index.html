@@ -815,6 +815,30 @@
                     <div id="destaques-painel-conteudo" style="margin-top:12px;"><div class="desempenho-loading">⏳ Carregando destaques…</div></div>
                 </div>
 
+                <!-- Ficha Individual do Aluno (Impressão / PDF) -->
+                <div class="senha-container">
+                    <h4 style="margin-top:0;">📄 Ficha Pedagógica Individual (PDF)</h4>
+                    <p style="font-size:11.5px;color:#6c757d;margin:0 0 10px 0;line-height:1.5;">Gere um relatório completo de 1 página (pronto para imprimir ou salvar em PDF) com domínio por tabuada, pontos de atenção, partidas e olimpíadas para reuniões de responsáveis ou conselho de classe.</p>
+                    <div style="display:grid; grid-template-columns: 1fr 2fr auto; gap:8px; align-items:end;">
+                        <div>
+                            <label for="ficha-filtro-turma" style="display:block;font-weight:600;font-size:12px;margin-bottom:4px;">Turma</label>
+                            <select id="ficha-filtro-turma" onchange="carregarAlunosParaFichaPainel(this.value)" style="margin:0;">
+                                <option value="">Selecione</option>
+                                <option value="901">901</option><option value="1001">1001</option><option value="1002">1002</option>
+                                <option value="1003">1003</option><option value="1004">1004</option><option value="2001">2001</option>
+                                <option value="2002">2002</option><option value="2003">2003</option><option value="3001">3001</option><option value="3002">3002</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="ficha-select-aluno" style="display:block;font-weight:600;font-size:12px;margin-bottom:4px;">Aluno</label>
+                            <select id="ficha-select-aluno" style="margin:0;" disabled>
+                                <option value="">Escolha a turma primeiro</option>
+                            </select>
+                        </div>
+                        <button type="button" onclick="abrirFichaSelecionadaPainel()" class="botao-verde" style="margin:0; padding:10px 16px; white-space:nowrap;">📄 Gerar Ficha</button>
+                    </div>
+                </div>
+
                 <!-- Ranking de Percentual do Mapa -->
                 <div class="senha-container">
                     <h4 style="margin-top:0;">🗺️ Ranking de Domínio do Mapa</h4>
@@ -1527,6 +1551,24 @@
         </div>
     </div>
     <!-- ▲▲▲ FIM [04.08] -->
+
+    <!-- ▼▼▼ [04.08-B] MODAL FICHA INDIVIDUAL DO ALUNO (PDF) ─── -->
+    <div id="modal-ficha-aluno" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ficha-modal-titulo" onclick="fecharFichaIndividualAluno(event)">
+        <div class="modal-card ficha-modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header ficha-modal-header no-print">
+                <h3 id="ficha-modal-titulo">📄 Ficha Pedagógica do Aluno</h3>
+                <button type="button" class="modal-close" onclick="fecharFichaIndividualAluno()" aria-label="Fechar">✕</button>
+            </div>
+            <div id="ficha-aluno-conteudo" class="ficha-print-area">
+                <div class="desempenho-loading">⏳ Gerando ficha pedagógica…</div>
+            </div>
+            <div class="ficha-acoes no-print">
+                <button type="button" class="botao-verde" onclick="imprimirFichaAluno()">🖨️ Imprimir / Salvar em PDF</button>
+                <button type="button" class="botao-secundario" onclick="fecharFichaIndividualAluno()">Fechar</button>
+            </div>
+        </div>
+    </div>
+    <!-- ▲▲▲ FIM [04.08-B] -->
 
     <!-- ▼▼▼ [04.09] MODAL FALAR COM PROFESSOR ────────────────── -->
     <div id="modal-falar-professor" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="msg-modal-titulo" onclick="fecharFalarComProfessor(event)">
