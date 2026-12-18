@@ -871,6 +871,10 @@ async function _salvarResultadoFirebase(S, temposBlocos, tempoTotal, status, mot
         maxSequencia: S.maxSequencia
     }).catch(() => {}));
 
+    if (typeof window.registrarOfensivaDia === "function") {
+        promises.push(Promise.resolve(window.registrarOfensivaDia(nome, turma)).catch(() => {}));
+    }
+
     try { 
         await Promise.all(promises); 
         await _verificarNovasMedalhas(app, eventoId, chaveAluno);
