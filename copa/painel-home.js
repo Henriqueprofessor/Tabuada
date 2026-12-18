@@ -2298,6 +2298,10 @@
         const heroNome = document.getElementById("hero-nome-destaque");
         if (heroNome) heroNome.textContent = nome ? nome.split(" ")[0] : "Aluno";
 
+        if (typeof renderizarOfensivaHome === "function") {
+            renderizarOfensivaHome(nome, turma);
+        }
+
         if (!nome || !turma) {
             atualizarFraseHero(null);
             renderizarRitmoCopa(null);
