@@ -4097,8 +4097,8 @@ function calcularMeuDestaque(nome, turma, partidas) {
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 8px;">
         `;
 
-        ["100m", "200m", "maratona"].forEach(pId => {
-            html += _construirCardProvaDesempenho(resultados[pId]);
+["100m", "200m", "maratona"].forEach(pId => {
+            html += _construirCardProvaDesempenho(resultados[pId], modAtual);
         });
 
         html += `
@@ -4113,9 +4113,8 @@ function calcularMeuDestaque(nome, turma, partidas) {
         `;
 
         ["sprint_10", "meia_20", "ultra_50"].forEach(pId => {
-            html += _construirCardProvaDesempenho(resultados[pId]);
+            html += _construirCardProvaDesempenho(resultados[pId], modAtual);
         });
-
         html += `
             </div>
 
@@ -4129,8 +4128,9 @@ function calcularMeuDestaque(nome, turma, partidas) {
         ctn.innerHTML = html;
     }
 
-    function _construirCardProvaDesempenho(item) {
+function _construirCardProvaDesempenho(item, modAtual = "0-10") {
         const { cfg, meuRegistro, posicao, totalNoRank } = item;
+        const modEsc = escaparHtml(modAtual);
 
         if (!meuRegistro) {
             return `
@@ -4142,8 +4142,8 @@ function calcularMeuDestaque(nome, turma, partidas) {
                         </div>
                         <p style="font-size:11.5px; color:var(--text-muted); margin:4px 0 0; line-height:1.4;">${escaparHtml(cfg.sub)}</p>
                     </div>
-                    <button type="button" onclick="abrirCorrida()" style="width:100%; background:rgba(34,211,238,0.08); border:1px solid rgba(34,211,238,0.3); color:var(--neon-cyan); border-radius:8px; padding:8px; font-size:12px; font-weight:800; cursor:pointer; margin:0;">
-                        ▶ Disputar prova
+                    <button type="button" onclick="iniciarCorridaDireto('${cfg.id}', '${modEsc}')" style="width:100%; background:rgba(34,211,238,0.12); border:1px solid rgba(34,211,238,0.4); color:var(--neon-cyan); border-radius:8px; padding:9px; font-size:12.5px; font-weight:800; cursor:pointer; margin:0;">
+                        ▶ Disputar prova agora
                     </button>
                 </div>
             `;
@@ -4185,12 +4185,14 @@ function calcularMeuDestaque(nome, turma, partidas) {
                 </div>
                 <div style="border-top:1px dashed rgba(148,163,184,0.2); padding-top:6px; margin-top:4px; display:flex; justify-content:space-between; align-items:center;">
                     ${posBadge}
-                    <button type="button" onclick="abrirRankingCorrida('${cfg.id}')" style="background:none; border:none; color:var(--neon-cyan); font-size:11px; font-weight:800; cursor:pointer; padding:0; text-decoration:underline;">Ver Top 50 →</button>
+                    <div style="display:flex; gap:8px; align-items:center;">
+                        <button type="button" onclick="iniciarCorridaDireto('${cfg.id}', '${modEsc}')" style="background:rgba(34,211,238,0.12); border:1px solid rgba(34,211,238,0.3); color:var(--neon-cyan); font-size:11px; font-weight:800; cursor:pointer; padding:3px 7px; border-radius:5px;">▶ Correr</button>
+                        <button type="button" onclick="abrirRankingCorrida('${cfg.id}')" style="background:none; border:none; color:var(--text-muted); font-size:11px; font-weight:700; cursor:pointer; padding:0; text-decoration:underline;">Top 50</button>
+                    </div>
                 </div>
             </div>
         `;
-    }
-    // ▲▲▲ FIM [16.06]
+    }    // ▲▲▲ FIM [16.06]
     // ▼▼▼ [16.07] Histórico da Maratona no Desempenho ───────────────
     async function renderizarHistoricoMaratona(nome, turma) {
         const container = document.getElementById("desempenho-maratona-historico-container");
