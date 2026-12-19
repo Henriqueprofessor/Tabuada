@@ -105,13 +105,12 @@ async function abrirCorrida() {
         }
     }
 
-    async function atualizarPosicoesCardsCorrida(nome, turma, modalidade = "0-10") {
+async function atualizarPosicoesCardsCorrida(nome, turma, modalidade = "0-10") {
         const provas = ["100m", "200m", "maratona", "sprint_10", "meia_20", "ultra_50"];
         
-        // Coloca o estado de carregamento sutil
         provas.forEach(pId => {
             const el = document.getElementById(`corrida-pos-card-${pId}`);
-            if (el) el.innerHTML = `<span style="opacity:0.6;font-size:11px;">⏳ Buscando marca…</span>`;
+            if (el) el.innerHTML = `<span style="opacity:0.6;font-size:11px;">⏳ Buscando…</span>`;
         });
 
         if (!nome || !turma || typeof database === "undefined") return;
@@ -133,11 +132,10 @@ async function abrirCorrida() {
                 const cfg = CORRIDA_DISTANCIAS[pId];
 
                 if (!meuRegistro) {
-                    el.innerHTML = `<span style="color:var(--text-muted);font-size:11px;font-weight:600;">⚪ Sem tempo registrado</span>`;
+                    el.innerHTML = `<span style="color:var(--text-muted);font-size:11.5px;font-weight:600;">⚪ Sem tempo registrado</span>`;
                     return;
                 }
 
-                // Calcula a colocação oficial
                 const lista = Object.values(rankingObj).filter(r => r && r.elegivel);
                 lista.sort((a, b) => {
                     if (cfg && cfg.tipo === "distancia") return (a.tempoTotalMs || 999999) - (b.tempoTotalMs || 999999);
@@ -150,14 +148,11 @@ async function abrirCorrida() {
                 const pos = idx === -1 ? null : idx + 1;
 
                 const medalha = pos === 1 ? "🥇 1º" : pos === 2 ? "🥈 2º" : pos === 3 ? "🥉 3º" : (pos ? `${pos}º` : "");
-                const metricaTxt = cfg.tipo === "distancia"
-                    ? `${(meuRegistro.tempoTotalMs / 1000).toFixed(2)}s`
-                    : `${meuRegistro.acertos} acertos`;
 
                 if (pos) {
-                    el.innerHTML = `<span style="color:var(--neon-gold);">${medalha} lugar</span> · <span style="color:#fff;">${metricaTxt}</span> <small style="color:var(--text-muted);font-size:10.5px;">(${Math.round(meuRegistro.precisao * 100)}% prec.)</small>`;
+                    el.innerHTML = `<span style="color:var(--neon-gold);">${medalha} lugar</span>`;
                 } else {
-                    el.innerHTML = `<span style="color:var(--neon-cyan);">${metricaTxt}</span> <small style="color:var(--text-muted);font-size:10.5px;">(não elegível ao Top 50)</small>`;
+                    el.innerHTML = `<span style="color:var(--text-muted);font-size:11.5px;">Fora do ranking (&lt;80% prec.)</span>`;
                 }
             });
         } catch(e) {
