@@ -5,7 +5,7 @@
  */
 
    // ▼▼▼ [18.12] Motor da Corrida de Tabuada ─────────────────────────
-    const CAMINHO_CORRIDAS = "copa_corridas";
+    // Caminhos CAMINHO_CORRIDAS e CAMINHO_OLIMPIADAS* declarados em [05.02] do index.html
 
     const CORRIDA_DISTANCIAS = {
         "100m": {
@@ -482,7 +482,7 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null) {
         dots.innerHTML = html;
     }
 
-    async function finalizarCorrida(motivo) {
+async function finalizarCorrida(motivo) {
         if (!corridaEstado || corridaEstado.finalizando) return;
         corridaEstado.finalizando = true;
         corridaEstado.ativa = false;
@@ -498,7 +498,8 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null) {
         const _modalidade = corridaEstado.modalidade;
         const _tipo = corridaEstado.tipo;
         const totalMs = Math.round(performance.now() - corridaEstado.timerInicioMs);
-        const tempoTotalMs = _tipo === "distancia" ? totalMs + corridaEstado.penaltyMs : totalMs;
+        const penaltyMs = corridaEstado.penaltyMs || 0;
+        const tempoTotalMs = _tipo === "distancia" ? totalMs + penaltyMs : totalMs;
 
         const total = corridaEstado.totalRespondidas;
         const precisao = total > 0 ? (corridaEstado.acertos / total) : 0;
@@ -516,16 +517,22 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null) {
             precisao: Math.round(precisao * 10000) / 10000,
             tempoMedioMs: Math.round(tempoMedioMs),
             tempoTotalMs: tempoTotalMs,
+            penaltyMs: penaltyMs,
             data: new Date().toISOString(),
-            elegivel, motivo
+            elegivel, motivo,
+            _ehNovoRecorde: false
         };
 
         _persistirMapaCorrida(resultado).catch(err => { console.warn("[Corrida] Falha mapa:", err); });
         _renderizarResultadoCorrida(resultado);
 
         _persistirRankingCorrida(resultado).then(record => {
+            _persistirHistoricoCorrida(resultado).catch(err => { console.warn("[Corrida] Falha histórico olímpico:", err); });
             _renderRankingCorrida(resultado, record).catch(err => { console.warn("[Corrida] Falha ranking:", err); });
-        }).catch(err => { console.warn("[Corrida] Falha persist ranking:", err); });
+        }).catch(err => {
+            console.warn("[Corrida] Falha persist ranking:", err);
+            _persistirHistoricoCorrida(resultado).catch(e2 => { console.warn("[Corrida] Falha histórico olímpico:", e2); });
+        });
 
         _renderizarRevisaoErrosCorrida(resultado);
 
@@ -552,9 +559,13 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null) {
 
     async function _persistirMapaCorrida(resultado) {
         if (!corridaEstado || !corridaEstado.deltasMapa) return;
-        if (Object.keys(corridaEstado.deltasMapa).length === 0) return;
-        if (typeof incrementarMapaAluno !== "function") return;
-        try { await incrementarMapaAluno(resultado.nome, resultado.turma, resultado.modalidade, corridaEstado.deltasMapa); } catch(e) {}
+        const temDeltas = Object.keys(corridaEstado.deltasMapa).length > 0;
+        if (temDeltas && typeof incrementarMapaAluno === "function") {
+            try { await incrementarMapaAluno(resultado.nome, resultado.turma, resultado.modalidade, corridaEstado.deltasMapa); } catch(e) {}
+        } else if (resultado.totalRespondidas > 0 && typeof registrarOfensivaDia === "function") {
+            try { await registrarOfensivaDia(resultado.nome, resultado.turma); } catch(e) {}
+        }
+        if (!temDeltas) return;
         try {
             if (typeof verificarPromocoes === "function" && typeof obterDesempenhoOperacoesGlobal === "function") {
                 const mapa = await obterDesempenhoOperacoesGlobal(resultado.nome, resultado.turma);
@@ -564,18 +575,26 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null) {
     }
 
     async function _persistirRankingCorrida(resultado) {
-        if (!resultado.elegivel) return null;
+        if (!resultado.elegivel) {
+            resultado._ehNovoRecorde = false;
+            return null;
+        }
         if (typeof database === "undefined") return null;
 
+        const caminhoCorridas = (typeof CAMINHO_CORRIDAS !== "undefined") ? CAMINHO_CORRIDAS : "copa_corridas";
         const chave = chaveAlbum(resultado.nome, resultado.turma);
         const pathKey = `${resultado.distanciaId}__${resultado.modalidade}`;
-        const ref = database.ref(`${CAMINHO_CORRIDAS}/${pathKey}/${chave}`);
+        const ref = database.ref(`${caminhoCorridas}/${pathKey}/${chave}`);
 
         try {
             const snap = await ref.once("value");
             const existente = snap.val();
-            if (existente && !_ehMelhorCorrida(resultado, existente)) return existente;
+            if (existente && !_ehMelhorCorrida(resultado, existente)) {
+                resultado._ehNovoRecorde = false;
+                return existente;
+            }
             
+            resultado._ehNovoRecorde = true;
             const record = {
                 nome: resultado.nome, turma: resultado.turma, modalidade: resultado.modalidade,
                 distanciaId: resultado.distanciaId, tipo: resultado.tipo,
@@ -597,6 +616,117 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null) {
         if (Math.abs(novo.precisao - existente.precisao) > 0.0001) return novo.precisao > existente.precisao;
         if (novo.tempoMedioMs !== existente.tempoMedioMs) return novo.tempoMedioMs < existente.tempoMedioMs;
         return false;
+    }
+
+    function _chaveLocalHistoricoCorrida(nome, turma) {
+        const chave = (typeof chaveAlbum === "function") ? chaveAlbum(nome, turma) : "";
+        const prefixo = (typeof PREFIXO_LOCAL_OLIMP_HIST !== "undefined") ? PREFIXO_LOCAL_OLIMP_HIST : "copa_olimp_hist_";
+        return `${prefixo}${chave}`;
+    }
+
+    function _salvarHistoricoCorridaLocal(nome, turma, registro) {
+        try {
+            const key = _chaveLocalHistoricoCorrida(nome, turma);
+            if (!key) return;
+            const raw = localStorage.getItem(key);
+            const lista = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(lista)) {
+                lista.push(registro);
+                localStorage.setItem(key, JSON.stringify(lista.slice(-100)));
+            }
+        } catch(e) {}
+    }
+
+    function _obterHistoricoCorridaLocal(nome, turma) {
+        try {
+            const key = _chaveLocalHistoricoCorrida(nome, turma);
+            if (!key) return [];
+            const raw = localStorage.getItem(key);
+            const lista = raw ? JSON.parse(raw) : [];
+            return Array.isArray(lista) ? lista : [];
+        } catch(e) { return []; }
+    }
+
+    async function _persistirHistoricoCorrida(resultado) {
+        if (!resultado || !resultado.nome || !resultado.turma) return null;
+        if (!resultado.totalRespondidas || resultado.totalRespondidas <= 0) return null;
+
+        const chave = (typeof chaveAlbum === "function") ? chaveAlbum(resultado.nome, resultado.turma) : null;
+        if (!chave) return null;
+
+        const registro = {
+            chaveAluno: chave,
+            nome: resultado.nome,
+            turma: resultado.turma,
+            modalidade: resultado.modalidade,
+            distanciaId: resultado.distanciaId,
+            distanciaLabel: resultado.distanciaLabel || (CORRIDA_DISTANCIAS[resultado.distanciaId]?.label || resultado.distanciaId),
+            tipo: resultado.tipo,
+            acertos: Number(resultado.acertos) || 0,
+            erros: Number(resultado.erros) || 0,
+            totalRespondidas: Number(resultado.totalRespondidas) || 0,
+            precisao: Number(resultado.precisao) || 0,
+            tempoMedioMs: Number(resultado.tempoMedioMs) || 0,
+            tempoTotalMs: Number(resultado.tempoTotalMs) || 0,
+            penaltyMs: Number(resultado.penaltyMs) || 0,
+            data: resultado.data || new Date().toISOString(),
+            timestamp: Date.now(),
+            elegivel: !!resultado.elegivel,
+            motivo: resultado.motivo || "",
+            ehNovoRecorde: !!resultado._ehNovoRecorde
+        };
+
+        _salvarHistoricoCorridaLocal(resultado.nome, resultado.turma, registro);
+
+        if (typeof database === "undefined" || !database) return registro;
+
+        const caminhoHist = (typeof CAMINHO_OLIMPIADAS_HIST !== "undefined")
+            ? CAMINHO_OLIMPIADAS_HIST
+            : "copa_olimpiadas/historico";
+
+        try {
+            const ref = database.ref(`${caminhoHist}/${chave}`).push();
+            await ref.set(registro);
+            return { id: ref.key, ...registro };
+        } catch(e) {
+            console.warn("[Corrida] Falha ao salvar histórico olímpico no Firebase:", e);
+            return registro;
+        }
+    }
+
+    async function obterHistoricoCorridasAluno(nome, turma, limite = 100) {
+        if (!nome || !turma) return [];
+        const chave = (typeof chaveAlbum === "function") ? chaveAlbum(nome, turma) : null;
+        if (!chave) return [];
+
+        const caminhoHist = (typeof CAMINHO_OLIMPIADAS_HIST !== "undefined")
+            ? CAMINHO_OLIMPIADAS_HIST
+            : "copa_olimpiadas/historico";
+
+        if (typeof database !== "undefined" && database) {
+            try {
+                const snap = await database.ref(`${caminhoHist}/${chave}`).limitToLast(limite).once("value");
+                const dados = snap.val();
+                if (dados && typeof dados === "object") {
+                    const lista = Object.entries(dados)
+                        .map(([id, item]) => ({ id, ...item }))
+                        .filter(item => item && item.distanciaId);
+                    lista.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                    try {
+                        localStorage.setItem(
+                            _chaveLocalHistoricoCorrida(nome, turma),
+                            JSON.stringify(lista.slice(0, 100).slice().reverse())
+                        );
+                    } catch(e) {}
+                    return lista;
+                }
+            } catch(e) {
+                console.warn("[Corrida] Falha ao ler histórico olímpico do Firebase, usando cache local:", e);
+            }
+        }
+
+        const local = _obterHistoricoCorridaLocal(nome, turma);
+        return local.slice().sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, limite);
     }
 
     async function obterRankingCorrida(distanciaId, modalidade, limite) {
