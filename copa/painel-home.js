@@ -2789,17 +2789,23 @@
     }
     // ▲▲▲ FIM [18.01]
 
-    // ▼▼▼ [18.02] Hall da Fama ──────────────────────────────────────
+// ▼▼▼ [18.02] Hall da Fama ──────────────────────────────────────
     async function abrirHallDaFama() {
         const eventoMaratonaId = await verificarEventoMaratonaAtivo();
         if (eventoMaratonaId) {
             abrirHallDaFamaMaratona();
+        } else if (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas") {
+            if (typeof abrirHallDaFamaOlimpiadas === "function") {
+                await abrirHallDaFamaOlimpiadas();
+            } else {
+                mostrarTela("tela-hall-fama");
+                await renderizarHallDaFama();
+            }
         } else {
             mostrarTela("tela-hall-fama");
             await renderizarHallDaFama();
         }
     }
-
     function hallFormatarValor(item, tipoValor) {
         if (tipoValor === "medalhas")      return `${item.qtdMedalhas} 🏅`;
         if (tipoValor === "estrelas")      return `${item.qtdEstrelas} ⭐`;
