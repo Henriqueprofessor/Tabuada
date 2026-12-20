@@ -3303,12 +3303,14 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
                 🏆 Os 4 melhores de cada turma/modalidade avançam para a Final.
             </div>`;
 
-        // ⚠️ Busca os dados da votação para saber se é de duração ou pesquisa livre
+        // ⚠️ Busca os dados da votação apenas na Classificatória (acelera o LCP nos demais modos)
         let votacaoCfg = {};
-        try {
-            const v = await obterDadosVotacao();
-            if (v && v.configurada) votacaoCfg = v;
-        } catch(e) {}
+        if (!ehLivre && !ehOlimpiadas) {
+            try {
+                const v = await obterDadosVotacao();
+                if (v && v.configurada) votacaoCfg = v;
+            } catch(e) {}
+        }
         const isVotacaoDuracao = votacaoCfg.tipo === "duracao_etapa";
         const textoVotacaoPre = isVotacaoDuracao ? "A votação para a duração da etapa" : "Uma votação especial";
 
