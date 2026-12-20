@@ -3119,7 +3119,7 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
         return d.getTime();
     }
     
-    function etapaPermiteClassificatoria(fase) {
+ function etapaPermiteClassificatoria(fase) {
         if (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre") return true;
         return fase === ETAPA_FASES.etapa_aberta || fase === ETAPA_FASES.etapa_votacao || fase === ETAPA_FASES.etapa_definida;
     }
@@ -3267,6 +3267,7 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
                </div>` 
             : "";
 
+       const ehLivre = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre");
         const ehOlimpiadas = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas");
 
         const regraTop4 = ehOlimpiadas
@@ -3286,7 +3287,16 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
         const isVotacaoDuracao = votacaoCfg.tipo === "duracao_etapa";
         const textoVotacaoPre = isVotacaoDuracao ? "A votação para a duração da etapa" : "Uma votação especial";
 
-        if (fase.tipo === ETAPA_FASES.sem_agendamento) {
+        if (ehLivre) {
+            heroPre.classList.add("hidden");
+            heroNorm.classList.remove("hidden");
+            if (statusCtn) statusCtn.innerHTML = `
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    <div><span class="badge-status andamento">🌍 Todos os 3 Eventos Abertos</span></div>
+                    <div>🎮 <strong>Classificatória</strong>, <strong>Olimpíadas</strong> e <strong>Maratona</strong> estão liberadas ao mesmo tempo.</div>
+                    <div style="font-size:11.5px; color:var(--text-muted);">♾️ Sem data de encerramento · Volte ao Início (🏠) quando quiser trocar de desafio.</div>
+                </div>`;
+        } else if (fase.tipo === ETAPA_FASES.sem_agendamento) {
             heroPre.classList.add("hidden");
             heroNorm.classList.remove("hidden");
             const msgSemAg = ehOlimpiadas
