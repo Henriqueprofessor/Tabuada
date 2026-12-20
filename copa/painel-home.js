@@ -2849,7 +2849,95 @@ function modalidadeClassificatoriaUnicaAtiva() {
     // ▲▲▲ FIM [18.01]
 
 // ▼▼▼ [18.02] Hall da Fama ──────────────────────────────────────
-    async function abrirHallDaFama() {
+    let _seletorLivreDestino = null;
+
+    function abrirSeletorEventoLivre(destino) {
+        _seletorLivreDestino = destino;
+        const modal = document.getElementById("modal-seletor-evento-livre");
+        const titulo = document.getElementById("seletor-livre-titulo");
+        const sub = document.getElementById("seletor-livre-sub");
+        if (!modal) return;
+
+        const textos = {
+            hall:    { t: "🏅 Qual Hall da Fama você quer ver?", s: "Cada evento tem seu próprio Hall da Fama e recordes exclusivos." },
+            ranking: { t: "🏆 Qual Ranking você quer ver?",      s: "Escolha de qual competição você quer consultar a classificação." },
+            album:   { t: "📖 Qual Álbum você quer abrir?",       s: "Cada evento guarda suas próprias medalhas e conquistas." }
+        };
+        const cfg = textos[destino] || { t: "🌍 Escolha o Evento", s: "Qual evento você quer abrir agora?" };
+        if (titulo) titulo.textContent = cfg.t;
+        if (sub) sub.textContent = cfg.s;
+
+        modal.classList.remove("hidden");
+        setTimeout(() => { modal.querySelector(".modal-close")?.focus(); }, 50);
+    }
+
+    function fecharSeletorEventoLivre(e) {
+        if (e && e.target && e.target.closest(".modal-card")) return;
+        document.getElementById("modal-seletor-evento-livre")?.classList.add("hidden");
+    }
+
+    async function selecionarEventoNoSeletorLivre(evento) {
+        const destino = _seletorLivreDestino;
+        document.getElementById("modal-seletor-evento-livre")?.classList.add("hidden");
+
+        if (destino === "hall") await abrirHallDaFama(evento);
+        else if (destino === "ranking") await abrirRankingInteligente(evento);
+        else if (destino === "album") await abrirAlbum(evento);
+    }
+
+    if (!window._seletorLivreEscInstalado) {
+        window._seletorLivreEscInstalado = true;
+        document.addEventListener("keydown", (e) => {
+            if (e.key !== "Escape") return;
+            const m = document.getElementById("modal-seletor-evento-livre");
+            if (m && !m.classList.contains("hidden")) fecharSeletorEventoLivre();
+        });
+    }
+
+    async function abrirRankingInteligente(forcarEvento = null) {
+        if (!forcarEvento && typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre") {
+            abrirSeletorEventoLivre("ranking");
+            return;
+        }
+        if (forcarEvento === "maratona") {
+            if (typeof abrirRankingMaratona === "function") abrirRankingMaratona();
+            return;
+        }
+        if (forcarEvento === "olimpiadas") {
+            mostrarTela("tela-ranking");
+            if (typeof resetarRankingParaEstadoLimpo === "function") resetarRankingParaEstadoLimpo();
+            if (typeof mudarEscopoRanking === "function") mudarEscopoRanking("corridas");
+            return;
+        }
+        if (forcarEvento === "classificatoria") {
+            mostrarTela("tela-ranking");
+            if (typeof resetarRankingParaEstadoLimpo === "function") resetarRankingParaEstadoLimpo();
+            if (typeof mudarEscopoRanking === "function") mudarEscopoRanking("turma");
+            return;
+        }
+        if (typeof irParaRankingGlobal === "function") await irParaRankingGlobal();
+        else mostrarTela("tela-ranking");
+    }
+
+    async function abrirHallDaFama(forcarEvento = null) {
+        if (!forcarEvento && typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre") {
+            abrirSeletorEventoLivre("hall");
+            return;
+        }
+        if (forcarEvento === "maratona") {
+            abrirHallDaFamaMaratona();
+            return;
+        }
+        if (forcarEvento === "olimpiadas") {
+            if (typeof abrirHallDaFamaOlimpiadas === "function") await abrirHallDaFamaOlimpiadas();
+            return;
+        }
+        if (forcarEvento === "classificatoria") {
+            mostrarTela("tela-hall-fama");
+            await renderizarHallDaFama();
+            return;
+        }
+
         const eventoMaratonaId = await verificarEventoMaratonaAtivo();
         if (eventoMaratonaId) {
             abrirHallDaFamaMaratona();
