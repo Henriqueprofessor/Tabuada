@@ -2492,7 +2492,7 @@
         setTimeout(trocar, 400);
     }
 
-    async function abrirAlbum() {
+async function abrirAlbum() {
         // ⚠️ REDIRECIONAMENTO INTELIGENTE: Se houver Maratona ativa, abre o Álbum da Maratona.
         const eventoMaratonaId = await verificarEventoMaratonaAtivo();
         if (eventoMaratonaId && window.abrirAlbumMaratonaModal) {
@@ -2500,7 +2500,13 @@
             return;
         }
 
-        // Se não houver Maratona, abre o Álbum da Copa normal
+        // ⚠️ REDIRECIONAMENTO OLÍMPICO: Se o evento ativo for Olimpíadas, abre o Álbum Olímpico de Corridas!
+        if (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas") {
+            await abrirAlbumOlimpiadas();
+            return;
+        }
+
+        // Se não houver Maratona nem Olimpíadas, abre o Álbum da Copa normal
         mostrarTela("tela-album");
         carregarFiltrosAlbum();
         const capaView = document.getElementById("album-capa-view");
@@ -2569,6 +2575,68 @@
         if (info) info.style.opacity = "1";
         if (botao) botao.disabled = false;
         if (deveMostrarOnboardingAlbum()) setTimeout(() => mostrarOnboardingAlbum(), 320);
+    }
+
+    // Função de renderização e abertura do Álbum Olímpico Exclusivo
+    async function abrirAlbumOlimpiadas() {
+        mostrarTela("tela-album");
+        const capaView = document.getElementById("album-capa-view");
+        const conteudoView = document.getElementById("album-conteudo-view");
+        if (!capaView || !conteudoView) return;
+        
+        capaView.classList.add("hidden");
+        conteudoView.classList.remove("hidden");
+
+        const nome = obterNomeSalvoAluno();
+        const turma = obterTurmaSalvaAluno();
+        const header = document.getElementById("album-header");
+        const conteudo = document.getElementById("album-conteudo");
+
+        if (!nome || !turma) {
+            if (header) header.innerHTML = "";
+            if (conteudo) conteudo.innerHTML = `<div class="album-estado-vazio"><span class="emoji">🎯</span><h3>Identifique-se primeiro</h3><p>Participe das corridas olímpicas para desbloquear suas conquistas.</p></div>`;
+            return;
+        }
+
+        if (header) header.innerHTML = `<div class="desempenho-loading">⏳ Sincronizando Álbum Olímpico…</div>`;
+        if (conteudo) conteudo.innerHTML = "";
+
+        const { persistidas, dados, estrelas } = await sincronizarMedalhasOlimpicas(nome, turma, true);
+        const coladas = Object.keys(persistidas).length;
+        const total = MEDALHAS_OLIMPICAS.length;
+        const pct = Math.round((coladas / total) * 100);
+
+        if (header) {
+            header.innerHTML = `
+                <div class="album-header" style="background:linear-gradient(135deg, rgba(34,211,238,0.15) 0%, rgba(15,35,64,0.95) 100%); border-color:var(--neon-cyan);">
+                    <div class="album-header-saudacao"><span>🏟️ ÁLBUM OLÍMPICO DE CORRIDAS</span></div>
+                    <div class="album-header-nome">${escaparHtml(nome)}</div>
+                    <div class="album-header-turma">Turma ${escaparHtml(turma)} · ⭐ ${estrelas} estrelas olímpicas</div>
+                    <div class="album-prog-bloco" style="margin-top:12px;">
+                        <div class="album-prog-rotulo"><span>📖 Conquistas de Velocidade</span><span class="num">${coladas} / ${total} · ${pct}%</span></div>
+                        <div class="album-prog-trilha"><div class="album-prog-fill" style="width:${pct}%"></div></div>
+                    </div>
+                </div>`;
+        }
+
+        if (conteudo) {
+            let gridHtml = `<div class="album-grid" style="margin-top:16px;">`;
+            MEDALHAS_OLIMPICAS.forEach(m => {
+                const colada = !!persistidas[m.id];
+                const icone = colada ? m.icone : "🔒";
+                const classes = ["album-figurinha", colada ? "colada" : "vazia", `r-${m.raridade}`];
+                gridHtml += `
+                    <article class="${classes.join(" ")}" style="cursor:default;">
+                        <span class="album-figurinha-selo">${colada ? "Colada" : "Falta"}</span>
+                        <span class="album-figurinha-icone" aria-hidden="true">${icone}</span>
+                        <div class="album-figurinha-nome">${escaparHtml(m.nome)}</div>
+                        <div class="album-figurinha-requisito">${escaparHtml(m.requisito)}</div>
+                        <div class="album-figurinha-rodape">${colada ? "✅ Conquistada" : "🎯 Jogue para liberar"}</div>
+                    </article>`;
+            });
+            gridHtml += `</div>`;
+            conteudo.innerHTML = gridHtml;
+        }
     }
     // ▲▲▲ FIM [11.08]
 
