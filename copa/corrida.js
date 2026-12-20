@@ -989,8 +989,10 @@ async function finalizarCorrida(motivo) {
         if (mExp && !mExp.classList.contains("hidden")) fecharModalComoFuncionaCorrida();
     });
 
-    function aplicarModoEventoNoCadastro() {
+   function aplicarModoEventoNoCadastro() {
         const ehOlimp = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas")
+                     && !window._redirecionarParaMaratona;
+        const ehLivre = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre")
                      && !window._redirecionarParaMaratona;
 
         const elTitulo = document.getElementById("titulo-tela-single");
@@ -1004,6 +1006,12 @@ async function finalizarCorrida(motivo) {
             if (elAviso) elAviso.innerHTML = `<strong>🚨 Atenção:</strong> caso você conquiste medalhas com o nome abreviado ou fora do padrão, poderá ser <strong>desclassificado</strong> das Olimpíadas, pois o nome precisa conferir com a chamada oficial da turma.`;
             if (elModBox) elModBox.style.display = "none";
             if (elBtnPrinc) elBtnPrinc.textContent = "🏁 Ir para as Corridas";
+            if (elBtnTreino) elBtnTreino.style.display = "none";
+        } else if (ehLivre) {
+            if (elTitulo) elTitulo.textContent = "🌍 Cadastro · Arena Livre";
+            if (elAviso) elAviso.innerHTML = `<strong>🚨 Atenção:</strong> use seu nome completo oficial para que seus pontos, medalhas e conquistas fiquem salvos corretamente na chamada da turma.`;
+            if (elModBox) elModBox.style.display = "none";
+            if (elBtnPrinc) elBtnPrinc.textContent = "🌍 Cadastrar e Escolher Evento";
             if (elBtnTreino) elBtnTreino.style.display = "none";
         } else {
             if (elTitulo) elTitulo.textContent = "🏆 Etapa Classificatória";
