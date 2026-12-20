@@ -536,12 +536,17 @@ async function finalizarCorrida(motivo) {
 
         _renderizarRevisaoErrosCorrida(resultado);
 
-        setTimeout(async () => {
+       setTimeout(async () => {
             try {
                 if (typeof verificarCertificadosPosPartida === "function") await verificarCertificadosPosPartida(_nome, _turma, _modalidade);
             } catch(e) {}
             try {
-                if (typeof verificarAlbumPosPartida === "function") await verificarAlbumPosPartida(_nome, _turma, true);
+                if (typeof sincronizarMedalhasOlimpicas === "function") {
+                    const resOlimp = await sincronizarMedalhasOlimpicas(_nome, _turma, true);
+                    if (resOlimp && resOlimp.novas && resOlimp.novas.length > 0 && typeof notificar === "function") {
+                        notificar(`🏅 Nova conquista no Álbum Olímpico (${resOlimp.novas.length})! Confira no Álbum.`, "sucesso", 5000);
+                    }
+                }
             } catch(e) {}
         }, 900);
 
@@ -603,6 +608,7 @@ async function finalizarCorrida(motivo) {
                 tempoTotalMs: resultado.tempoTotalMs, data: resultado.data, elegivel: true
             };
             await ref.set(record);
+            if (typeof _hallOlimpicoDadosCache !== "undefined") _hallOlimpicoDadosCache = null;
             return record;
         } catch(e) { console.warn("[Corrida] Falha ao salvar ranking:", e); return null; }
     }
@@ -1001,6 +1007,11 @@ async function finalizarCorrida(motivo) {
             if (id !== "tela-corrida") {
                 const tela = document.getElementById("tela-corrida");
                 if (tela) tela.classList.add("hidden");
+            }
+            if (id === "tela-ranking" && typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas") {
+                if (typeof resetarRankingParaEstadoLimpo === "function" && typeof tipoRankingAtual !== "undefined" && tipoRankingAtual !== "corridas") {
+                    resetarRankingParaEstadoLimpo();
+                }
             }
         };
         window.mostrarTela._corridaPatch = true;
