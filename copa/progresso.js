@@ -4445,3 +4445,112 @@ function _construirCardProvaDesempenho(item, modAtual = "0-10") {
     // ▲▲▲ FIM [16.10]
     // ▲▲▲ FIM [16] JS-DESP
 
+// ▼▼▼ [11.EXCLUSIVO] Álbum e Conquistas Olímpicas (Olimpíadas da Tabuada) ───
+    const CAMINHO_OLIMP_ALBUM = "copa_olimpiadas/album";
+
+    const MEDALHAS_OLIMPICAS = [
+        { id: "olimp_debut", nome: "Atleta Olímpico", icone: "🏃", raridade: "comum", secao: "olimp_pista", requisito: "Completar sua primeira corrida olímpica.", recompensaEstrelas: 10, condicao: d => d.totalCorridas >= 1 },
+        { id: "olimp_sprint_10", nome: "Velocista Nato", icone: "🎯", raridade: "incomum", secao: "olimp_pista", requisito: "Terminar o Sprint 10 com elegibilidade.", recompensaEstrelas: 15, condicao: d => d.sprint10Elegivel >= 1 },
+        { id: "olimp_sub_20", nome: "Raio dos 100m", icone: "⚡", raridade: "raro", secao: "olimp_pista", requisito: "Concluir os 100m Tabuada em menos de 20 segundos.", recompensaEstrelas: 25, condicao: d => d.melhor100mSeg && d.melhor100mSeg <= 20 },
+        { id: "olimp_podio", nome: "Pódio Olímpico", icone: "🥇", raridade: "epico", secao: "olimp_podio", requisito: "Conquistar 1º, 2º ou 3º lugar em qualquer prova olímpica.", recompensaEstrelas: 40, condicao: d => d.melhorPosicaoPodio && d.melhorPosicaoPodio <= 3 },
+        { id: "olimp_resistencia", nome: "Resistência de Aço", icone: "🏔️", raridade: "raro", secao: "olimp_pista", requisito: "Completar os 500m Tabuada (Maratona) de forma elegível.", recompensaEstrelas: 30, condicao: d => d.maratonaElegivel >= 1 },
+        { id: "olimp_muralha", nome: "Muralha Olímpica", icone: "🛡️", raridade: "lendario", secao: "olimp_podio", requisito: "Manter precisão de 100% em uma corrida olímpica com 20+ acertos.", recompensaEstrelas: 60, condicao: d => d.temCorridaPerfeita20 || d.temCorridaPerfeitaUltra }
+    ];
+
+    async function obterMedalhasOlimpicasFirebase(nome, turma) {
+        try {
+            const chave = (typeof chaveAlbum === "function") ? chaveAlbum(nome, turma) : `${nome}_${turma}`;
+            const snap = await database.ref(`${CAMINHO_OLIMP_ALBUM}/${chave}`).once("value");
+            return snap.val() || {};
+        } catch(e) { return {}; }
+    }
+
+    async function salvarMedalhasOlimpicasFirebase(nome, turma, medals) {
+        try {
+            const chave = (typeof chaveAlbum === "function") ? chaveAlbum(nome, turma) : `${nome}_${turma}`;
+            await database.ref(`${CAMINHO_OLIMP_ALBUM}/${chave}`).set(medals);
+        } catch(e) {}
+    }
+
+    async function compilarDadosOlimpicosAluno(nome, turma) {
+        let historico = [];
+        if (typeof obterHistoricoCorridasAluno === "function") {
+            historico = await obterHistoricoCorridasAluno(nome, turma, 200);
+        }
+        
+        const totalCorridas = historico.length;
+        const sprint10Elegivel = historico.filter(h => h.distanciaId === "sprint_10" && h.elegivel).length;
+        const maratonaElegivel = historico.filter(h => h.distanciaId === "maratona" && h.elegivel).length;
+        
+        let melhor100mSeg = null;
+        historico.filter(h => h.distanciaId === "100m" && h.elegivel).forEach(h => {
+            const t = (h.tempoTotalMs || h.tempoMedioMs * h.totalRespondidas || 999999) / 1000;
+            if (melhor100mSeg === null || t < melhor100mSeg) melhor100mSeg = t;
+        });
+
+        const temCorridaPerfeita20 = historico.some(h => (h.acertos || 0) >= 20 && (h.erros || 0) === 0 && h.elegivel);
+        const temCorridaPerfeitaUltra = historico.some(h => h.distanciaId === "ultra_50" && (h.erros || 0) === 0 && h.elegivel);
+
+        let melhorPosicaoPodio = null;
+        try {
+            if (typeof database !== "undefined") {
+                const snap = await database.ref(CAMINHO_CORRIDAS).once("value");
+                const dadosCorridas = snap.val() || {};
+                
+                Object.values(dadosCorridas).forEach(rankingObj => {
+                    if (!rankingObj || typeof rankingObj !== "object") return;
+                    const lista = Object.values(rankingObj).filter(r => r && r.elegivel);
+                    lista.sort((a, b) => (a.tempoTotalMs || a.tempoMedioMs || 0) - (b.tempoTotalMs || b.tempoMedioMs || 0));
+                    const idx = lista.findIndex(r => normalizarNome(r.nome || "") === normalizarNome(nome) && String(r.turma || "") === String(turma));
+                    if (idx !== -1) {
+                        const pos = idx + 1;
+                        if (melhorPosicaoPodio === null || pos < melhorPosicaoPodio) melhorPosicaoPodio = pos;
+                    }
+                });
+            }
+        } catch(e) {}
+
+        const medalhasPersistidas = await obterMedalhasOlimpicasFirebase(nome, turma);
+
+        return {
+            totalCorridas,
+            sprint10Elegivel,
+            maratonaElegivel,
+            melhor100mSeg,
+            temCorridaPerfeita20,
+            temCorridaPerfeitaUltra,
+            melhorPosicaoPodio,
+            _medalhasPersistidas: medalhasPersistidas
+        };
+    }
+
+    async function sincronizarMedalhasOlimpicas(nome, turma, isNewGame = false) {
+        const dados = await compilarDadosOlimpicosAluno(nome, turma);
+        const persistidas = dados._medalhasPersistidas || {};
+        const agora = new Date().toISOString();
+        const novas = [];
+
+        if (isNewGame) {
+            MEDALHAS_OLIMPICAS.forEach(m => {
+                if (!persistidas[m.id]) {
+                    try {
+                        if (m.condicao(dados)) {
+                            persistidas[m.id] = { data: agora };
+                            novas.push(m.id);
+                        }
+                    } catch(e) {}
+                }
+            });
+            if (novas.length > 0) await salvarMedalhasOlimpicasFirebase(nome, turma, persistidas);
+        }
+
+        let estrelas = 0;
+        Object.keys(persistidas).forEach(id => {
+            const m = MEDALHAS_OLIMPICAS.find(x => x.id === id);
+            if (m) estrelas += m.recompensaEstrelas;
+        });
+
+        return { persistidas, novas, dados, estrelas };
+    }
+    // ▲▲▲ FIM [11.EXCLUSIVO]
+
