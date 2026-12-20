@@ -2359,6 +2359,37 @@ function abrirBuscarAlunoComMeusDados() {
             return;
         }
 
+        if (!treino && naTelaCadastro && typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre") {
+            const r = await verificarVinculo(nome, turma);
+            if (!r.permitido) {
+                notificar(r.mensagem, "aviso", 8000);
+                const querAjuda = confirm(`${r.mensagem}\n\nQuer mandar uma mensagem para o professor agora?`);
+                if (querAjuda) { msgEstado.bloqueadoInfo = r; abrirFalarComProfessor(); }
+                return;
+            }
+
+            alunoAtual = nome;
+            turmaAtual = turma;
+            salvarTurmaENomeAluno(turma, nome);
+            iniciarListenerMsgAluno();
+
+            try {
+                const snapC = await database.ref(`vinculos/${chaveVinculo(nome, turma)}/consentimentoLGPD`).once("value");
+                if (!snapC.exists()) {
+                    await database.ref(`vinculos/${chaveVinculo(nome, turma)}/consentimentoLGPD`).set({
+                        aceito: true, data: Date.now(), versao: "1.0"
+                    });
+                }
+            } catch(e) { console.warn("Falha ao salvar consentimento:", e); }
+
+            if (r.status === "novo") notificar(`Dispositivo vinculado ao nome "${nome}". Escolha o evento para jogar!`, "sucesso", 6000);
+            else if (r.status === "revinculado") notificar(`Bem-vindo de volta! Este aparelho foi liberado automaticamente.`, "info", 6000);
+
+            if (typeof preencherHomeEsports === "function") preencherHomeEsports();
+            mostrarTela("tela-inicial");
+            return;
+        }
+
         const selectMod = document.getElementById("modalidade-tabuada");
         const modalidadeSelecionada = selectMod ? selectMod.value : "0-10";
 
