@@ -2508,6 +2508,8 @@ async function abrirAlbum() {
 
         // Se não houver Maratona nem Olimpíadas, abre o Álbum da Copa normal
         mostrarTela("tela-album");
+        const btnVoltarCapa = document.querySelector('#tela-album .album-btn-voltar-capa[onclick*="abrirAlbumCapa"]');
+        if (btnVoltarCapa) btnVoltarCapa.style.display = "";
         carregarFiltrosAlbum();
         const capaView = document.getElementById("album-capa-view");
         const conteudoView = document.getElementById("album-conteudo-view");
@@ -2586,6 +2588,13 @@ async function abrirAlbum() {
         
         capaView.classList.add("hidden");
         conteudoView.classList.remove("hidden");
+
+        const btnVoltarCapa = document.querySelector('#tela-album .album-btn-voltar-capa[onclick*="abrirAlbumCapa"]');
+        if (btnVoltarCapa) btnVoltarCapa.style.display = "none";
+        ["album-patente-banner-container", "album-certificados-container", "album-filtros"].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = "";
+        });
 
         const nome = obterNomeSalvoAluno();
         const turma = obterTurmaSalvaAluno();
