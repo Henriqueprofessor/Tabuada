@@ -1415,8 +1415,12 @@
         const btnTurma = document.getElementById("aba-minha-turma");
         const btnGlobal = document.getElementById("aba-global");
         const btnCorridas = document.getElementById("aba-corridas");
+        const elTituloRanking = document.getElementById("titulo-tela-ranking");
+        const elNotaRanking = document.getElementById("nota-rankings-topo");
 
         if (modoEventoAtual === "olimpiadas") {
+            if (elTituloRanking) elTituloRanking.textContent = "🏁 Ranking das Olimpíadas";
+            if (elNotaRanking) elNotaRanking.innerHTML = "🏁 <strong>Corridas</strong> mostra o ranking oficial de velocidade e precisão das Olimpíadas da Tabuada (mínimo <strong>80% de precisão</strong>).";
             if (btnTurma) btnTurma.style.display = "none";
             if (btnGlobal) btnGlobal.style.display = "none";
             if (btnCorridas) btnCorridas.style.display = "flex";
@@ -1426,6 +1430,9 @@
             mudarEscopoRanking("corridas");
             return;
         }
+
+        if (elTituloRanking) elTituloRanking.textContent = "Classificação";
+        if (elNotaRanking) elNotaRanking.innerHTML = "🏆 <strong>Turmas</strong> mostra a disputa pela classificação oficial (4 melhores de cada turma/modalidade).<br>🌍 <strong>Global</strong> compara todos os alunos do colégio e traz também o desafio entre as turmas.<br>🏁 <strong>Corridas</strong> mostra o ranking de velocidade das Corridas de Tabuada.";
         
         if (btnTurma) btnTurma.style.display = "flex";
         if (btnGlobal) btnGlobal.style.display = "flex";
