@@ -2492,18 +2492,37 @@
         setTimeout(trocar, 400);
     }
 
-async function abrirAlbum() {
-        // ⚠️ REDIRECIONAMENTO INTELIGENTE: Se houver Maratona ativa, abre o Álbum da Maratona.
-        const eventoMaratonaId = await verificarEventoMaratonaAtivo();
-        if (eventoMaratonaId && window.abrirAlbumMaratonaModal) {
-            window.abrirAlbumMaratonaModal();
+async function abrirAlbum(forcarEvento = null) {
+        if (!forcarEvento && typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre") {
+            if (typeof abrirSeletorEventoLivre === "function") {
+                abrirSeletorEventoLivre("album");
+                return;
+            }
+        }
+
+        if (forcarEvento === "maratona") {
+            if (window.abrirAlbumMaratonaModal) window.abrirAlbumMaratonaModal();
             return;
         }
 
-        // ⚠️ REDIRECIONAMENTO OLÍMPICO: Se o evento ativo for Olimpíadas, abre o Álbum Olímpico de Corridas!
-        if (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas") {
+        if (forcarEvento === "olimpiadas") {
             await abrirAlbumOlimpiadas();
             return;
+        }
+
+        if (forcarEvento !== "classificatoria") {
+            // ⚠️ REDIRECIONAMENTO INTELIGENTE: Se houver Maratona ativa, abre o Álbum da Maratona.
+            const eventoMaratonaId = await verificarEventoMaratonaAtivo();
+            if (eventoMaratonaId && window.abrirAlbumMaratonaModal) {
+                window.abrirAlbumMaratonaModal();
+                return;
+            }
+
+            // ⚠️ REDIRECIONAMENTO OLÍMPICO: Se o evento ativo for Olimpíadas, abre o Álbum Olímpico de Corridas!
+            if (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas") {
+                await abrirAlbumOlimpiadas();
+                return;
+            }
         }
 
         // Se não houver Maratona nem Olimpíadas, abre o Álbum da Copa normal
