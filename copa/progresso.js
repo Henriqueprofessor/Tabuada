@@ -2634,13 +2634,16 @@ async function abrirAlbum() {
                 const colada = !!persistidas[m.id];
                 const icone = colada ? m.icone : "🔒";
                 const classes = ["album-figurinha", colada ? "colada" : "vazia", `r-${m.raridade}`];
+                const selo = colada ? `<span class="album-figurinha-selo">Colada</span>` : "";
+                const estrelasBadge = `<span class="album-figurinha-estrelas">⭐ ${m.recompensaEstrelas}</span>`;
                 gridHtml += `
                     <article class="${classes.join(" ")}" style="cursor:default;">
-                        <span class="album-figurinha-selo">${colada ? "Colada" : "Falta"}</span>
+                        ${selo}
                         <span class="album-figurinha-icone" aria-hidden="true">${icone}</span>
+                        ${estrelasBadge}
                         <div class="album-figurinha-nome">${escaparHtml(m.nome)}</div>
                         <div class="album-figurinha-requisito">${escaparHtml(m.requisito)}</div>
-                        <div class="album-figurinha-rodape">${colada ? "✅ Conquistada" : "🎯 Jogue para liberar"}</div>
+                        <div class="album-figurinha-rodape">${colada ? "✅ Conquistada" : "🎯 Corra para liberar"}</div>
                     </article>`;
             });
             gridHtml += `</div>`;
@@ -4528,10 +4531,10 @@ function _construirCardProvaDesempenho(item, modAtual = "0-10") {
     const MEDALHAS_OLIMPICAS = [
         { id: "olimp_debut", nome: "Atleta Olímpico", icone: "🏃", raridade: "comum", secao: "olimp_pista", requisito: "Completar sua primeira corrida olímpica.", recompensaEstrelas: 10, condicao: d => d.totalCorridas >= 1 },
         { id: "olimp_sprint_10", nome: "Velocista Nato", icone: "🎯", raridade: "incomum", secao: "olimp_pista", requisito: "Terminar o Sprint 10 com elegibilidade.", recompensaEstrelas: 15, condicao: d => d.sprint10Elegivel >= 1 },
-        { id: "olimp_sub_20", nome: "Raio dos 100m", icone: "⚡", raridade: "raro", secao: "olimp_pista", requisito: "Concluir os 100m Tabuada em menos de 20 segundos.", recompensaEstrelas: 25, condicao: d => d.melhor100mSeg && d.melhor100mSeg <= 20 },
-        { id: "olimp_podio", nome: "Pódio Olímpico", icone: "🥇", raridade: "epico", secao: "olimp_podio", requisito: "Conquistar 1º, 2º ou 3º lugar em qualquer prova olímpica.", recompensaEstrelas: 40, condicao: d => d.melhorPosicaoPodio && d.melhorPosicaoPodio <= 3 },
-        { id: "olimp_resistencia", nome: "Resistência de Aço", icone: "🏔️", raridade: "raro", secao: "olimp_pista", requisito: "Completar os 500m Tabuada (Maratona) de forma elegível.", recompensaEstrelas: 30, condicao: d => d.maratonaElegivel >= 1 },
-        { id: "olimp_muralha", nome: "Muralha Olímpica", icone: "🛡️", raridade: "lendario", secao: "olimp_podio", requisito: "Manter precisão de 100% em uma corrida olímpica com 20+ acertos.", recompensaEstrelas: 60, condicao: d => d.temCorridaPerfeita20 || d.temCorridaPerfeitaUltra }
+        { id: "olimp_sub_20", nome: "Sub-20s no Sprint", icone: "⚡", raridade: "raro", secao: "olimp_pista", requisito: "Concluir o Sprint 10 em menos de 20 segundos (elegível).", recompensaEstrelas: 25, condicao: d => d.melhorSprint10Seg !== null && d.melhorSprint10Seg <= 20 },
+        { id: "olimp_podio", nome: "Pódio Olímpico", icone: "🥇", raridade: "epico", secao: "olimp_podio", requisito: "Conquistar 1º, 2º ou 3º lugar em qualquer prova olímpica.", recompensaEstrelas: 40, condicao: d => d.melhorPosicaoPodio !== null && d.melhorPosicaoPodio <= 3 },
+        { id: "olimp_resistencia", nome: "Resistência de Aço", icone: "🏔️", raridade: "raro", secao: "olimp_pista", requisito: "Completar os 500m Tabuada com elegibilidade.", recompensaEstrelas: 30, condicao: d => d.maratonaElegivel >= 1 },
+        { id: "olimp_muralha", nome: "Muralha Olímpica", icone: "🛡️", raridade: "lendario", secao: "olimp_podio", requisito: "Manter precisão de 100% em uma corrida com 20+ acertos.", recompensaEstrelas: 60, condicao: d => d.temCorridaPerfeita20 || d.temCorridaPerfeitaUltra }
     ];
 
     async function obterMedalhasOlimpicasFirebase(nome, turma) {
@@ -4554,34 +4557,56 @@ function _construirCardProvaDesempenho(item, modAtual = "0-10") {
         if (typeof obterHistoricoCorridasAluno === "function") {
             historico = await obterHistoricoCorridasAluno(nome, turma, 200);
         }
-        
-        const totalCorridas = historico.length;
-        const sprint10Elegivel = historico.filter(h => h.distanciaId === "sprint_10" && h.elegivel).length;
-        const maratonaElegivel = historico.filter(h => h.distanciaId === "maratona" && h.elegivel).length;
-        
-        let melhor100mSeg = null;
-        historico.filter(h => h.distanciaId === "100m" && h.elegivel).forEach(h => {
-            const t = (h.tempoTotalMs || h.tempoMedioMs * h.totalRespondidas || 999999) / 1000;
-            if (melhor100mSeg === null || t < melhor100mSeg) melhor100mSeg = t;
+
+        let totalCorridas = historico.length;
+        let sprint10Elegivel = historico.filter(h => h.distanciaId === "sprint_10" && h.elegivel).length;
+        let maratonaElegivel = historico.filter(h => h.distanciaId === "maratona" && h.elegivel).length;
+
+        let melhorSprint10Seg = null;
+        historico.filter(h => h.distanciaId === "sprint_10" && h.elegivel).forEach(h => {
+            const t = (Number(h.tempoTotalMs) || 999999) / 1000;
+            if (melhorSprint10Seg === null || t < melhorSprint10Seg) melhorSprint10Seg = t;
         });
 
-        const temCorridaPerfeita20 = historico.some(h => (h.acertos || 0) >= 20 && (h.erros || 0) === 0 && h.elegivel);
-        const temCorridaPerfeitaUltra = historico.some(h => h.distanciaId === "ultra_50" && (h.erros || 0) === 0 && h.elegivel);
+        let temCorridaPerfeita20 = historico.some(h => (h.acertos || 0) >= 20 && (h.erros || 0) === 0 && h.elegivel);
+        let temCorridaPerfeitaUltra = historico.some(h => h.distanciaId === "ultra_50" && (h.erros || 0) === 0 && h.elegivel);
 
         let melhorPosicaoPodio = null;
         try {
             if (typeof database !== "undefined") {
-                const snap = await database.ref(CAMINHO_CORRIDAS).once("value");
+                const pathCorridas = (typeof CAMINHO_CORRIDAS !== "undefined") ? CAMINHO_CORRIDAS : "copa_corridas";
+                const snap = await database.ref(pathCorridas).once("value");
                 const dadosCorridas = snap.val() || {};
-                
-                Object.values(dadosCorridas).forEach(rankingObj => {
+
+                Object.entries(dadosCorridas).forEach(([pathKey, rankingObj]) => {
                     if (!rankingObj || typeof rankingObj !== "object") return;
+                    const provaId = pathKey.split("__")[0];
+                    const ehDist = (provaId === "sprint_10" || provaId === "meia_20" || provaId === "ultra_50");
+
                     const lista = Object.values(rankingObj).filter(r => r && r.elegivel);
-                    lista.sort((a, b) => (a.tempoTotalMs || a.tempoMedioMs || 0) - (b.tempoTotalMs || b.tempoMedioMs || 0));
+                    lista.sort((a, b) => {
+                        if (ehDist) return (a.tempoTotalMs || 999999) - (b.tempoTotalMs || 999999);
+                        if ((b.acertos || 0) !== (a.acertos || 0)) return (b.acertos || 0) - (a.acertos || 0);
+                        if (Math.abs((b.precisao || 0) - (a.precisao || 0)) > 0.0001) return (b.precisao || 0) - (a.precisao || 0);
+                        return (a.tempoMedioMs || 999999) - (b.tempoMedioMs || 999999);
+                    });
+
                     const idx = lista.findIndex(r => normalizarNome(r.nome || "") === normalizarNome(nome) && String(r.turma || "") === String(turma));
                     if (idx !== -1) {
                         const pos = idx + 1;
                         if (melhorPosicaoPodio === null || pos < melhorPosicaoPodio) melhorPosicaoPodio = pos;
+
+                        // Aproveita recordes salvos em copa_corridas mesmo antes da Onda 1
+                        const reg = lista[idx];
+                        if (totalCorridas === 0) totalCorridas++;
+                        if (provaId === "sprint_10") {
+                            if (sprint10Elegivel === 0) sprint10Elegivel = 1;
+                            const t = (Number(reg.tempoTotalMs) || 999999) / 1000;
+                            if (melhorSprint10Seg === null || t < melhorSprint10Seg) melhorSprint10Seg = t;
+                        }
+                        if (provaId === "maratona" && maratonaElegivel === 0) maratonaElegivel = 1;
+                        if ((reg.acertos || 0) >= 20 && (reg.erros || 0) === 0) temCorridaPerfeita20 = true;
+                        if (provaId === "ultra_50" && (reg.erros || 0) === 0) temCorridaPerfeitaUltra = true;
                     }
                 });
             }
@@ -4593,7 +4618,7 @@ function _construirCardProvaDesempenho(item, modAtual = "0-10") {
             totalCorridas,
             sprint10Elegivel,
             maratonaElegivel,
-            melhor100mSeg,
+            melhorSprint10Seg,
             temCorridaPerfeita20,
             temCorridaPerfeitaUltra,
             melhorPosicaoPodio,
