@@ -989,6 +989,31 @@ async function finalizarCorrida(motivo) {
         if (mExp && !mExp.classList.contains("hidden")) fecharModalComoFuncionaCorrida();
     });
 
+    function aplicarModoEventoNoCadastro() {
+        const ehOlimp = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas")
+                     && !window._redirecionarParaMaratona;
+
+        const elTitulo = document.getElementById("titulo-tela-single");
+        const elAviso = document.getElementById("aviso-copa-desclassificacao");
+        const elModBox = document.getElementById("container-modalidade-single");
+        const elBtnPrinc = document.getElementById("btn-single-classificatoria");
+        const elBtnTreino = document.getElementById("btn-single-treino");
+
+        if (ehOlimp) {
+            if (elTitulo) elTitulo.textContent = "🏟️ Etapa das Olimpíadas";
+            if (elAviso) elAviso.innerHTML = `<strong>🚨 Atenção:</strong> caso você conquiste medalhas com o nome abreviado ou fora do padrão, poderá ser <strong>desclassificado</strong> das Olimpíadas, pois o nome precisa conferir com a chamada oficial da turma.`;
+            if (elModBox) elModBox.style.display = "none";
+            if (elBtnPrinc) elBtnPrinc.textContent = "🏁 Ir para as Corridas";
+            if (elBtnTreino) elBtnTreino.style.display = "none";
+        } else {
+            if (elTitulo) elTitulo.textContent = "🏆 Etapa Classificatória";
+            if (elAviso) elAviso.innerHTML = `<strong>🚨 Atenção:</strong> caso você se classifique com o nome abreviado ou fora do padrão, poderá ser <strong>desclassificado</strong> da Copa, pois o nome precisa conferir com a chamada oficial da turma.`;
+            if (elModBox) elModBox.style.display = "";
+            if (elBtnPrinc) elBtnPrinc.textContent = "🏆 Classificatória";
+            if (elBtnTreino) elBtnTreino.style.display = "";
+        }
+    }
+
     (function _patchMostrarTelaParaCorrida() {
         if (typeof mostrarTela !== "function") return;
         if (window.mostrarTela && window.mostrarTela._corridaPatch) return;
@@ -1003,7 +1028,10 @@ async function finalizarCorrida(motivo) {
                     corridaEstado = null;
                 } catch(e) { /* silencioso */ }
             }
-           original(id);
+            original(id);
+            if (id === "tela-single") {
+                aplicarModoEventoNoCadastro();
+            }
             if (id !== "tela-corrida") {
                 const tela = document.getElementById("tela-corrida");
                 if (tela) tela.classList.add("hidden");
