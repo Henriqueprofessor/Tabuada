@@ -1003,10 +1003,14 @@ async function finalizarCorrida(motivo) {
                     corridaEstado = null;
                 } catch(e) { /* silencioso */ }
             }
-            original(id);
+           original(id);
             if (id !== "tela-corrida") {
                 const tela = document.getElementById("tela-corrida");
                 if (tela) tela.classList.add("hidden");
+            }
+            if (id !== "tela-hall-olimpiadas") {
+                const telaHallOlimp = document.getElementById("tela-hall-olimpiadas");
+                if (telaHallOlimp) telaHallOlimp.classList.add("hidden");
             }
             if (id === "tela-ranking" && typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas") {
                 if (typeof resetarRankingParaEstadoLimpo === "function" && typeof tipoRankingAtual !== "undefined" && tipoRankingAtual !== "corridas") {
