@@ -1431,14 +1431,13 @@
             return;
         }
 
-        if (elTituloRanking) elTituloRanking.textContent = "Classificação";
+        if (elTituloRanking) elTituloRanking.textContent = (modoEventoAtual === "livre") ? "Classificação · Modo Livre" : "Classificação";
         if (elNotaRanking) elNotaRanking.innerHTML = "🏆 <strong>Turmas</strong> mostra a disputa pela classificação oficial (4 melhores de cada turma/modalidade).<br>🌍 <strong>Global</strong> compara todos os alunos do colégio e traz também o desafio entre as turmas.<br>🏁 <strong>Corridas</strong> mostra o ranking de velocidade das Corridas de Tabuada.";
         
         if (btnTurma) btnTurma.style.display = "flex";
         if (btnGlobal) btnGlobal.style.display = "flex";
-        if (btnCorridas) btnCorridas.style.display = "none";
+        if (btnCorridas) btnCorridas.style.display = (modoEventoAtual === "livre") ? "flex" : "none";
         if (escopoEl) escopoEl.style.gridTemplateColumns = "";
-
         tipoRankingAtual = null;
         metricaRankingAtual = "pontos";
         corridaTipoRankingAtual = "tempo";
