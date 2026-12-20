@@ -2312,9 +2312,50 @@ function abrirBuscarAlunoComMeusDados() {
                 }
             } catch(e) { console.warn("Falha ao salvar consentimento:", e); }
 
-            if (typeof abrirMaratona === "function") {
+           if (typeof abrirMaratona === "function") {
                 abrirMaratona();
             }
+            return;
+        }
+
+        if (!treino && typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas") {
+            const r = await verificarVinculo(nome, turma);
+            if (!r.permitido) {
+                notificar(r.mensagem, "aviso", 8000);
+                const querAjuda = confirm(`${r.mensagem}\n\nQuer mandar uma mensagem para o professor agora?`);
+                if (querAjuda) { msgEstado.bloqueadoInfo = r; abrirFalarComProfessor(); }
+                return;
+            }
+
+            alunoAtual = nome;
+            turmaAtual = turma;
+            salvarTurmaENomeAluno(turma, nome);
+            iniciarListenerMsgAluno();
+
+            try {
+                const snapC = await database.ref(`vinculos/${chaveVinculo(nome, turma)}/consentimentoLGPD`).once("value");
+                if (!snapC.exists()) {
+                    await database.ref(`vinculos/${chaveVinculo(nome, turma)}/consentimentoLGPD`).set({
+                        aceito: true, data: Date.now(), versao: "1.0"
+                    });
+                }
+            } catch(e) { console.warn("Falha ao salvar consentimento:", e); }
+
+            if (r.status === "novo") notificar(`Dispositivo vinculado ao nome "${nome}". A partir de agora, use sempre este celular.`, "sucesso", 6000);
+            else if (r.status === "revinculado") notificar(`Bem-vindo de volta! Como você ficou mais de 2 dias sem acessar o app, liberamos este aparelho automaticamente.`, "info", 8000);
+
+            if (typeof preencherHomeEsports === "function") preencherHomeEsports();
+
+            try {
+                const fase = await resolverFaseAtual();
+                if (etapaPermiteClassificatoria(fase.tipo) && typeof abrirCorrida === "function") {
+                    await abrirCorrida();
+                    return;
+                }
+            } catch(e) {}
+
+            notificar("Cadastro concluído! Aproveite o Treino Livre enquanto a pista não abre.", "sucesso", 5000);
+            mostrarTela("tela-inicial");
             return;
         }
 
