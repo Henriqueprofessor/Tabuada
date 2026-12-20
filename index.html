@@ -3120,6 +3120,7 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
     }
     
     function etapaPermiteClassificatoria(fase) {
+        if (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre") return true;
         return fase === ETAPA_FASES.etapa_aberta || fase === ETAPA_FASES.etapa_votacao || fase === ETAPA_FASES.etapa_definida;
     }
     
@@ -3131,7 +3132,10 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
     }
     
     function etapaEstaEncerrada(fase) { return fase === ETAPA_FASES.encerrada; }
-    function estaNoTop4Congelado(fase) { return fase === ETAPA_FASES.congelada || fase === ETAPA_FASES.encerrada; }
+    function estaNoTop4Congelado(fase) {
+        if (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre") return false;
+        return fase === ETAPA_FASES.congelada || fase === ETAPA_FASES.encerrada;
+    }
     // ▲▲▲ FIM [07.06]
 
     // ▼▼▼ [07.07] Countdown ────────────────────────────────────── INÍCIO ───
