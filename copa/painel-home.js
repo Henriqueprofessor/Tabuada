@@ -2127,16 +2127,21 @@
         _modoClassificatoriaCache = { valor: null, ts: 0 };
     }
 
-    function atualizarHeaderModoEvento() {
+function atualizarHeaderModoEvento() {
         const elNome = document.getElementById("header-nome-evento");
         const elTituloEtapa = document.getElementById("home-titulo-etapa");
         const tituloOriginal = "Copa da Tabuada CEIB 2026 · Etapa Classificatória";
         const tituloOlimpiadas = "Olimpíadas da Tabuada CEIB 2026";
+        const tituloLivre = "Copa da Tabuada CEIB 2026 · Modo Livre";
 
         if (modoEventoAtual === "olimpiadas") {
             if (elNome) elNome.textContent = "Olimpíadas da Tabuada";
             if (elTituloEtapa) elTituloEtapa.textContent = "🏟️ Etapa das Olimpíadas";
             document.title = tituloOlimpiadas;
+        } else if (modoEventoAtual === "livre") {
+            if (elNome) elNome.textContent = "Arena Livre da Tabuada";
+            if (elTituloEtapa) elTituloEtapa.textContent = "🌍 Modo Livre (3 Eventos)";
+            document.title = tituloLivre;
         } else {
             if (elNome) elNome.textContent = "Copa da Tabuada";
             if (elTituloEtapa) elTituloEtapa.textContent = "📅 Etapa Classificatória";
@@ -2148,7 +2153,7 @@
         try {
             const snap = await database.ref(CAMINHO_MODO_EVENTO).once("value");
             const modo = snap.val() || "classificatoria";
-            modoEventoAtual = (modo === "olimpiadas") ? "olimpiadas" : "classificatoria";
+            modoEventoAtual = (modo === "olimpiadas" || modo === "livre") ? modo : "classificatoria";
             atualizarHeaderModoEvento();
             return modoEventoAtual;
         } catch(e) {
@@ -2185,21 +2190,61 @@
         }
     }
 
-    function modalidadeClassificatoriaUnicaAtiva() {
-        if (modoEventoAtual === "olimpiadas") return null;
+function modalidadeClassificatoriaUnicaAtiva() {
+        if (modoEventoAtual === "olimpiadas" || modoEventoAtual === "livre") return null;
         if (!modoClassificatoriaAtual || modoClassificatoriaAtual === MODO_CLASSIFICATORIA_NORMAL) return null;
         return MODALIDADES[modoClassificatoriaAtual] ? modoClassificatoriaAtual : null;
     }
 
+    async function _ajustarMaratonaNaTrocaModo(novoModo) {
+        try {
+            const snap = await database.ref("copa_maratona/eventos").once("value");
+            const eventos = snap.val() || {};
+            const ids = Object.keys(eventos);
+
+            if (novoModo === "livre") {
+                const jaTemAtiva = ids.some(id => eventos[id]?.meta?.ativo === true);
+                if (!jaTemAtiva) {
+                    if (ids.length > 0) {
+                        const maisRecente = ids.sort((a, b) => (eventos[b]?.meta?.criadoEm || 0) - (eventos[a]?.meta?.criadoEm || 0))[0];
+                        await database.ref(`copa_maratona/eventos/${maisRecente}/meta/ativo`).set(true);
+                    } else {
+                        const novoId = "maratona_livre_" + Date.now();
+                        await database.ref(`copa_maratona/eventos/${novoId}/meta`).set({
+                            nome: "Maratona · Modo Livre",
+                            criadoEm: Date.now(),
+                            ativo: true
+                        });
+                    }
+                }
+            } else {
+                const updates = {};
+                let mudou = false;
+                ids.forEach(id => {
+                    if (eventos[id]?.meta?.ativo === true) {
+                        updates[`copa_maratona/eventos/${id}/meta/ativo`] = false;
+                        mudou = true;
+                    }
+                });
+                if (mudou) await database.ref().update(updates);
+            }
+            if (typeof renderizarPainelMaratona === "function") renderizarPainelMaratona();
+        } catch(e) {
+            console.warn("[Modo Evento] Aviso ao ajustar Maratona:", e);
+        }
+    }
+
     async function alterarModoEvento(novoModo) {
         if (!exigirProfessorAutenticado()) return;
-        if (novoModo !== "classificatoria" && novoModo !== "olimpiadas") return;
+        if (novoModo !== "classificatoria" && novoModo !== "olimpiadas" && novoModo !== "livre") return;
 
         let msg = "";
-       if (novoModo === "olimpiadas") {
-            msg = "🏟️ MUDAR PARA MODO OLIMPÍADAS\n\nO foco do app será 100% as Corridas de Tabuada, ativando o Hall da Fama Olímpico (com Quadro de Medalhas por Turma) e o Álbum Olímpico exclusivos.\n\n⚠️ O Modo Classificatória Única será desativado (volta para 'Normal').\n\nConfirmar?";
+        if (novoModo === "olimpiadas") {
+            msg = "🏟️ MUDAR PARA MODO OLIMPÍADAS\n\nO foco do app será 100% as Corridas de Tabuada, ativando o Hall da Fama Olímpico e o Álbum Olímpico exclusivos.\n\n⚠️ O Modo Classificatória Única será desativado e eventual Maratona ativa será pausada.\n\nConfirmar?";
+        } else if (novoModo === "livre") {
+            msg = "🌍 ATIVAR MODO LIVRE (3 EVENTOS)\n\nClassificatória, Olimpíadas e Maratona com Barreiras ficarão TODAS ativas na página inicial, sem data de término, até você trocar para um modo único.\n\n⚠️ O Modo Classificatória Única será desativado (volta para 'Normal').\n\nConfirmar?";
         } else if (novoModo === "classificatoria") {
-            msg = "🏆 MUDAR PARA MODO SÓ CLASSIFICATÓRIA\n\nO foco do app voltará a ser as partidas oficiais de 20 perguntas. O menu de Corridas de Tabuada será DESATIVADO.\n\nConfirmar?";
+            msg = "🏆 MUDAR PARA MODO SÓ CLASSIFICATÓRIA\n\nO foco do app voltará a ser as partidas oficiais de 20 perguntas. Corridas e eventual Maratona ativa serão desativadas.\n\nConfirmar?";
         }
 
         if (!confirm(msg)) return;
@@ -2208,18 +2253,20 @@
             await database.ref(CAMINHO_MODO_EVENTO).set(novoModo);
             modoEventoAtual = novoModo;
 
-            if (novoModo === "olimpiadas" && modoClassificatoriaAtual !== MODO_CLASSIFICATORIA_NORMAL) {
+            if ((novoModo === "olimpiadas" || novoModo === "livre") && modoClassificatoriaAtual !== MODO_CLASSIFICATORIA_NORMAL) {
                 try {
                     await database.ref(CAMINHO_MODO_CLASSIFICATORIA).set(MODO_CLASSIFICATORIA_NORMAL);
                     modoClassificatoriaAtual = MODO_CLASSIFICATORIA_NORMAL;
                 } catch(e) {
-                    console.warn("[Modo Classificatória] Falha ao zerar flag em Olimpíadas:", e);
+                    console.warn("[Modo Classificatória] Falha ao zerar flag:", e);
                 }
             }
 
+            await _ajustarMaratonaNaTrocaModo(novoModo);
+
             invalidarCacheModoClassificatoria();
             atualizarHeaderModoEvento();
-            notificar(`Modo alterado para: ${novoModo.toUpperCase()}`, "sucesso");
+            notificar(`Modo alterado para: ${novoModo === "livre" ? "MODO LIVRE (3 EVENTOS)" : novoModo.toUpperCase()}`, "sucesso");
 
             hallFamaCache = null;
             if (typeof _hallOlimpicoDadosCache !== "undefined") _hallOlimpicoDadosCache = null;
@@ -2228,6 +2275,7 @@
             _homeMapaCache = null;
 
             await atualizarTelaInicialComEtapa();
+            if (typeof injetarBotaoMaratonaNaHome === "function") await injetarBotaoMaratonaNaHome();
             resetarRankingParaEstadoLimpo();
             atualizarVisibilidadeMenuMais();
             renderizarPainelModoEvento();
@@ -2236,14 +2284,13 @@
             notificar("Não foi possível alterar o modo.", "erro");
         }
     }
-
     async function alterarModoClassificatoria(novoModo) {
         if (!exigirProfessorAutenticado()) return;
         if (!MODOS_CLASSIFICATORIA_VALIDOS.includes(novoModo)) return;
 
-        const modoEvento = await obterModoEvento(true);
-        if (modoEvento === "olimpiadas") {
-            notificar("⚠️ O Modo Olimpíadas ignora o Modo Classificatória Única. Mude para 'Só Classificatória' primeiro.", "aviso", 6000);
+       const modoEvento = await obterModoEvento(true);
+        if (modoEvento === "olimpiadas" || modoEvento === "livre") {
+            notificar("⚠️ O Modo Classificatória Única só funciona em 'Só Classificatória'.", "aviso", 6000);
             return;
         }
 
@@ -2308,24 +2355,27 @@
 
         atualizarHeaderModoEvento();
 
-        const btnClass = modoEvento === "classificatoria" ? "botao-verde" : "botao-secundario";
+       const btnClass = modoEvento === "classificatoria" ? "botao-verde" : "botao-secundario";
         const btnOlim  = modoEvento === "olimpiadas"     ? "botao-verde" : "botao-secundario";
+        const btnLivre = modoEvento === "livre"          ? "botao-verde" : "botao-secundario";
 
         const labelEvento =
-            modoEvento === "olimpiadas"     ? "Olimpíadas (Corridas em foco)" :
-                                              "Só Classificatória (Partidas em foco)";
+            modoEvento === "olimpiadas" ? "🏟️ Olimpíadas (Corridas em foco)" :
+            modoEvento === "livre"      ? "🌍 Modo Livre (Os 3 eventos abertos sem data de término)" :
+                                          "🏆 Só Classificatória (Partidas em foco)";
 
         let html = `
             <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-                <button class="${btnClass}" onclick="alterarModoEvento('classificatoria')" style="margin:0; flex:1 1 45%;">🏆 Só Classificatória</button>
-                <button class="${btnOlim}"  onclick="alterarModoEvento('olimpiadas')"     style="margin:0; flex:1 1 45%;">🏟️ Só Olimpíadas</button>
+                <button class="${btnClass}" onclick="alterarModoEvento('classificatoria')" style="margin:0; flex:1 1 30%;">🏆 Só Classificatória</button>
+                <button class="${btnOlim}"  onclick="alterarModoEvento('olimpiadas')"     style="margin:0; flex:1 1 30%;">🏟️ Só Olimpíadas</button>
+                <button class="${btnLivre}" onclick="alterarModoEvento('livre')"          style="margin:0; flex:1 1 30%;">🌍 Modo Livre</button>
             </div>
             <div style="font-size:12px; color:var(--text-secondary); text-align:center; margin-bottom:18px;">
                 Modo ativo agora: <strong style="color:var(--neon-cyan);">${labelEvento}</strong>
             </div>
         `;
 
-        const bloqueadoPorOlimpiadas = (modoEvento === "olimpiadas");
+        const bloqueadoPorOlimpiadas = (modoEvento === "olimpiadas" || modoEvento === "livre");
         const rotulos = {
             "normal": "Normal (3 modalidades)",
             "2-5":    "Só 2-5",
