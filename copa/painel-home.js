@@ -2651,11 +2651,13 @@ function modalidadeClassificatoriaUnicaAtiva() {
         if (modoEventoAtual === "olimpiadas") {
             if (heroSub) heroSub.innerHTML = "Bem-vindo às <strong>Olimpíadas da Tabuada</strong>! Mostre sua velocidade e precisão nas Corridas.";
             renderizarRitmoCopa(null);
+            if (typeof renderizarModalidadesHome === "function") renderizarModalidadesHome(null);
             return;
         }
         if (modoEventoAtual === "livre") {
             if (heroSub) heroSub.innerHTML = "Bem-vindo à <strong>Arena Livre</strong>! Escolha qualquer um dos 3 eventos abaixo para jogar.";
             renderizarRitmoCopa(null);
+            if (typeof renderizarModalidadesHome === "function") renderizarModalidadesHome(null);
             return;
         }
 
@@ -3742,7 +3744,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
                 <div class="home-modalidades-card" style="text-align: center; padding: 22px;">
                     <div class="home-modalidades-titulo" style="justify-content: center; font-size: 18px; margin-bottom: 10px;">🏟️ Olimpíadas da Tabuada</div>
                     <p style="color: var(--text-secondary); margin-bottom: 18px; font-size: 13.5px; line-height: 1.5;">O foco agora é velocidade e precisão! Dispute as 6 provas, pontue no Quadro de Medalhas da sua turma e complete seu Álbum Olímpico.</p>
-                    <button type="button" class="botao-verde" style="width: 100%; padding: 16px; font-size: 16px; border-radius: 12px;" onclick="abrirCorrida()">
+<button type="button" class="botao-verde" style="width: 100%; padding: 16px; font-size: 16px; border-radius: 12px; background: linear-gradient(135deg, #047857 0%, #065f46 100%); color: #ffffff; box-shadow: 0 4px 0 #022c22;" onclick="abrirCorrida()">
                         🏁 Ir para a Pista de Corrida
                     </button>
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
@@ -3768,9 +3770,9 @@ function modalidadeClassificatoriaUnicaAtiva() {
                         <div class="home-modalidades-titulo" style="font-size: 16px; margin-bottom: 6px;">🏆 Copa Classificatória</div>
                         <p style="color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; line-height: 1.45;">Partidas oficiais de 20 perguntas com ranking por pontuação e velocidade.</p>
                         <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px;">
-                            <button type="button" class="botao-verde" style="margin:0; padding:10px 6px; font-size:12.5px;" onclick="jogarModalidadeHome('2-5')">📚 2-5</button>
-                            <button type="button" class="botao-verde" style="margin:0; padding:10px 6px; font-size:12.5px;" onclick="jogarModalidadeHome('6-9')">🎯 6-9</button>
-                            <button type="button" class="botao-verde" style="margin:0; padding:10px 6px; font-size:12.5px;" onclick="jogarModalidadeHome('0-10')">⭐ 1-10</button>
+                            <button type="button" class="botao-verde" style="margin:0; padding:10px 6px; font-size:12.5px; background:linear-gradient(135deg,#047857 0%,#065f46 100%); color:#ffffff; box-shadow:0 3px 0 #022c22;" onclick="jogarModalidadeHome('2-5')">📚 2-5</button>
+                            <button type="button" class="botao-verde" style="margin:0; padding:10px 6px; font-size:12.5px; background:linear-gradient(135deg,#047857 0%,#065f46 100%); color:#ffffff; box-shadow:0 3px 0 #022c22;" onclick="jogarModalidadeHome('6-9')">🎯 6-9</button>
+                            <button type="button" class="botao-verde" style="margin:0; padding:10px 6px; font-size:12.5px; background:linear-gradient(135deg,#047857 0%,#065f46 100%); color:#ffffff; box-shadow:0 3px 0 #022c22;" onclick="jogarModalidadeHome('0-10')">⭐ 1-10</button>
                         </div>
                         <button type="button" class="botao-secundario" style="width:100%; margin:10px 0 0; padding:10px; font-size:13px;" onclick="abrirMenuTreino('0-10')">🎯 Treinar para a Classificatória</button>
                     </div>
@@ -3778,7 +3780,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
                     <div class="home-modalidades-card" style="padding: 18px; border-left: 4px solid var(--neon-green);">
                         <div class="home-modalidades-titulo" style="font-size: 16px; margin-bottom: 6px;">🏟️ Olimpíadas da Tabuada</div>
                         <p style="color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; line-height: 1.45;">Corridas por Tempo (100m, 200m, 500m) e por Distância (Sprint 10, Meia 20, Ultra 50).</p>
-                        <button type="button" class="botao-verde" style="width:100%; margin:0; padding:13px; font-size:14.5px;" onclick="abrirCorrida()">🏁 Ir para a Pista de Corrida</button>
+                        <button type="button" class="botao-verde" style="width:100%; margin:0; padding:13px; font-size:14.5px; background:linear-gradient(135deg,#047857 0%,#065f46 100%); color:#ffffff; box-shadow:0 4px 0 #022c22;" onclick="abrirCorrida()">🏁 Ir para a Pista de Corrida</button>
                     </div>
 
                     <div class="home-modalidades-card" style="padding: 18px; border-left: 4px solid var(--neon-gold);">
