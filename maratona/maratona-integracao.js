@@ -76,7 +76,11 @@ const _MARATONA_MODULO_URL = (typeof document !== "undefined" && document.curren
         const ctnMapa = document.getElementById("mapa-home-container");
         const ctnStatusCopa = telaInicial.querySelector(".home-card:last-of-type");
 
-        if (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre") {
+        const modoAtual = (typeof obterModoEvento === "function")
+            ? await obterModoEvento()
+            : (typeof modoEventoAtual !== "undefined" ? modoEventoAtual : "classificatoria");
+
+        if (modoAtual === "livre") {
             if (ctnPosicoes) ctnPosicoes.style.display = "";
             if (ctnRitmo) ctnRitmo.style.display = "";
             if (ctnMeta) ctnMeta.style.display = "";
