@@ -2129,14 +2129,17 @@
 
     function atualizarHeaderModoEvento() {
         const elNome = document.getElementById("header-nome-evento");
+        const elTituloEtapa = document.getElementById("home-titulo-etapa");
         const tituloOriginal = "Copa da Tabuada CEIB 2026 · Etapa Classificatória";
         const tituloOlimpiadas = "Olimpíadas da Tabuada CEIB 2026";
 
         if (modoEventoAtual === "olimpiadas") {
             if (elNome) elNome.textContent = "Olimpíadas da Tabuada";
+            if (elTituloEtapa) elTituloEtapa.textContent = "🏟️ Etapa das Olimpíadas";
             document.title = tituloOlimpiadas;
         } else {
             if (elNome) elNome.textContent = "Copa da Tabuada";
+            if (elTituloEtapa) elTituloEtapa.textContent = "📅 Etapa Classificatória";
             document.title = tituloOriginal;
         }
     }
@@ -2193,8 +2196,8 @@
         if (novoModo !== "classificatoria" && novoModo !== "olimpiadas") return;
 
         let msg = "";
-        if (novoModo === "olimpiadas") {
-            msg = "🏟️ MUDAR PARA MODO OLIMPÍADAS\n\nO foco do app será as Corridas de Tabuada. O card 'Minhas Posições' será escondido da Home, o Hall da Fama e o Álbum esconderão as categorias de partidas de 20 perguntas.\n\n⚠️ O Modo Classificatória Única será desativado (volta para 'Normal').\n\nConfirmar?";
+       if (novoModo === "olimpiadas") {
+            msg = "🏟️ MUDAR PARA MODO OLIMPÍADAS\n\nO foco do app será 100% as Corridas de Tabuada, ativando o Hall da Fama Olímpico (com Quadro de Medalhas por Turma) e o Álbum Olímpico exclusivos.\n\n⚠️ O Modo Classificatória Única será desativado (volta para 'Normal').\n\nConfirmar?";
         } else if (novoModo === "classificatoria") {
             msg = "🏆 MUDAR PARA MODO SÓ CLASSIFICATÓRIA\n\nO foco do app voltará a ser as partidas oficiais de 20 perguntas. O menu de Corridas de Tabuada será DESATIVADO.\n\nConfirmar?";
         }
@@ -2219,6 +2222,7 @@
             notificar(`Modo alterado para: ${novoModo.toUpperCase()}`, "sucesso");
 
             hallFamaCache = null;
+            if (typeof _hallOlimpicoDadosCache !== "undefined") _hallOlimpicoDadosCache = null;
             albumSessaoCache = { chave: null, ts: 0, resultado: null };
             comparativoTurmaCache = null;
             _homeMapaCache = null;
@@ -3572,13 +3576,21 @@
 
         if (modoEventoAtual === "olimpiadas") {
             ctn.innerHTML = `
-                <div class="home-modalidades-card" style="text-align: center; padding: 24px;">
-                    <div class="home-modalidades-titulo" style="justify-content: center; font-size: 18px; margin-bottom: 12px;">🏟️ Olimpíadas da Tabuada</div>
-                    <p style="color: var(--text-secondary); margin-bottom: 20px; font-size: 14px;">O foco agora é a velocidade! Participe das corridas, conquiste medalhas e mostre quem é o mais rápido.</p>
-                    <button class="botao-verde" style="width: 100%; padding: 16px; font-size: 16px; border-radius: 12px;" onclick="abrirCorrida()">
-                        🏁 Ir para as Corridas
+                <div class="home-modalidades-card" style="text-align: center; padding: 22px;">
+                    <div class="home-modalidades-titulo" style="justify-content: center; font-size: 18px; margin-bottom: 10px;">🏟️ Olimpíadas da Tabuada</div>
+                    <p style="color: var(--text-secondary); margin-bottom: 18px; font-size: 13.5px; line-height: 1.5;">O foco agora é velocidade e precisão! Dispute as 6 provas, pontue no Quadro de Medalhas da sua turma e complete seu Álbum Olímpico.</p>
+                    <button type="button" class="botao-verde" style="width: 100%; padding: 16px; font-size: 16px; border-radius: 12px;" onclick="abrirCorrida()">
+                        🏁 Ir para a Pista de Corrida
                     </button>
-                    <button class="botao-secundario" style="width: 100%; margin-top: 12px; padding: 12px;" onclick="abrirMenuTreino('0-10')">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
+                        <button type="button" class="botao-secundario" style="margin: 0; padding: 11px 8px; font-size: 13px;" onclick="abrirHallDaFama()">
+                            🏟️ Hall Olímpico
+                        </button>
+                        <button type="button" class="botao-secundario" style="margin: 0; padding: 11px 8px; font-size: 13px;" onclick="abrirAlbum()">
+                            📖 Álbum Olímpico
+                        </button>
+                    </div>
+                    <button type="button" class="botao-secundario" style="width: 100%; margin-top: 10px; padding: 12px;" onclick="abrirMenuTreino('0-10')">
                         🎯 Treinar para as Olimpíadas
                     </button>
                 </div>
