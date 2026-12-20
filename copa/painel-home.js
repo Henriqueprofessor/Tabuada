@@ -2149,18 +2149,34 @@ function atualizarHeaderModoEvento() {
         }
     }
 
+   let _modoEventoCache = { valor: null, ts: 0 };
+    let _modoEventoInFlight = null;
+
     async function obterModoEvento(forcar = false) {
-        try {
-            const snap = await database.ref(CAMINHO_MODO_EVENTO).once("value");
-            const modo = snap.val() || "classificatoria";
-            modoEventoAtual = (modo === "olimpiadas" || modo === "livre") ? modo : "classificatoria";
-            atualizarHeaderModoEvento();
-            return modoEventoAtual;
-        } catch(e) {
-            console.warn("[Modo Evento] Falha ao ler, assumindo classificatoria:", e);
-            atualizarHeaderModoEvento();
-            return "classificatoria";
+        const agora = Date.now();
+        if (!forcar && _modoEventoCache.valor && (agora - _modoEventoCache.ts) < 10000) {
+            return _modoEventoCache.valor;
         }
+        if (!forcar && _modoEventoInFlight) {
+            return _modoEventoInFlight;
+        }
+        _modoEventoInFlight = (async () => {
+            try {
+                const snap = await database.ref(CAMINHO_MODO_EVENTO).once("value");
+                const modo = snap.val() || "classificatoria";
+                modoEventoAtual = (modo === "olimpiadas" || modo === "livre") ? modo : "classificatoria";
+                _modoEventoCache = { valor: modoEventoAtual, ts: Date.now() };
+                atualizarHeaderModoEvento();
+                return modoEventoAtual;
+            } catch(e) {
+                console.warn("[Modo Evento] Falha ao ler, assumindo classificatoria:", e);
+                atualizarHeaderModoEvento();
+                return "classificatoria";
+            } finally {
+                _modoEventoInFlight = null;
+            }
+        })();
+        return _modoEventoInFlight;
     }
 
     async function obterModoClassificatoria(forcar = false) {
@@ -2252,6 +2268,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
         try {
             await database.ref(CAMINHO_MODO_EVENTO).set(novoModo);
             modoEventoAtual = novoModo;
+            _modoEventoCache = { valor: novoModo, ts: Date.now() };
 
             if ((novoModo === "olimpiadas" || novoModo === "livre") && modoClassificatoriaAtual !== MODO_CLASSIFICATORIA_NORMAL) {
                 try {
@@ -2626,10 +2643,8 @@ function modalidadeClassificatoriaUnicaAtiva() {
             renderizarOfensivaHome(nome, turma);
         }
 
-        if (!nome || !turma) {
-            atualizarFraseHero(null);
-            renderizarRitmoCopa(null);
-            return;
+        if (typeof obterModoEvento === "function") {
+            await obterModoEvento();
         }
 
         const heroSub = document.getElementById("hero-sub-dinamica");
@@ -2644,6 +2659,11 @@ function modalidadeClassificatoriaUnicaAtiva() {
             return;
         }
 
+        if (!nome || !turma) {
+            atualizarFraseHero(null);
+            renderizarRitmoCopa(null);
+            return;
+        }
         const modUnica = (typeof modalidadeClassificatoriaUnicaAtiva === "function")
             ? modalidadeClassificatoriaUnicaAtiva() : null;
         
