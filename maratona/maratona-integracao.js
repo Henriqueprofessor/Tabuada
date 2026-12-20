@@ -64,19 +64,36 @@ const _MARATONA_MODULO_URL = (typeof document !== "undefined" && document.curren
         }
     }
 
-    async function injetarBotaoMaratonaNaHome() {
+   async function injetarBotaoMaratonaNaHome() {
         const telaInicial = document.getElementById("tela-inicial");
         if (!telaInicial) return;
         let container = document.getElementById("maratona-home-container");
         if (container) container.remove();
-        const eventoId = await verificarEventoMaratonaAtivo();
-        if (!eventoId) return;
 
         const ctnPosicoes = document.getElementById("acao-principal-container");
         const ctnRitmo = document.getElementById("ritmo-copa-container");
         const ctnMeta = document.getElementById("meta-pessoal-container");
         const ctnMapa = document.getElementById("mapa-home-container");
         const ctnStatusCopa = telaInicial.querySelector(".home-card:last-of-type");
+
+        if (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre") {
+            if (ctnPosicoes) ctnPosicoes.style.display = "";
+            if (ctnRitmo) ctnRitmo.style.display = "";
+            if (ctnMeta) ctnMeta.style.display = "";
+            if (ctnMapa) ctnMapa.style.display = "";
+            if (ctnStatusCopa) ctnStatusCopa.style.display = "";
+            return;
+        }
+
+        const eventoId = await verificarEventoMaratonaAtivo();
+        if (!eventoId) {
+            if (ctnPosicoes) ctnPosicoes.style.display = "";
+            if (ctnRitmo) ctnRitmo.style.display = "";
+            if (ctnMeta) ctnMeta.style.display = "";
+            if (ctnMapa) ctnMapa.style.display = "";
+            if (ctnStatusCopa) ctnStatusCopa.style.display = "";
+            return;
+        }
 
         if (ctnPosicoes) ctnPosicoes.style.display = "none";
         if (ctnRitmo) ctnRitmo.style.display = "none";
