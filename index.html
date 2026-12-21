@@ -64,7 +64,7 @@
     <!-- ▼ [P35] Preconnect: resolve DNS + TLS dos CDNs antes de precisar baixar -->
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link rel="dns-prefetch" href="https://copa-tabuada-ceib-default-rtdb.firebaseio.com">
+    <link rel="preconnect" href="https://classificatoria-copa-tabuada1-default-rtdb.firebaseio.com" crossorigin>
 <!-- ▲▲▲ FIM [01.05] -->
 
 <!-- ▼▼▼ [02] CSS da Copa e Olimpíadas (crítico + secundário não bloqueante) ─── -->
@@ -2433,6 +2433,11 @@ if (document.readyState === "loading") {
     const PREFIXO_LOCAL_OFENSIVA = "copaV2_ofensiva_";
     const PREFIXO_LEGADO_CORES = "ceib_cores_";
     const PREFIXO_LOCAL_OLIMP_HIST = "copa_olimp_hist_";
+    window._modoEventoPrefetch = (typeof fetch === "function" && firebaseConfig?.databaseURL)
+        ? fetch(`${firebaseConfig.databaseURL}/config/modo_evento.json`, { cache: "no-store" })
+            .then(r => (r && r.ok) ? r.json().then(val => ({ ok: true, val })) : null)
+            .catch(() => null)
+        : null;
     // ▲▲▲ FIM [05.02]
 
     // ▼▼▼ [05.03] Senhas e segurança ───────────────────────────────────────
