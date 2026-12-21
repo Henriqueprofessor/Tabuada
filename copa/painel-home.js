@@ -4048,7 +4048,8 @@ function modalidadeClassificatoriaUnicaAtiva() {
         abrirMenuTreino(modAlvo);
     }
 
-    async function abrirMenuTreino(mod = "0-10") {
+
+async function abrirMenuTreino(mod = "0-10") {
         const modal = document.getElementById("modal-menu-treino");
         const corpo = document.getElementById("menu-treino-corpo");
         const titulo = document.getElementById("menu-treino-titulo");
@@ -4059,69 +4060,191 @@ function modalidadeClassificatoriaUnicaAtiva() {
         const nomeAluno = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : "";
         const turmaAluno = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : "";
 
-        if (titulo) titulo.innerHTML = `🎯 Treinar · <small style="font-size:13px; font-weight:700; color:var(--text-muted);">${escaparHtml(nomeMod)}</small>`;
+        const ehModoOlimpiadas = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas");
 
-        corpo.innerHTML = `
-            <div class="menu-treino-secao">
-                <button type="button" class="menu-treino-recomendado" onclick="_acaoTreinoMenuInteligente('${modAlvo}')">
-                    <div class="menu-treino-recomendado-topo">
-                        <span class="menu-treino-recomendado-icone">🧠</span>
-                        <div>
-                            <div class="menu-treino-recomendado-titulo">Treino Inteligente</div>
-                            <div class="menu-treino-recomendado-sub">Focado nas operações que você mais precisa reforçar</div>
-                        </div>
-                    </div>
-                    <div class="menu-treino-pendentes" id="menu-treino-pendentes-texto">⏳ Calculando suas operações pendentes…</div>
-                    <div class="menu-treino-recomendado-cta">Começar Treino Inteligente →</div>
-                </button>
-            </div>
+        if (ehModoOlimpiadas) {
+            if (titulo) titulo.innerHTML = `🏃 Treino de Pista · <small style="font-size:13px; font-weight:700; color:var(--text-muted);">${escaparHtml(nomeMod)}</small>`;
 
-            <div class="menu-treino-secao" style="margin-top:14px;">
-                <div class="menu-treino-lista">
-                    <button type="button" class="menu-treino-modo" onclick="_acaoTreinoMenuLivre('${modAlvo}')">
-                        <span class="menu-treino-modo-icone">⏱️</span>
-                        <div class="menu-treino-modo-info">
-                            <span class="menu-treino-modo-nome">Treino Livre (Partida Completa)</span>
-                            <span class="menu-treino-modo-desc">20 perguntas com cronômetro sem valer ranking oficial</span>
-                            <span class="menu-treino-modo-exemplo">Ideal para simular o ritmo e a pressão da prova</span>
+            corpo.innerHTML = `
+                <div class="menu-treino-secao">
+                    <button type="button" class="menu-treino-recomendado" onclick="_acaoTreinoTiroCurto('${modAlvo}')">
+                        <div class="menu-treino-recomendado-topo">
+                            <span class="menu-treino-recomendado-icone">⚡</span>
+                            <div>
+                                <div class="menu-treino-recomendado-titulo">Tiro Curto (Reflexo Rápido)</div>
+                                <div class="menu-treino-recomendado-sub">15 contas contínuas sem tempo de eliminação</div>
+                            </div>
                         </div>
-                    </button>
-
-                    <button type="button" class="menu-treino-modo" onclick="_acaoTreinoMenuMapa('${modAlvo}')">
-                        <span class="menu-treino-modo-icone">🗺️</span>
-                        <div class="menu-treino-modo-info">
-                            <span class="menu-treino-modo-nome">Ver no Mapa de Tabuadas</span>
-                            <span class="menu-treino-modo-desc">Consulte as cores e o histórico de cada multiplicação</span>
-                            <span class="menu-treino-modo-exemplo">Verde = dominada · Amarelo/Vermelho = treinar</span>
-                        </div>
+                        <div class="menu-treino-pendentes">Calibre seu reflexo e tente responder abaixo de 2,0s por conta!</div>
+                        <div class="menu-treino-recomendado-cta">Começar Tiro Curto →</div>
                     </button>
                 </div>
-            </div>
-        `;
+
+                <div class="menu-treino-secao" style="margin-top:14px;">
+                    <div class="menu-treino-lista">
+                        <button type="button" class="menu-treino-modo" onclick="_acaoTreinoSimuladorLivre('${modAlvo}')">
+                            <span class="menu-treino-modo-icone">⏱️</span>
+                            <div class="menu-treino-modo-info">
+                                <span class="menu-treino-modo-nome">Simulador de Corrida Livre</span>
+                                <span class="menu-treino-modo-desc">Dispute qualquer distância em modo treino</span>
+                                <span class="menu-treino-modo-exemplo">Teste seu ritmo sem arriscar seu recorde oficial</span>
+                            </div>
+                        </button>
+
+                        <button type="button" class="menu-treino-modo" onclick="_acaoTreinoTropecosOlimpicos('${modAlvo}')">
+                            <span class="menu-treino-modo-icone">🔁</span>
+                            <div class="menu-treino-modo-info">
+                                <span class="menu-treino-modo-nome">Tropeços de Pista (Seus Erros)</span>
+                                <span class="menu-treino-modo-desc">Treine em velocidade as contas que te causaram punição</span>
+                                <span class="menu-treino-modo-exemplo">Elimine as falhas que custam medalhas nas corridas</span>
+                            </div>
+                        </button>
+
+                        <button type="button" class="menu-treino-modo" onclick="_acaoTreinoMenuInteligente('${modAlvo}')">
+                            <span class="menu-treino-modo-icone">🧠</span>
+                            <div class="menu-treino-modo-info">
+                                <span class="menu-treino-modo-nome">Treino Calmo (Com Pistas)</span>
+                                <span class="menu-treino-modo-desc">Sem cronômetro, com dicas de decomposição</span>
+                                <span class="menu-treino-modo-exemplo">Para estudar e memorizar com calma</span>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+            `;
+        } else {
+            if (titulo) titulo.innerHTML = `🎯 Treinar · <small style="font-size:13px; font-weight:700; color:var(--text-muted);">${escaparHtml(nomeMod)}</small>`;
+
+            corpo.innerHTML = `
+                <div class="menu-treino-secao">
+                    <button type="button" class="menu-treino-recomendado" onclick="_acaoTreinoMenuInteligente('${modAlvo}')">
+                        <div class="menu-treino-recomendado-topo">
+                            <span class="menu-treino-recomendado-icone">🧠</span>
+                            <div>
+                                <div class="menu-treino-recomendado-titulo">Treino Inteligente</div>
+                                <div class="menu-treino-recomendado-sub">Focado nas operações que você mais precisa reforçar</div>
+                            </div>
+                        </div>
+                        <div class="menu-treino-pendentes" id="menu-treino-pendentes-texto">⏳ Calculando suas operações pendentes…</div>
+                        <div class="menu-treino-recomendado-cta">Começar Treino Inteligente →</div>
+                    </button>
+                </div>
+
+                <div class="menu-treino-secao" style="margin-top:14px;">
+                    <div class="menu-treino-lista">
+                        <button type="button" class="menu-treino-modo" onclick="_acaoTreinoMenuLivre('${modAlvo}')">
+                            <span class="menu-treino-modo-icone">⏱️</span>
+                            <div class="menu-treino-modo-info">
+                                <span class="menu-treino-modo-nome">Treino Livre (Partida Completa)</span>
+                                <span class="menu-treino-modo-desc">20 perguntas com cronômetro sem valer ranking oficial</span>
+                                <span class="menu-treino-modo-exemplo">Ideal para simular o ritmo e a pressão da prova</span>
+                            </div>
+                        </button>
+
+                        <button type="button" class="menu-treino-modo" onclick="_acaoTreinoMenuMapa('${modAlvo}')">
+                            <span class="menu-treino-modo-icone">🗺️</span>
+                            <div class="menu-treino-modo-info">
+                                <span class="menu-treino-modo-nome">Ver no Mapa de Tabuadas</span>
+                                <span class="menu-treino-modo-desc">Consulte as cores e o histórico de cada multiplicação</span>
+                                <span class="menu-treino-modo-exemplo">Verde = dominada · Amarelo/Vermelho = treinar</span>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            if (nomeAluno && turmaAluno && typeof contarPendentesTreino === "function") {
+                contarPendentesTreino(nomeAluno, turmaAluno, modAlvo).then(res => {
+                    const pendEl = document.getElementById("menu-treino-pendentes-texto");
+                    if (!pendEl) return;
+                    if (res && res.pendentes > 0) {
+                        const plural = res.pendentes === 1 ? "operação pendente" : "operações pendentes";
+                        pendEl.textContent = `🎯 ${res.pendentes} ${plural} para você dominar nesta modalidade`;
+                    } else {
+                        pendEl.textContent = `✨ Você já domina todas as tabuadas desta modalidade!`;
+                    }
+                }).catch(() => {
+                    const pendEl = document.getElementById("menu-treino-pendentes-texto");
+                    if (pendEl) pendEl.textContent = `Pratique as multiplicações certas no seu ritmo`;
+                });
+            }
+        }
 
         modal.classList.remove("hidden");
-
-        if (nomeAluno && turmaAluno && typeof contarPendentesTreino === "function") {
-            contarPendentesTreino(nomeAluno, turmaAluno, modAlvo).then(res => {
-                const pendEl = document.getElementById("menu-treino-pendentes-texto");
-                if (!pendEl) return;
-                if (res && res.pendentes > 0) {
-                    const plural = res.pendentes === 1 ? "operação pendente" : "operações pendentes";
-                    pendEl.textContent = `🎯 ${res.pendentes} ${plural} para você dominar nesta modalidade`;
-                } else {
-                    pendEl.textContent = `✨ Você já domina todas as tabuadas desta modalidade!`;
-                }
-            }).catch(() => {
-                const pendEl = document.getElementById("menu-treino-pendentes-texto");
-                if (pendEl) pendEl.textContent = `Pratique as multiplicações certas no seu ritmo`;
-            });
-        }
     }
 
     function fecharMenuTreino(e) {
         if (e && e.target && e.target.closest && e.target.closest(".menu-treino-card") && !e.target.classList.contains("modal-close")) return;
         const modal = document.getElementById("modal-menu-treino");
         if (modal) modal.classList.add("hidden");
+    }
+
+    function _acaoTreinoTiroCurto(mod) {
+        fecharMenuTreino();
+        if (typeof iniciarCorrida === "function") {
+            iniciarCorrida("tiro_curto", mod, true);
+        }
+    }
+
+    function _acaoTreinoSimuladorLivre(mod) {
+        fecharMenuTreino();
+        const p = prompt(
+            "Escolha a prova para simular em Modo Treino (sem gravar no ranking):\n\n" +
+            "1 - 100m Tabuada (1 minuto)\n" +
+            "2 - Sprint 10 (10 contas)\n" +
+            "3 - Meia 20 (20 contas)\n" +
+            "4 - 200m Tabuada (2 minutos)\n" +
+            "5 - Ultra 50 (50 contas)\n" +
+            "6 - 500m Tabuada (5 minutos)",
+            "1"
+        );
+        if (!p) return;
+        const mapa = { "1": "100m", "2": "sprint_10", "3": "meia_20", "4": "200m", "5": "ultra_50", "6": "maratona" };
+        const distId = mapa[p.trim()] || "100m";
+        if (typeof iniciarCorrida === "function") {
+            iniciarCorrida(distId, mod, true);
+        }
+    }
+
+    async function _acaoTreinoTropecosOlimpicos(mod) {
+        fecharMenuTreino();
+        const nome = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : null;
+        const turma = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
+
+        let historico = [];
+        if (nome && turma && typeof _obterHistoricoCorridaLocal === "function") {
+            historico = _obterHistoricoCorridaLocal(nome, turma);
+        }
+
+        const opsErros = [];
+        (historico || []).forEach(corrida => {
+            if (Array.isArray(corrida.errosDetalhes)) {
+                corrida.errosDetalhes.forEach(err => {
+                    if (err && err.fA && err.fB) {
+                        const existe = opsErros.some(o => o.fA === err.fA && o.fB === err.fB);
+                        if (!existe) {
+                            opsErros.push({ fA: err.fA, fB: err.fB, produto: err.produto || (err.fA * err.fB) });
+                        }
+                    }
+                });
+            }
+        });
+
+        if (opsErros.length === 0) {
+            if (typeof notificar === "function") {
+                notificar("✨ Você não tem tropeços recentes! Iniciando Tiro Curto para calibrar o reflexo.", "sucesso", 4500);
+            }
+            if (typeof iniciarCorrida === "function") {
+                iniciarCorrida("tiro_curto", mod, true);
+            }
+            return;
+        }
+
+        if (typeof notificar === "function") {
+            notificar(`🎯 Treinando ${opsErros.length} conta(s) em que você tropeçou nas corridas!`, "info", 4000);
+        }
+        if (typeof iniciarCorrida === "function") {
+            iniciarCorrida("tropecos", mod, true, opsErros);
+        }
     }
 
     function _acaoTreinoMenuInteligente(mod) {
