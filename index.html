@@ -320,9 +320,11 @@
     </div>
     <!-- ▲▲▲ FIM [03.05] -->
 
-    <!-- ▼▼▼ [03.06] CADASTRO ─────────────────────────────────── -->
+<!-- ▼▼▼ [03.06] CADASTRO ─────────────────────────────────── -->
     <div id="tela-single" class="card hidden">
-        <h2 id="titulo-tela-single">🏆 Etapa Classificatória</h2>
+        <h2 id="titulo-tela-single">🪪 Identificação</h2>
+        <p class="subtitulo" id="subtitulo-tela-single" style="text-align:left; margin-top:-4px; margin-bottom:14px;">Preencha seu nome e sua turma uma única vez neste celular para participar de todas as competições e treinos.</p>
+
         <label for="nome-aluno">Nome completo (sem abreviações)</label>
         <input type="text" id="nome-aluno" placeholder="Ex: Maria Eduarda Silva" autocomplete="name">
         <p class="dica-nome">✍️ Escreva <strong>nome e sobrenome completos</strong>, com iniciais maiúsculas. Ex: <em>João Pedro Souza</em>.</p>
@@ -331,12 +333,12 @@
             O nome deve ser escrito <strong>por extenso, sem abreviações e sem apelidos</strong>.<br>
             ❌ Errado: <span class="exemplo">João P.</span> <span class="exemplo">M. Silva</span> <span class="exemplo">Jotinha</span><br>
             ✅ Correto: <span class="exemplo">João Pedro Souza</span> <span class="exemplo">Maria Eduarda Silva</span><br>
-            <span id="aviso-copa-desclassificacao" style="display:block;margin-top:6px;color:#991b1b;"><strong>🚨 Atenção:</strong> caso você se classifique com o nome abreviado ou fora do padrão, poderá ser <strong>desclassificado</strong> da Copa, pois o nome precisa conferir com a chamada oficial da turma.</span>
+            <span id="aviso-copa-desclassificacao" style="display:block;margin-top:6px;color:#991b1b;"><strong>🚨 Atenção:</strong> se o nome estiver abreviado ou fora do padrão, a participação poderá ser <strong>desclassificada</strong>, pois o nome precisa conferir com a chamada oficial da turma.</span>
         </div>
         <div class="aviso-vinculo" style="margin-top:10px;">
-            <span class="linha">📱 <strong>Jogue sempre no mesmo celular.</strong> Seu nome será vinculado a este aparelho.</span>
-            <span class="linha">⏱️ Se você trocar de celular e ficar <strong>2 dias sem acessar o app</strong>, poderá continuar automaticamente em outro aparelho.</span>
-            <span class="linha">💬 Bloqueado ou com problema? Use o botão <strong>Falar com o professor</strong> na tela inicial.</span>
+            <span class="linha">📱 <strong>Jogue sempre no mesmo celular.</strong> Seu nome ficará vinculado a este aparelho.</span>
+            <span class="linha">⏱️ Se trocar de celular e ficar <strong>2 dias sem acessar o app</strong>, o acesso será liberado automaticamente em outro aparelho.</span>
+            <span class="linha">💬 Bloqueado ou com algum problema? Use o botão <strong>Falar com o professor</strong> na tela inicial.</span>
         </div>
         <label for="turma-aluno">Turma</label>
         <select id="turma-aluno">
@@ -346,7 +348,7 @@
             <option value="2002">2002</option><option value="2003">2003</option><option value="3001">3001</option><option value="3002">3002</option>
         </select>
         
-        <div id="container-modalidade-single">
+        <div id="container-modalidade-single" class="hidden" style="display:none;">
             <label for="modalidade-tabuada">Modalidade</label>
             <select id="modalidade-tabuada">
                 <option value="2-5">Tabuadas do 2 ao 5</option>
@@ -356,7 +358,7 @@
         </div>
 
         <!-- ▼ NOVO: Consentimento LGPD ▼ -->
-        <div class="aviso-privacidade" style="margin-top: 12px; margin-bottom: 4px; background: rgba(34,211,238,0.08); border: 1px dashed rgba(34,211,238,0.3); border-radius: 10px; padding: 12px 14px; text-align: left;">
+        <div class="aviso-privacidade" style="margin-top: 12px; margin-bottom: 12px; background: rgba(34,211,238,0.08); border: 1px dashed rgba(34,211,238,0.3); border-radius: 10px; padding: 12px 14px; text-align: left;">
             <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; margin: 0;">
                 <input type="checkbox" id="aceite-lgpd" style="width: auto; margin-top: 3px; cursor: pointer;">
                 <span style="font-size: 12.5px; color: var(--text-secondary); line-height: 1.5;">
@@ -366,11 +368,9 @@
         </div>
         <!-- ▲ FIM NOVO ▲ -->
 
-        <div style="display: flex; gap: 10px;">
-            <button id="btn-single-classificatoria" onclick="registrarAluno(false)" class="botao-verde">🏆 Classificatória</button>
-            <button id="btn-single-treino" class="botao-treino" onclick="registrarAluno(true)">🎯 Modo Treino</button>
-        </div>
-        <button onclick="mostrarTela('tela-inicial')" class="botao-secundario" style="margin-top:10px;">⬅️ Voltar</button>
+        <button id="btn-single-classificatoria" onclick="registrarAluno(false)" class="botao-verde" style="width:100%;">✅ Salvar Cadastro e Continuar</button>
+        <button id="btn-single-treino" class="botao-treino hidden" style="display:none;" onclick="registrarAluno(true)">🎯 Modo Treino</button>
+        <button onclick="mostrarTela('tela-inicial')" class="botao-secundario" style="margin-top:10px;">🏠 Ir para a tela inicial</button>
     </div>
     <!-- ▲▲▲ FIM [03.06] -->
 
@@ -4601,8 +4601,9 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
         const elVMenu = document.getElementById("mais-versao-atual");
         if (elVMenu) elVMenu.textContent = "· v" + APP_VERSION;
 
-        atualizarAcessoSeConhecido();
-        mostrarTela("tela-inicial");
+       atualizarAcessoSeConhecido();
+        const temCadastroSalvo = Boolean(obterNomeSalvoAluno() && obterTurmaSalvaAluno());
+        mostrarTela(temCadastroSalvo ? "tela-inicial" : "tela-single");
 
         // Quebra inicializações secundárias em outro frame para manter TBT baixo
         setTimeout(() => {
