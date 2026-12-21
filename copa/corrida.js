@@ -255,7 +255,7 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
             cfgDistUsada.targetPerguntas = deckCustomizado.length;
         }
 
-        corridaEstado = {
+       corridaEstado = {
             distanciaId,
             distancia: cfgDistUsada,
             tipo: cfgDistUsada.tipo,
@@ -274,6 +274,7 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
             penaltyMs: 0,
             
             errosDetalhes: [],
+            historicoContas: [],
             deltasMapa: {},
 
             timerInicioMs: performance.now(),
@@ -432,9 +433,11 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
         const op = corridaEstado.perguntaAtual;
         if (!op) return;
 
-        const acertou = (valor === op.produto);
+       const acertou = (valor === op.produto);
         const tempoContaMs = Math.max(1, performance.now() - corridaEstado.tempoInicioConta);
         corridaEstado.totalRespondidas++;
+        if (!corridaEstado.historicoContas) corridaEstado.historicoContas = [];
+        corridaEstado.historicoContas.push({ fA: op.fA, fB: op.fB, produto: op.produto, respostaDada: valor, acertou, tempoMs: tempoContaMs });
 
         btn.disabled = true;
         document.querySelectorAll("#corrida-opcoes .corrida-opcao").forEach(b => { b.disabled = true; });
@@ -526,7 +529,7 @@ async function finalizarCorrida(motivo) {
         const tempoMedioMs = total > 0 ? (totalMs / total) : 0;
         const elegivel = precisao >= 0.80 && total > 0;
 
-        const resultado = {
+       const resultado = {
             nome: _nome, turma: _turma, modalidade: _modalidade,
             distanciaId: corridaEstado.distanciaId,
             distanciaLabel: corridaEstado.distancia.label,
@@ -540,6 +543,7 @@ async function finalizarCorrida(motivo) {
             penaltyMs: penaltyMs,
             data: new Date().toISOString(),
             elegivel, motivo,
+            historicoContas: Array.isArray(corridaEstado.historicoContas) ? corridaEstado.historicoContas.slice() : [],
             _ehNovoRecorde: false
         };
 
@@ -863,7 +867,7 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
     // Alias de compatibilidade caso outro trecho do código chame pelo nome alternativo
     window._renderizarRankingCorrida = _renderRankingCorrida;
 
-    function _renderizarResultadoCorrida(resultado) {
+ function _renderizarResultadoCorrida(resultado) {
         const emojiEl   = document.getElementById("corrida-resultado-emoji");
         const tituloEl  = document.getElementById("corrida-resultado-titulo");
         const subEl     = document.getElementById("corrida-resultado-sub");
@@ -876,24 +880,41 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
         const precisaoPct = Math.round((resultado.precisao || 0) * 100);
         const tempoMedioSeg = resultado.tempoMedioMs ? (resultado.tempoMedioMs / 1000) : 0;
         const tempoTotalSeg = resultado.tempoTotalMs ? (resultado.tempoTotalMs / 1000) : 0;
+        const ehTreino = !!resultado.isTreino;
 
         let emoji = "💪";
-        let titulo = "Corrida encerrada";
-        let sub = resultado.elegivel
-            ? "⏳ Calculando sua posição no ranking…"
-            : (resultado.motivo === "erros"
-                ? `Limite de ${resultado.erros} erros atingido · Precisão: ${precisaoPct}% (mín. 80% p/ ranking).`
-                : `Precisão de ${precisaoPct}% — faltou atingir 80% para entrar no ranking.`);
+        let titulo = ehTreino ? "🎯 Treino de Pista Concluído!" : "Corrida encerrada";
+        let sub = "";
 
-        if (resultado.tipo === "distancia") {
-            titulo = "Distância concluída!";
-            if (resultado.elegivel) sub = `⏱️ ${tempoTotalSeg.toFixed(2)}s · Calculando sua posição no ranking…`;
-        } else if (resultado.erros === 0 && resultado.motivo === "tempo" && resultado.totalRespondidas > 0) {
-            emoji = "🏆";
-            titulo = "Corrida perfeita!";
-        } else if (resultado.precisao >= 0.80) {
-            emoji = "🌟";
-            titulo = "Boa corrida!";
+        if (ehTreino) {
+            if (tempoMedioSeg < 1.50) {
+                emoji = "⚡";
+                sub = `Ritmo de Ouro (${tempoMedioSeg.toFixed(2)}s/conta)! Reflexo extraordinário para o pódio.`;
+            } else if (tempoMedioSeg <= 2.00) {
+                emoji = "🥇";
+                sub = `Meta Batida (${tempoMedioSeg.toFixed(2)}s/conta)! Seu reflexo está calibrado para as corridas.`;
+            } else {
+                emoji = "🥈";
+                const diff = (tempoMedioSeg - 2.00).toFixed(2);
+                sub = `Quase lá (${tempoMedioSeg.toFixed(2)}s/conta)! Faltam apenas +${diff}s para a meta < 2,00s.`;
+            }
+        } else {
+            sub = resultado.elegivel
+                ? "⏳ Calculando sua posição no ranking…"
+                : (resultado.motivo === "erros"
+                    ? `Limite de ${resultado.erros} erros atingido · Precisão: ${precisaoPct}% (mín. 80% p/ ranking).`
+                    : `Precisão de ${precisaoPct}% — faltou atingir 80% para entrar no ranking.`);
+
+            if (resultado.tipo === "distancia") {
+                titulo = "Distância concluída!";
+                if (resultado.elegivel) sub = `⏱️ ${tempoTotalSeg.toFixed(2)}s · Calculando sua posição no ranking…`;
+            } else if (resultado.erros === 0 && resultado.motivo === "tempo" && resultado.totalRespondidas > 0) {
+                emoji = "🏆";
+                titulo = "Corrida perfeita!";
+            } else if (resultado.precisao >= 0.80) {
+                emoji = "🌟";
+                titulo = "Boa corrida!";
+            }
         }
 
         if (emojiEl) emojiEl.textContent = emoji;
@@ -914,25 +935,57 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
         }
 
         if (elegEl) {
-            if (resultado.elegivel) {
-                elegEl.innerHTML = `
-                    <div class="corrida-eleg-card eleg">
-                        <span class="corrida-eleg-icone" aria-hidden="true">🏅</span>
-                        <div>
-                            <div class="corrida-eleg-titulo">Elegível para o ranking!</div>
-                            <p class="corrida-eleg-desc">Sua precisão (${precisaoPct}%) atingiu o mínimo de 80%. Sua corrida foi registrada.</p>
-                        </div>
-                    </div>`;
+            if (ehTreino) {
+                if (tempoMedioSeg <= 2.00 && precisaoPct >= 80) {
+                    elegEl.innerHTML = `
+                        <div class="corrida-eleg-card eleg">
+                            <span class="corrida-eleg-icone" aria-hidden="true">🎯</span>
+                            <div>
+                                <div class="corrida-eleg-titulo">Meta de Reflexo Atingida! (${tempoMedioSeg.toFixed(2)}s/conta)</div>
+                                <p class="corrida-eleg-desc">Sua velocidade média ficou abaixo de 2,00s com <strong>${precisaoPct}% de precisão</strong>. Você está pronto(a) para disputar o ranking oficial!</p>
+                            </div>
+                        </div>`;
+                } else if (precisaoPct < 80) {
+                    elegEl.innerHTML = `
+                        <div class="corrida-eleg-card ineleg">
+                            <span class="corrida-eleg-icone" aria-hidden="true">🎯</span>
+                            <div>
+                                <div class="corrida-eleg-titulo">Atenção à Precisão (${precisaoPct}%)</div>
+                                <p class="corrida-eleg-desc">Nas provas oficiais é exigido no mínimo <strong>80% de precisão</strong> para entrar no ranking. Diminua um pouco o ritmo para garantir os acertos!</p>
+                            </div>
+                        </div>`;
+                } else {
+                    const diff = (tempoMedioSeg - 2.00).toFixed(2);
+                    elegEl.innerHTML = `
+                        <div class="corrida-eleg-card ineleg" style="border-color:#fbbf24; background:rgba(251,191,36,0.1);">
+                            <span class="corrida-eleg-icone" aria-hidden="true">⚡</span>
+                            <div>
+                                <div class="corrida-eleg-titulo" style="color:#fde047;">Calibragem de Reflexo: Quase lá!</div>
+                                <p class="corrida-eleg-desc">Seu ritmo médio foi de <strong>${tempoMedioSeg.toFixed(2)}s</strong>. Faltam apenas <strong>+${diff}s</strong> para romper os 2,00s. Veja abaixo as contas que te atrasaram!</p>
+                            </div>
+                        </div>`;
+                }
             } else {
-                const faltam = Math.max(0, 80 - precisaoPct);
-                elegEl.innerHTML = `
-                    <div class="corrida-eleg-card ineleg">
-                        <span class="corrida-eleg-icone" aria-hidden="true">🎯</span>
-                        <div>
-                            <div class="corrida-eleg-titulo">Ainda não elegível para o ranking</div>
-                            <p class="corrida-eleg-desc">Sua precisão foi de <strong>${precisaoPct}%</strong>. Faltaram <strong>${faltam} pontos percentuais</strong> para o mínimo de 80%. Sua corrida contou para o mapa e certificados.</p>
-                        </div>
-                    </div>`;
+                if (resultado.elegivel) {
+                    elegEl.innerHTML = `
+                        <div class="corrida-eleg-card eleg">
+                            <span class="corrida-eleg-icone" aria-hidden="true">🏅</span>
+                            <div>
+                                <div class="corrida-eleg-titulo">Elegível para o ranking!</div>
+                                <p class="corrida-eleg-desc">Sua precisão (${precisaoPct}%) atingiu o mínimo de 80%. Sua corrida foi registrada.</p>
+                            </div>
+                        </div>`;
+                } else {
+                    const faltam = Math.max(0, 80 - precisaoPct);
+                    elegEl.innerHTML = `
+                        <div class="corrida-eleg-card ineleg">
+                            <span class="corrida-eleg-icone" aria-hidden="true">🎯</span>
+                            <div>
+                                <div class="corrida-eleg-titulo">Ainda não elegível para o ranking</div>
+                                <p class="corrida-eleg-desc">Sua precisão foi de <strong>${precisaoPct}%</strong>. Faltaram <strong>${faltam} pontos percentuais</strong> para o mínimo de 80%. Sua corrida contou para o mapa e certificados.</p>
+                            </div>
+                        </div>`;
+                }
             }
         }
     }
@@ -941,29 +994,53 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
         const container = document.getElementById("corrida-revisao-container");
         if (!container) return;
 
+        let errosHtml = "";
         if (!corridaEstado || !corridaEstado.errosDetalhes || corridaEstado.errosDetalhes.length === 0) {
-            container.innerHTML = `
+            errosHtml = `
                 <div class="corrida-revisao-titulo">🔁 Revisão de erros</div>
                 <div class="corrida-revisao-vazio">✨ Nenhum erro nesta corrida!</div>`;
-            return;
+        } else {
+            const itens = corridaEstado.errosDetalhes.slice(0, 12).map(e => `
+                <div class="corrida-revisao-item">
+                    <span class="corrida-revisao-op">${e.fA} × ${e.fB}</span>
+                    <span class="corrida-revisao-sua">${e.respostaDada}</span>
+                    <span class="corrida-revisao-certa">${e.produto}</span>
+                </div>
+            `).join("");
+            const extra = corridaEstado.errosDetalhes.length > 12 ? `<div class="corrida-revisao-vazio" style="padding-top:6px;">…e mais ${corridaEstado.errosDetalhes.length - 12} erro(s).</div>` : "";
+            errosHtml = `
+                <div class="corrida-revisao-titulo">🔁 Revisão de erros <small style="font-weight:700;color:var(--text-muted);text-transform:none;font-size:10.5px;letter-spacing:0;">sua resposta · resposta certa</small></div>
+                <div class="corrida-revisao-lista">${itens}</div>
+                ${extra}`;
         }
 
-        const itens = corridaEstado.errosDetalhes.slice(0, 12).map(e => `
-            <div class="corrida-revisao-item">
-                <span class="corrida-revisao-op">${e.fA} × ${e.fB}</span>
-                <span class="corrida-revisao-sua">${e.respostaDada}</span>
-                <span class="corrida-revisao-certa">${e.produto}</span>
-            </div>
-        `).join("");
+        let lentasHtml = "";
+        if (resultado.isTreino && Array.isArray(resultado.historicoContas) && resultado.historicoContas.length > 0) {
+            const ordenadas = resultado.historicoContas.slice().sort((a, b) => (b.tempoMs || 0) - (a.tempoMs || 0));
+            const topLentas = ordenadas.slice(0, 3);
+            const itensLentas = topLentas.map(c => {
+                const seg = (c.tempoMs / 1000).toFixed(2);
+                const lenta = c.tempoMs >= 2000;
+                return `
+                    <div class="corrida-revisao-item" style="border-left: 3px solid ${lenta ? '#ef4444' : '#fbbf24'};">
+                        <span class="corrida-revisao-op">${c.fA} × ${c.fB} = ${c.produto}</span>
+                        <span class="corrida-revisao-sua" style="color:${lenta ? '#fca5a5' : '#fde047'}; font-weight:800;">⏱️ ${seg}s</span>
+                        <span class="corrida-revisao-certa" style="color:${c.acertou ? '#6ee7b7' : '#ef4444'}; font-size:11px;">${c.acertou ? '✅ Acertou' : '❌ Errou'}</span>
+                    </div>`;
+            }).join("");
 
-        const extra = corridaEstado.errosDetalhes.length > 12 ? `<div class="corrida-revisao-vazio" style="padding-top:6px;">…e mais ${corridaEstado.errosDetalhes.length - 12} erro(s).</div>` : "";
+            lentasHtml = `
+                <div style="margin-top:16px;">
+                    <div class="corrida-revisao-titulo" style="color:var(--neon-gold);">
+                        <span>⏳ Onde você perdeu tempo (As 3 contas mais demoradas)</span>
+                        <small style="font-weight:700;color:var(--text-muted);text-transform:none;font-size:10.5px;">foco para a próxima tentativa</small>
+                    </div>
+                    <div class="corrida-revisao-lista">${itensLentas}</div>
+                </div>`;
+        }
 
-        container.innerHTML = `
-            <div class="corrida-revisao-titulo">🔁 Revisão de erros <small style="font-weight:700;color:var(--text-muted);text-transform:none;font-size:10.5px;letter-spacing:0;">sua resposta · resposta certa</small></div>
-            <div class="corrida-revisao-lista">${itens}</div>
-            ${extra}`;
+        container.innerHTML = errosHtml + lentasHtml;
     }
-
     function novaCorridaResultado() {
         if (corridaEstado && corridaEstado.timerIntervalId) clearInterval(corridaEstado.timerIntervalId);
         const modAntiga = corridaEstado?.modalidade || "0-10";
