@@ -4035,15 +4035,141 @@ function modalidadeClassificatoriaUnicaAtiva() {
         await registrarAluno(false);
     }
 
-    async function treinarModalidadeHome(mod) {
-        if (!MODALIDADES[mod]) return;
+   async function treinarModalidadeHome(mod) {
+        const modAlvo = (mod && typeof MODALIDADES !== "undefined" && MODALIDADES[mod]) ? mod : "0-10";
         const selMod = document.getElementById("modalidade-tabuada");
-        if (selMod) selMod.value = mod;
-        const nome  = obterNomeSalvoAluno();
-        const turma = obterTurmaSalvaAluno();
-        if (!nome || !turma) { mostrarTela("tela-single"); return; }
-        abrirMenuTreino(mod);
+        if (selMod) selMod.value = modAlvo;
+        const nome  = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : null;
+        const turma = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
+        if (!nome || !turma) {
+            if (typeof mostrarTela === "function") mostrarTela("tela-single");
+            return;
+        }
+        abrirMenuTreino(modAlvo);
     }
+
+    async function abrirMenuTreino(mod = "0-10") {
+        const modal = document.getElementById("modal-menu-treino");
+        const corpo = document.getElementById("menu-treino-corpo");
+        const titulo = document.getElementById("menu-treino-titulo");
+        if (!modal || !corpo) return;
+
+        const modAlvo = (mod && typeof MODALIDADES !== "undefined" && MODALIDADES[mod]) ? mod : "0-10";
+        const nomeMod = (typeof MODALIDADES !== "undefined" && MODALIDADES[modAlvo]) ? MODALIDADES[modAlvo].nome : "Tabuada";
+        const nomeAluno = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : "";
+        const turmaAluno = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : "";
+
+        if (titulo) titulo.innerHTML = `🎯 Treinar · <small style="font-size:13px; font-weight:700; color:var(--text-muted);">${escaparHtml(nomeMod)}</small>`;
+
+        corpo.innerHTML = `
+            <div class="menu-treino-secao">
+                <button type="button" class="menu-treino-recomendado" onclick="_acaoTreinoMenuInteligente('${modAlvo}')">
+                    <div class="menu-treino-recomendado-topo">
+                        <span class="menu-treino-recomendado-icone">🧠</span>
+                        <div>
+                            <div class="menu-treino-recomendado-titulo">Treino Inteligente</div>
+                            <div class="menu-treino-recomendado-sub">Focado nas operações que você mais precisa reforçar</div>
+                        </div>
+                    </div>
+                    <div class="menu-treino-pendentes" id="menu-treino-pendentes-texto">⏳ Calculando suas operações pendentes…</div>
+                    <div class="menu-treino-recomendado-cta">Começar Treino Inteligente →</div>
+                </button>
+            </div>
+
+            <div class="menu-treino-secao" style="margin-top:14px;">
+                <div class="menu-treino-lista">
+                    <button type="button" class="menu-treino-modo" onclick="_acaoTreinoMenuLivre('${modAlvo}')">
+                        <span class="menu-treino-modo-icone">⏱️</span>
+                        <div class="menu-treino-modo-info">
+                            <span class="menu-treino-modo-nome">Treino Livre (Partida Completa)</span>
+                            <span class="menu-treino-modo-desc">20 perguntas com cronômetro sem valer ranking oficial</span>
+                            <span class="menu-treino-modo-exemplo">Ideal para simular o ritmo e a pressão da prova</span>
+                        </div>
+                    </button>
+
+                    <button type="button" class="menu-treino-modo" onclick="_acaoTreinoMenuMapa('${modAlvo}')">
+                        <span class="menu-treino-modo-icone">🗺️</span>
+                        <div class="menu-treino-modo-info">
+                            <span class="menu-treino-modo-nome">Ver no Mapa de Tabuadas</span>
+                            <span class="menu-treino-modo-desc">Consulte as cores e o histórico de cada multiplicação</span>
+                            <span class="menu-treino-modo-exemplo">Verde = dominada · Amarelo/Vermelho = treinar</span>
+                        </div>
+                    </button>
+                </div>
+            </div>
+        `;
+
+        modal.classList.remove("hidden");
+
+        if (nomeAluno && turmaAluno && typeof contarPendentesTreino === "function") {
+            contarPendentesTreino(nomeAluno, turmaAluno, modAlvo).then(res => {
+                const pendEl = document.getElementById("menu-treino-pendentes-texto");
+                if (!pendEl) return;
+                if (res && res.pendentes > 0) {
+                    const plural = res.pendentes === 1 ? "operação pendente" : "operações pendentes";
+                    pendEl.textContent = `🎯 ${res.pendentes} ${plural} para você dominar nesta modalidade`;
+                } else {
+                    pendEl.textContent = `✨ Você já domina todas as tabuadas desta modalidade!`;
+                }
+            }).catch(() => {
+                const pendEl = document.getElementById("menu-treino-pendentes-texto");
+                if (pendEl) pendEl.textContent = `Pratique as multiplicações certas no seu ritmo`;
+            });
+        }
+    }
+
+    function fecharMenuTreino(e) {
+        if (e && e.target && e.target.closest && e.target.closest(".menu-treino-card") && !e.target.classList.contains("modal-close")) return;
+        const modal = document.getElementById("modal-menu-treino");
+        if (modal) modal.classList.add("hidden");
+    }
+
+    function _acaoTreinoMenuInteligente(mod) {
+        fecharMenuTreino();
+        if (typeof iniciarTreinoInteligenteParaMod === "function") {
+            iniciarTreinoInteligenteParaMod(mod);
+        } else if (typeof iniciarTreinoInteligenteDaHome === "function") {
+            iniciarTreinoInteligenteDaHome(mod);
+        } else if (typeof iniciarTreinoInteligente === "function") {
+            modalidadeAtual = mod;
+            iniciarTreinoInteligente();
+        }
+    }
+
+    function _acaoTreinoMenuLivre(mod) {
+        fecharMenuTreino();
+        const nome  = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : null;
+        const turma = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
+        if (!nome || !turma) {
+            if (typeof mostrarTela === "function") mostrarTela("tela-single");
+            return;
+        }
+        alunoAtual = nome;
+        turmaAtual = turma;
+        modalidadeAtual = mod;
+        modoTreino = true;
+        treinoAnonimo = false;
+        treinoFocoOperacoes = null;
+        treinoListaInteligente = null;
+        treinoFocoAbsoluto = null;
+        if (typeof iniciarPartidaTreino === "function") {
+            iniciarPartidaTreino();
+        }
+    }
+
+    function _acaoTreinoMenuMapa(mod) {
+        fecharMenuTreino();
+        if (typeof abrirMapaCompleto === "function") {
+            abrirMapaCompleto().then(() => {
+                if (typeof trocarModMapaCompleto === "function") trocarModMapaCompleto(mod);
+            }).catch(() => {});
+        } else if (typeof irParaMapaCompleto === "function") {
+            irParaMapaCompleto();
+        }
+    }
+
+    window.abrirMenuTreino = abrirMenuTreino;
+    window.fecharMenuTreino = fecharMenuTreino;
 
     // ▲▲▲ FIM [18.09]
 
