@@ -1,22 +1,104 @@
 /**
  * maratona/maratona.js
  * Copa da Tabuada CEIB 2026 · Módulo "Maratona com Barreiras"
- * Versão do módulo: 1.0.4 (Correção Crítica de Progresso de Blocos)
+ * Versão do módulo: 1.1.0 (Modalidades 2-5, 6-9 e 2-9)
  */
 
 // ▼▼▼ [M.01] Núcleo: constantes, helpers, validação ─────────────── INÍCIO ───
 
 const MODULO_NOME = "Maratona com Barreiras";
-const MODULO_VERSAO = "1.0.4";
+const MODULO_VERSAO = "1.1.0";
 
-const BLOCO_FATORES = [2, 3, 4, 5];
 const MULTIPLICADORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const TOTAL_BLOCOS = 4;
-const PERGUNTAS_POR_BLOCO = 10;
-const TOTAL_PERGUNTAS = TOTAL_BLOCOS * PERGUNTAS_POR_BLOCO;
+const PERGUNTAS_POR_BLOCO_PADRAO = 10;
 
+const MARATONA_MODALIDADES = {
+    "2-5": {
+        id: "2-5",
+        nome: "Tabuadas de 2 a 5",
+        nomeCurto: "2 a 5",
+        icone: "🔢",
+        badge: "Clássica",
+        descricao: "4 blocos · 40 perguntas (fatores 2, 3, 4 e 5).",
+        fatores: [2, 3, 4, 5],
+        blocos: [
+            { id: "b1", numero: 1, fatores: [2], rotulo: "Tabuada do 2", rotuloCurto: "Tab 2" },
+            { id: "b2", numero: 2, fatores: [3], rotulo: "Tabuada do 3", rotuloCurto: "Tab 3" },
+            { id: "b3", numero: 3, fatores: [4], rotulo: "Tabuada do 4", rotuloCurto: "Tab 4" },
+            { id: "b4", numero: 4, fatores: [5], rotulo: "Tabuada do 5", rotuloCurto: "Tab 5" }
+        ],
+        perguntasPorBloco: 10,
+        totalPerguntas: 40,
+        distratoresMax: 60
+    },
+    "6-9": {
+        id: "6-9",
+        nome: "Tabuadas de 6 a 9",
+        nomeCurto: "6 a 9",
+        icone: "🔥",
+        badge: "Avançada",
+        descricao: "4 blocos · 40 perguntas (fatores 6, 7, 8 e 9).",
+        fatores: [6, 7, 8, 9],
+        blocos: [
+            { id: "b1", numero: 1, fatores: [6], rotulo: "Tabuada do 6", rotuloCurto: "Tab 6" },
+            { id: "b2", numero: 2, fatores: [7], rotulo: "Tabuada do 7", rotuloCurto: "Tab 7" },
+            { id: "b3", numero: 3, fatores: [8], rotulo: "Tabuada do 8", rotuloCurto: "Tab 8" },
+            { id: "b4", numero: 4, fatores: [9], rotulo: "Tabuada do 9", rotuloCurto: "Tab 9" }
+        ],
+        perguntasPorBloco: 10,
+        totalPerguntas: 40,
+        distratoresMax: 100
+    },
+    "2-9": {
+        id: "2-9",
+        nome: "Tabuadas de 2 a 9",
+        nomeCurto: "2 a 9",
+        icone: "🏆",
+        badge: "Completa",
+        descricao: "4 blocos progressivos · 80 perguntas (B1: 2-3, B2: 4-5, B3: 6-7, B4: 8-9).",
+        fatores: [2, 3, 4, 5, 6, 7, 8, 9],
+        blocos: [
+            { id: "b1", numero: 1, fatores: [2, 3], rotulo: "Tabuadas do 2 e 3", rotuloCurto: "Tab 2-3" },
+            { id: "b2", numero: 2, fatores: [4, 5], rotulo: "Tabuadas do 4 e 5", rotuloCurto: "Tab 4-5" },
+            { id: "b3", numero: 3, fatores: [6, 7], rotulo: "Tabuadas do 6 e 7", rotuloCurto: "Tab 6-7" },
+            { id: "b4", numero: 4, fatores: [8, 9], rotulo: "Tabuadas do 8 e 9", rotuloCurto: "Tab 8-9" }
+        ],
+        perguntasPorBloco: 20,
+        totalPerguntas: 80,
+        distratoresMax: 100
+    }
+};
+
+const MARATONA_ORDEM_MODALIDADES = ["2-5", "6-9", "2-9"];
 const DISTRATORES_MIN = 1;
-const DISTRATORES_MAX = 50;
+
+function _normalizarModalidadeMaratona(mod) {
+    if (typeof mod === "string" && MARATONA_MODALIDADES[mod]) return mod;
+    return "2-5";
+}
+
+function _obterConfigModalidade(mod) {
+    return MARATONA_MODALIDADES[_normalizarModalidadeMaratona(mod)];
+}
+
+function _obterListaModalidadesPermitidas(lista) {
+    if (Array.isArray(lista) && lista.length > 0) {
+        const filtradas = lista.filter(m => MARATONA_MODALIDADES[m]);
+        if (filtradas.length > 0) {
+            return MARATONA_ORDEM_MODALIDADES.filter(m => filtradas.includes(m));
+        }
+    }
+    return ["2-5"];
+}
+
+function _baseDadosModalidade(eventoId, mod) {
+    const modNorm = _normalizarModalidadeMaratona(mod);
+    if (modNorm === "2-5") {
+        return `copa_maratona/eventos/${eventoId}`;
+    }
+    return `copa_maratona/eventos/${eventoId}/porModalidade/${modNorm}`;
+}
 
 const _cssPromise = { p: null };
 
@@ -79,8 +161,15 @@ function _validarOpts(opts) {
     if (typeof opts.eventoId !== "string" || !opts.eventoId.trim()) {
         throw new Error("opts.eventoId é obrigatório (string não vazia).");
     }
+    const modalidadesPermitidas = _obterListaModalidadesPermitidas(opts.modalidadesPermitidas);
+    const modPadrao = (typeof opts.modalidade === "string" && modalidadesPermitidas.includes(opts.modalidade))
+        ? opts.modalidade
+        : modalidadesPermitidas[0];
+
     return {
         eventoId: opts.eventoId.trim(),
+        modalidadeInicial: modPadrao,
+        modalidadesPermitidas: modalidadesPermitidas,
         onSair: typeof opts.onSair === "function" ? opts.onSair : null,
         onFinalizar: typeof opts.onFinalizar === "function" ? opts.onFinalizar : null,
         onVerRanking: typeof opts.onVerRanking === "function" ? opts.onVerRanking : null
@@ -104,14 +193,24 @@ function _criarTimerRegistry() {
 // ▲▲▲ FIM [M.01]
 
 
-// ▼▼▼ [M.02] Gerador de deck sequencial (2x1 → 5x10) ────────────── INÍCIO ───
-function _gerarDeckSequencial() {
+// ▼▼▼ [M.02] Gerador de deck sequencial por modalidade ─────────────── INÍCIO ───
+function _gerarDeckSequencial(modalidadeId = "2-5") {
+    const cfg = _obterConfigModalidade(modalidadeId);
     const deck = [];
-    for (let b = 0; b < TOTAL_BLOCOS; b++) {
-        const fA = BLOCO_FATORES[b];
-        for (let i = 0; i < PERGUNTAS_POR_BLOCO; i++) {
-            const fB = MULTIPLICADORES[i];
-            deck.push({ bloco: b, indiceNoBloco: i, fA: fA, fB: fB, resposta: fA * fB });
+    for (let b = 0; b < cfg.blocos.length; b++) {
+        const blocoInfo = cfg.blocos[b];
+        let indiceNoBloco = 0;
+        for (const fA of blocoInfo.fatores) {
+            for (const fB of MULTIPLICADORES) {
+                deck.push({
+                    bloco: b,
+                    indiceNoBloco: indiceNoBloco,
+                    fA: fA,
+                    fB: fB,
+                    resposta: fA * fB
+                });
+                indiceNoBloco++;
+            }
         }
     }
     return deck;
@@ -120,12 +219,13 @@ function _gerarDeckSequencial() {
 
 
 // ▼▼▼ [M.03] Distratores inteligentes (P1/P2/P3) ────────────────── INÍCIO ───
-function _gerarDistratores(fA, fB, resposta, quantidade = 3) {
+function _gerarDistratores(fA, fB, resposta, quantidade = 3, distratoresMax = 100) {
+    const limiteMax = Math.max(distratoresMax || 60, resposta + 15);
     const candidatos = [];
     const push = (valor, prioridade) => {
         const v = Math.round(valor);
         if (!Number.isFinite(v)) return;
-        if (v < DISTRATORES_MIN || v > DISTRATORES_MAX) return;
+        if (v < DISTRATORES_MIN || v > limiteMax) return;
         if (v === resposta) return;
         if (candidatos.some(c => c.valor === v)) return;
         candidatos.push({ valor: v, prioridade });
@@ -161,7 +261,7 @@ function _gerarDistratores(fA, fB, resposta, quantidade = 3) {
     while (escolhidos.length < quantidade && tentativas < 100) {
         tentativas++;
         const delta = Math.floor(Math.random() * 20) - 10;
-        const v = Math.max(DISTRATORES_MIN, Math.min(DISTRATORES_MAX, resposta + delta));
+        const v = Math.max(DISTRATORES_MIN, Math.min(limiteMax, resposta + delta));
         if (v !== resposta && !escolhidos.some(e => e.valor === v)) escolhidos.push({ valor: v, prioridade: 99 });
     }
 
@@ -187,9 +287,13 @@ export function render(hostElement, opts) {
 
     try { hostElement.innerHTML = ""; } catch (e) {}
 
+    const cfgInicial = _obterConfigModalidade(optsValidos.modalidadeInicial);
+
     const S = {
         vivo: true, host: hostElement, opts: optsValidos, copaApp: null, tela: "selecao",
-        deck: _gerarDeckSequencial(), blocoAtual: 0, indiceNoBloco: 0, temposBlocos: [],
+        modalidade: cfgInicial.id, modalidadeCfg: cfgInicial,
+        perguntasPorBloco: cfgInicial.perguntasPorBloco, totalPerguntas: cfgInicial.totalPerguntas,
+        deck: _gerarDeckSequencial(cfgInicial.id), blocoAtual: 0, indiceNoBloco: 0, temposBlocos: [],
         inicioBlocoPerf: 0, tempoPausadoMs: 0, pausadoEmPerf: null, pausado: false,
         cronoInterval: null, errosTropecos: [], bonecoX: 20, saindo: false,
         recordePessoalNovo: {}, timers: _criarTimerRegistry(),
@@ -205,7 +309,12 @@ export function render(hostElement, opts) {
             try { hostElement.innerHTML = ""; } catch (e) {}
         },
         obterEstado: function () {
-            return { vivo: S.vivo, tela: S.tela, eventoId: S.opts.eventoId, blocoAtual: S.blocoAtual, indiceNoBloco: S.indiceNoBloco, indiceGlobal: S.blocoAtual * PERGUNTAS_POR_BLOCO + S.indiceNoBloco, temposBlocos: S.temposBlocos.slice(), errosTropecos: S.errosTropecos.slice() };
+            return {
+                vivo: S.vivo, tela: S.tela, eventoId: S.opts.eventoId, modalidade: S.modalidade,
+                blocoAtual: S.blocoAtual, indiceNoBloco: S.indiceNoBloco,
+                indiceGlobal: S.blocoAtual * S.perguntasPorBloco + S.indiceNoBloco,
+                temposBlocos: S.temposBlocos.slice(), errosTropecos: S.errosTropecos.slice()
+            };
         }
     };
     S.controller = controller;
@@ -217,7 +326,7 @@ export function render(hostElement, opts) {
         if (app) { S.copaApp = app; console.info("[Maratona] window.copaApp disponível. Versão:", app.versao); }
         else console.warn("[Maratona] window.copaApp NÃO ficou disponível em 5s.");
     });
-    
+
     _inicializarTelaSelecao(S);
 
     return controller;
@@ -236,26 +345,75 @@ function _renderizarEsqueleto(S) {
     `;
 }
 
+function _selecionarModalidadeJogo(S, modId) {
+    if (!S.vivo) return;
+    if (!S.opts.modalidadesPermitidas.includes(modId)) return;
+    const cfg = _obterConfigModalidade(modId);
+    S.modalidade = cfg.id;
+    S.modalidadeCfg = cfg;
+    S.perguntasPorBloco = cfg.perguntasPorBloco;
+    S.totalPerguntas = cfg.totalPerguntas;
+    S.deck = _gerarDeckSequencial(cfg.id);
+    _inicializarTelaSelecao(S);
+}
+
 function _inicializarTelaSelecao(S) {
     const container = S.host.querySelector('[data-tela="selecao"]');
     if (!container) return;
+
+    const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
+    const permitidas = S.opts.modalidadesPermitidas || ["2-5"];
+    const temMultiplas = permitidas.length > 1;
+
+    const seletorHtml = temMultiplas
+        ? `
+            <div class="maratona-mod-seletor" role="radiogroup" aria-label="Escolha a faixa de tabuadas">
+                <div class="maratona-mod-seletor-titulo">🎯 Escolha a modalidade da corrida</div>
+                <div class="maratona-mod-opcoes">
+                    ${permitidas.map(id => {
+                        const m = _obterConfigModalidade(id);
+                        const ativa = id === S.modalidade;
+                        return `
+                            <button type="button" class="maratona-mod-btn ${ativa ? "ativa" : ""}" data-mod-id="${_escapeHtml(id)}" aria-pressed="${ativa ? "true" : "false"}">
+                                <span class="maratona-mod-btn-icone">${m.icone}</span>
+                                <span class="maratona-mod-btn-nome">${_escapeHtml(m.nomeCurto)}</span>
+                                <span class="maratona-mod-btn-meta">${m.totalPerguntas} contas</span>
+                            </button>
+                        `;
+                    }).join("")}
+                </div>
+            </div>
+        `
+        : "";
+
+    const blocosResumoHtml = cfg.blocos.map(b =>
+        `<span class="maratona-mod-bloco-chip"><strong>B${b.numero}:</strong> ${_escapeHtml(b.rotuloCurto)}</span>`
+    ).join("");
+
     container.innerHTML = `
         <div class="maratona-card maratona-card-boas-vindas">
-            <div class="maratona-kicker">🏁 MÓDULO MARATONA</div>
+            <div class="maratona-kicker">🏁 MÓDULO MARATONA · ${_escapeHtml(cfg.badge.toUpperCase())}</div>
             <h2 class="maratona-titulo">Maratona com Barreiras</h2>
-            <p class="maratona-sub"><strong>4 blocos · 40 perguntas</strong> em ordem sequencial.<br>Fatores fixos por bloco: <strong>2, 3, 4 e 5</strong> · multiplicadores de 1 a 10.</p>
+            ${seletorHtml}
+            <p class="maratona-sub"><strong>${TOTAL_BLOCOS} blocos · ${cfg.totalPerguntas} perguntas</strong> em ordem sequencial (${cfg.perguntasPorBloco} por bloco).<br>${_escapeHtml(cfg.descricao)}</p>
+            <div class="maratona-mod-blocos-resumo">${blocosResumoHtml}</div>
             <div class="maratona-regras">
                 <div class="maratona-regra"><span class="maratona-regra-icone">✅</span><span>Acertou → avança para a próxima pergunta.</span></div>
                 <div class="maratona-regra"><span class="maratona-regra-icone">❌</span><span>Errou → volta uma pergunta (a 1ª do bloco não volta).</span></div>
                 <div class="maratona-regra"><span class="maratona-regra-icone">⏱️</span><span>O cronômetro conta o tempo real. Pausa a cada bloco concluído.</span></div>
-                <div class="maratona-regra"><span class="maratona-regra-icone">🏁</span><span>Vence quem somar o menor tempo nos 4 blocos.</span></div>
+                <div class="maratona-regra"><span class="maratona-regra-icone">🏁</span><span>Vence quem somar o menor tempo nos ${TOTAL_BLOCOS} blocos nesta modalidade.</span></div>
             </div>
-            <p class="maratona-nota">Evento: <code data-evento-id>${_escapeHtml(S.opts.eventoId)}</code></p>
+            <p class="maratona-nota">Evento: <code data-evento-id>${_escapeHtml(S.opts.eventoId)}</code> · Modalidade: <code>${_escapeHtml(cfg.nome)}</code></p>
             
-            <button type="button" class="maratona-btn-comecar" data-btn-comecar style="margin-bottom: 10px;">▶ Começar corrida</button>
+            <button type="button" class="maratona-btn-comecar" data-btn-comecar style="margin-bottom: 10px;">▶ Começar corrida (${_escapeHtml(cfg.nomeCurto)})</button>
             <button type="button" class="maratona-btn-ver-ranking" onclick="window.abrirMapaMaratonaModal()" style="margin-top: 0;">🗺️ Ver meu Mapa de Tabuadas</button>
         </div>
     `;
+
+    container.querySelectorAll("[data-mod-id]").forEach(el => {
+        el.addEventListener("click", () => _selecionarModalidadeJogo(S, el.dataset.modId));
+    });
+
     const btn = container.querySelector("[data-btn-comecar]");
     if (btn) btn.addEventListener("click", () => _iniciarJogo(S));
 }
@@ -274,7 +432,6 @@ function _renderizarErro(host, mensagem) {
 }
 // ▲▲▲ FIM [M.04]
 
-
 // ▼▼▼ [M.05] Motor do jogo (fluxo, cronômetro, punição, DNF) ─ INÍCIO ───
 function _mostrarTela(S, tela) {
     if (!S.vivo) return;
@@ -286,6 +443,10 @@ function _mostrarTela(S, tela) {
 
 function _iniciarJogo(S) {
     if (!S.vivo) return;
+    const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
+    S.perguntasPorBloco = cfg.perguntasPorBloco;
+    S.totalPerguntas = cfg.totalPerguntas;
+    S.deck = _gerarDeckSequencial(cfg.id);
     S.blocoAtual = 0; S.indiceNoBloco = 0; S.temposBlocos = []; S.errosTropecos = []; S.bonecoX = 20; S.saindo = false;
     S.sequenciaAtual = 0; S.maxSequencia = 0;
     
@@ -355,14 +516,20 @@ function _renderizarTelaJogo(S) {
 
 function _atualizarPerguntaNaTela(S) {
     if (!S.vivo) return;
-    const idx = S.blocoAtual * PERGUNTAS_POR_BLOCO + S.indiceNoBloco;
+    const porBloco = S.perguntasPorBloco || PERGUNTAS_POR_BLOCO_PADRAO;
+    const idx = S.blocoAtual * porBloco + S.indiceNoBloco;
     const pergunta = S.deck[idx];
     if (!pergunta) return;
 
-    const hud = S.host.querySelector("[data-hud-bloco]");
-    if (hud) hud.innerHTML = `Bloco <strong>${S.blocoAtual + 1}/${TOTAL_BLOCOS}</strong> · Pergunta <strong>${S.indiceNoBloco + 1}/${PERGUNTAS_POR_BLOCO}</strong>`;
+    const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
+    const blocoCfg = cfg.blocos[S.blocoAtual];
+    const blocoRotulo = blocoCfg ? ` <span class="maratona-hud-fator">(${_escapeHtml(blocoCfg.rotuloCurto)})</span>` : "";
 
-    const distratores = _gerarDistratores(pergunta.fA, pergunta.fB, pergunta.resposta, 3);
+    const hud = S.host.querySelector("[data-hud-bloco]");
+    if (hud) hud.innerHTML = `Bloco <strong>${S.blocoAtual + 1}/${TOTAL_BLOCOS}</strong>${blocoRotulo} · Pergunta <strong>${S.indiceNoBloco + 1}/${porBloco}</strong>`;
+
+    const distratoresMax = cfg.distratoresMax || 100;
+    const distratores = _gerarDistratores(pergunta.fA, pergunta.fB, pergunta.resposta, 3, distratoresMax);
     const opcoes = [pergunta.resposta, ...distratores];
     for (let i = opcoes.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [opcoes[i], opcoes[j]] = [opcoes[j], opcoes[i]]; }
 
@@ -386,7 +553,8 @@ function _desabilitarOpcoes(S) {
 
 function _responder(S, valor, btn) {
     if (!S.vivo || S.tela !== "jogo" || S.saindo) return;
-    const idx = S.blocoAtual * PERGUNTAS_POR_BLOCO + S.indiceNoBloco;
+    const porBloco = S.perguntasPorBloco || PERGUNTAS_POR_BLOCO_PADRAO;
+    const idx = S.blocoAtual * porBloco + S.indiceNoBloco;
     const pergunta = S.deck[idx];
     if (!pergunta) return;
 
@@ -410,7 +578,7 @@ function _responder(S, valor, btn) {
         _animarBonecoAvancar(S);
         S.indiceNoBloco++;
 
-        if (S.indiceNoBloco >= PERGUNTAS_POR_BLOCO) { _completarBloco(S); return; }
+        if (S.indiceNoBloco >= porBloco) { _completarBloco(S); return; }
         S.timers.setTimeout(() => { if (!S.vivo) return; _atualizarPerguntaNaTela(S); }, 350);
     } else {
         if (btn) btn.classList.add("errado");
@@ -481,7 +649,8 @@ function _tocarSomCopaApp(S, nome) {
 function _acionarVerRankingCompleto(S, parametros) {
     if (!S.vivo) return;
     if (!S.opts.onVerRanking) { console.warn("[Maratona] onVerRanking não configurado."); return; }
-    try { S.opts.onVerRanking(parametros || { escopo: "geral", metrica: "tempo" }); } catch(e) {}
+    const payload = Object.assign({ escopo: "geral", metrica: "tempo", modalidade: S.modalidade }, parametros || {});
+    try { S.opts.onVerRanking(payload); } catch(e) {}
 }
 
 function _sairDoCheckpointParaRanking(S) {
@@ -501,7 +670,7 @@ function _sairDoCheckpointParaRanking(S) {
 
     // Passa que ele concluiu o bloco atual (blocoAtual + 1)
     _salvarResultadoFirebase(S, temposBlocos, tempoTotal, "dnf", "ver_ranking", S.blocoAtual + 1).finally(() => {
-        _acionarVerRankingCompleto(S, { escopo: "geral", metrica: "barreira", bloco: `b${numBloco}` });
+        _acionarVerRankingCompleto(S, { escopo: "geral", metrica: "barreira", bloco: `b${numBloco}`, modalidade: S.modalidade });
         try { S.controller.destroy(); } catch(e) {}
     });
 }
@@ -509,7 +678,7 @@ function _sairDoCheckpointParaRanking(S) {
 function _sairDoResultadoParaRanking(S) {
     if (!S.vivo || S.saindo) return;
     S.saindo = true;
-    _acionarVerRankingCompleto(S, { escopo: "geral", metrica: "tempo" });
+    _acionarVerRankingCompleto(S, { escopo: "geral", metrica: "tempo", modalidade: S.modalidade });
     try { S.controller.destroy(); } catch(e) {}
 }
 // ▲▲▲ FIM [M.05]
@@ -521,7 +690,12 @@ const PISTA_X_FIM = 380;
 const PISTA_LARGURA = PISTA_X_FIM - PISTA_X_INICIO;
 
 function _xParaProgresso(progresso) { return PISTA_X_INICIO + Math.max(0, Math.min(1, progresso)) * PISTA_LARGURA; }
-function _progressoAtual(S) { const idx = S.blocoAtual * PERGUNTAS_POR_BLOCO + Math.min(S.indiceNoBloco, PERGUNTAS_POR_BLOCO); return idx / TOTAL_PERGUNTAS; }
+function _progressoAtual(S) {
+    const porBloco = S.perguntasPorBloco || PERGUNTAS_POR_BLOCO_PADRAO;
+    const total = S.totalPerguntas || (TOTAL_BLOCOS * porBloco);
+    const idx = S.blocoAtual * porBloco + Math.min(S.indiceNoBloco, porBloco);
+    return idx / total;
+}
 
 function _renderizarPistaHTML(S) {
     const barreirasX = [ PISTA_X_INICIO + PISTA_LARGURA * 0.25, PISTA_X_INICIO + PISTA_LARGURA * 0.50, PISTA_X_INICIO + PISTA_LARGURA * 0.75, PISTA_X_FIM ];
@@ -585,6 +759,8 @@ function _renderizarCheckpoint(S, tempo) {
     const container = S.host.querySelector('[data-tela="checkpoint"]');
     if (!container) return;
     
+    const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
+    const blocoCfg = cfg.blocos[S.blocoAtual];
     const isUltimo = S.blocoAtual >= TOTAL_BLOCOS - 1;
     const rotuloBtn = isUltimo ? "🏁 Finalizar maratona" : "▶ Continuar";
     const blocoId = `b${S.blocoAtual + 1}`;
@@ -598,8 +774,8 @@ function _renderizarCheckpoint(S, tempo) {
 
     container.innerHTML = `
         <div class="maratona-card maratona-card-checkpoint">
-            <div class="maratona-kicker">🚧 BARREIRA ${numBloco} DE ${TOTAL_BLOCOS}</div>
-            <h2 class="maratona-titulo">Bloco ${numBloco} concluído!</h2>
+            <div class="maratona-kicker">🚧 BARREIRA ${numBloco} DE ${TOTAL_BLOCOS} · ${_escapeHtml(cfg.nomeCurto.toUpperCase())}</div>
+            <h2 class="maratona-titulo">Bloco ${numBloco} concluído!${blocoCfg ? ` <small style="display:block;font-size:13px;font-weight:700;color:#94a3b8;margin-top:4px;">${_escapeHtml(blocoCfg.rotulo)}</small>` : ""}</h2>
             <div class="maratona-checkpoint-tempo">
                 <div class="maratona-checkpoint-tempo-rotulo">Tempo parcial</div>
                 <div class="maratona-checkpoint-tempo-valor">${_formatarTempo(tempo)}</div>
@@ -640,9 +816,11 @@ async function _buscarRankingBloco(S, blocoId, novoTempo, numBloco) {
     }
 
     const chaveAluno = app.chaveAluno(nome, turma);
+    const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
+    const baseMod = _baseDadosModalidade(S.opts.eventoId, S.modalidade);
 
     try {
-        const snap = await app.database.ref(`copa_maratona/eventos/${S.opts.eventoId}/marcos/${blocoId}`).once('value');
+        const snap = await app.database.ref(`${baseMod}/marcos/${blocoId}`).once('value');
         if (!S.vivo) return;
 
         const marcos = snap.val() || {};
@@ -684,7 +862,7 @@ async function _buscarRankingBloco(S, blocoId, novoTempo, numBloco) {
             return html;
         };
 
-        let html = gerarRankingHTML(lista, `🏆 TOP 5 GERAL - BLOCO ${numBloco}`);
+        let html = gerarRankingHTML(lista, `🏆 TOP 5 GERAL - BLOCO ${numBloco} (${cfg.nomeCurto})`);
         html += gerarRankingHTML(listaTurma, `🏫 TOP 5 DA SUA TURMA (${turma})`);
 
         if (bateuRecorde) {
@@ -709,6 +887,7 @@ async function _renderizarResultado(S) {
     _tocarSomCopaApp(S, "somConclusao");
     if (window.maratonaDispararFogos) window.maratonaDispararFogos(5);
 
+    const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
     const tempoTotal = S.temposBlocos.reduce((s, t) => s + (Number(t) || 0), 0);
     
     const btnVerRankingHtml = S.opts.onVerRanking ? `<button type="button" class="maratona-btn-ver-ranking-destaque" data-btn-ver-ranking>🏆 Ver ranking completo</button>` : "";
@@ -716,14 +895,18 @@ async function _renderizarResultado(S) {
     
     container.innerHTML = `
         <div class="maratona-card maratona-card-resultado">
-            <div class="maratona-kicker">🏁 MARATONA CONCLUÍDA</div>
+            <div class="maratona-kicker">🏁 MARATONA CONCLUÍDA · ${_escapeHtml(cfg.nomeCurto.toUpperCase())}</div>
             <h2 class="maratona-titulo">Você cruzou a linha!</h2>
-            <div class="maratona-resultado-total"><div class="maratona-resultado-total-rotulo">Tempo Total</div><div class="maratona-resultado-total-valor">${_formatarTempo(tempoTotal)}</div></div>
+            <div class="maratona-resultado-total"><div class="maratona-resultado-total-rotulo">Tempo Total (${_escapeHtml(cfg.nome)})</div><div class="maratona-resultado-total-valor">${_formatarTempo(tempoTotal)}</div></div>
             <div class="maratona-resultado-ranking" data-resultado-ranking><div class="maratona-ranking-loading">⏳ Salvando tempo e buscando posição...</div></div>
             <div class="maratona-resultado-bloco">
                 <div class="maratona-resultado-subtitulo">Tempos e Posições por bloco</div>
                 <div class="maratona-resultado-lista" id="maratona-lista-blocos-res" style="display:flex; flex-direction:column; gap:8px;">
-                    ${S.temposBlocos.map((t, i) => `<div class="maratona-resultado-linha" id="linha-bloco-${i}"><span style="flex:1;">Bloco ${i + 1} (Fator ${i + 2})</span><strong style="color:var(--m-gold); margin-right:12px;">${_formatarTempo(t)}</strong><span class="maratona-posicao-bloco" id="pos-bloco-${i}" style="color:var(--m-cyan); font-weight:800; font-size:12px;">⏳...</span></div>`).join("")}
+                    ${S.temposBlocos.map((t, i) => {
+                        const blocoCfg = cfg.blocos[i];
+                        const descBloco = blocoCfg ? blocoCfg.rotulo : `Fator ${i + 2}`;
+                        return `<div class="maratona-resultado-linha" id="linha-bloco-${i}"><span style="flex:1;">Bloco ${i + 1} (${_escapeHtml(descBloco)})</span><strong style="color:var(--m-gold); margin-right:12px;">${_formatarTempo(t)}</strong><span class="maratona-posicao-bloco" id="pos-bloco-${i}" style="color:var(--m-cyan); font-weight:800; font-size:12px;">⏳...</span></div>`;
+                    }).join("")}
                 </div>
             </div>
             ${_renderizarTropecos(S.errosTropecos)}
@@ -733,7 +916,7 @@ async function _renderizarResultado(S) {
 
     const btnVoltar = container.querySelector("[data-btn-voltar]");
     if (btnVoltar) btnVoltar.addEventListener("click", () => {
-        if (S.opts.onFinalizar) { try { S.opts.onFinalizar({ eventoId: S.opts.eventoId, temposBlocos: S.temposBlocos.slice(), tempoTotal }); } catch (e) {} }
+        if (S.opts.onFinalizar) { try { S.opts.onFinalizar({ eventoId: S.opts.eventoId, modalidade: S.modalidade, temposBlocos: S.temposBlocos.slice(), tempoTotal }); } catch (e) {} }
         if (S.opts.onSair) { try { S.opts.onSair(); } catch (e) {} }
         try { S.controller.destroy(); } catch (e) {}
     });
@@ -752,12 +935,14 @@ async function _buscarPosicoesBlocos(S) {
     const turma = app ? app.obterTurmaAluno() : null;
     if (!app || !app.database || !nome || !turma) return;
 
+    const baseMod = _baseDadosModalidade(S.opts.eventoId, S.modalidade);
+
     try {
-        const snap = await app.database.ref(`copa_maratona/eventos/${S.opts.eventoId}/marcos`).once('value');
+        const snap = await app.database.ref(`${baseMod}/marcos`).once('value');
         if (!S.vivo) return;
         const todosMarcos = snap.val() || {};
 
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < TOTAL_BLOCOS; i++) {
             const blocoId = `b${i + 1}`;
             const meuTempo = S.temposBlocos[i];
             const marcosBloco = todosMarcos[blocoId] || {};
@@ -775,7 +960,7 @@ async function _buscarPosicoesBlocos(S) {
         }
     } catch (e) {
         console.warn("[Maratona] Falha ao buscar posições dos blocos:", e);
-        for (let i = 0; i < 4; i++) { const posEl = document.getElementById(`pos-bloco-${i}`); if (posEl) posEl.innerHTML = `—`; }
+        for (let i = 0; i < TOTAL_BLOCOS; i++) { const posEl = document.getElementById(`pos-bloco-${i}`); if (posEl) posEl.innerHTML = `—`; }
     }
 }
 
@@ -793,8 +978,11 @@ async function _buscarRankingGeral(S, tempoTotal) {
     const turma = app ? app.obterTurmaAluno() : null;
     if (!app || !app.database || !nome || !turma) { container.innerHTML = `<div class="maratona-ranking-erro">⚠️ Aluno não identificado.</div>`; return; }
 
+    const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
+    const baseMod = _baseDadosModalidade(S.opts.eventoId, S.modalidade);
+
     try {
-        const snap = await app.database.ref(`copa_maratona/eventos/${S.opts.eventoId}/tempos`).once('value');
+        const snap = await app.database.ref(`${baseMod}/tempos`).once('value');
         if (!S.vivo) return;
         const tempos = snap.val() || {};
         let lista = Object.values(tempos).filter(x => x.status === 'completo' && x.tempoTotal != null);
@@ -824,7 +1012,7 @@ async function _buscarRankingGeral(S, tempoTotal) {
             return html;
         };
 
-        let html = gerarRankingHTML(lista, `🏆 TOP 5 GERAL DA MARATONA`, true);
+        let html = gerarRankingHTML(lista, `🏆 TOP 5 GERAL (${cfg.nomeCurto})`, true);
         html += gerarRankingHTML(listaTurma, `🏫 TOP 5 DA SUA TURMA (${turma})`, false);
         
         container.innerHTML = html;
@@ -847,7 +1035,10 @@ async function _salvarResultadoFirebase(S, temposBlocos, tempoTotal, status, mot
     if (!chaveAluno) return;
 
     const eventoId = S.opts.eventoId;
-    const basePath = `copa_maratona/eventos/${eventoId}`;
+    const modalidade = _normalizarModalidadeMaratona(S.modalidade);
+    const perguntasPorBloco = S.perguntasPorBloco || _obterConfigModalidade(modalidade).perguntasPorBloco;
+    const eventoBasePath = `copa_maratona/eventos/${eventoId}`;
+    const modalidadeBasePath = _baseDadosModalidade(eventoId, modalidade);
 
     const promises = [];
 
@@ -855,20 +1046,26 @@ async function _salvarResultadoFirebase(S, temposBlocos, tempoTotal, status, mot
         const t = Number(temposBlocos[i]);
         if (!Number.isFinite(t) || t <= 0) continue;
         const blocoId = `b${i + 1}`;
-        promises.push(_tentarGravarMarco(app, basePath, blocoId, chaveAluno, t, nome, turma).catch(() => {}));
+        promises.push(_tentarGravarMarco(app, modalidadeBasePath, blocoId, chaveAluno, t, nome, turma).catch(() => {}));
     }
 
-    promises.push(_tentarGravarTempoTotal(app, basePath, chaveAluno, { nome, turma, temposBlocos, tempoTotal, status, motivoDnf: (status === "dnf") ? (motivoDnf || "saiu") : null }).catch(() => {}));
+    promises.push(_tentarGravarTempoTotal(app, modalidadeBasePath, chaveAluno, {
+        nome, turma, temposBlocos, tempoTotal, status,
+        motivoDnf: (status === "dnf") ? (motivoDnf || "saiu") : null,
+        modalidade, perguntasPorBloco
+    }).catch(() => {}));
 
     if (S.mapStats && Object.keys(S.mapStats).length > 0) {
-        promises.push(_salvarMapaMaratona(app, basePath, chaveAluno, S.mapStats).catch(() => {}));
+        promises.push(_salvarMapaMaratona(app, eventoBasePath, chaveAluno, S.mapStats).catch(() => {}));
     }
 
-    promises.push(_salvarHistoricoMaratona(app, basePath, chaveAluno, {
+    promises.push(_salvarHistoricoMaratona(app, eventoBasePath, chaveAluno, {
         nome, turma, temposBlocos, tempoTotal, status, motivoDnf,
         errosTropecos: S.errosTropecos,
         blocosCompletos,
-        maxSequencia: S.maxSequencia
+        maxSequencia: S.maxSequencia,
+        modalidade,
+        perguntasPorBloco
     }).catch(() => {}));
 
     if (typeof window.registrarOfensivaDia === "function") {
@@ -907,8 +1104,14 @@ async function _salvarMapaMaratona(app, basePath, chaveAluno, mapStats) {
 }
 
 async function _salvarHistoricoMaratona(app, basePath, chaveAluno, dados) {
-    const { nome, turma, temposBlocos, tempoTotal, status, motivoDnf, errosTropecos, blocosCompletos, maxSequencia } = dados;
-    const registro = { nome, turma, temposBlocos: temposBlocos.slice(), tempoTotal, status, data: new Date().toISOString() };
+    const { nome, turma, temposBlocos, tempoTotal, status, motivoDnf, errosTropecos, blocosCompletos, maxSequencia, modalidade, perguntasPorBloco } = dados;
+    const modNorm = _normalizarModalidadeMaratona(modalidade);
+    const registro = {
+        nome, turma, temposBlocos: temposBlocos.slice(), tempoTotal, status,
+        data: new Date().toISOString(),
+        modalidade: modNorm,
+        perguntasPorBloco: Number(perguntasPorBloco) || _obterConfigModalidade(modNorm).perguntasPorBloco
+    };
     
     if (errosTropecos) registro.errosTropecos = errosTropecos;
     if (status === "dnf" && motivoDnf) registro.motivoDnf = motivoDnf;
@@ -919,10 +1122,16 @@ async function _salvarHistoricoMaratona(app, basePath, chaveAluno, dados) {
 }
 
 async function _tentarGravarTempoTotal(app, basePath, chaveAluno, dados) {
-    const { nome, turma, temposBlocos, tempoTotal, status, motivoDnf } = dados;
+    const { nome, turma, temposBlocos, tempoTotal, status, motivoDnf, modalidade, perguntasPorBloco } = dados;
+    const modNorm = _normalizarModalidadeMaratona(modalidade);
     const novoCompleto = (status === "completo");
 
-    const registroNovo = { nome, turma, temposBlocos: temposBlocos.slice(), tempoTotal, data: new Date().toISOString(), status };
+    const registroNovo = {
+        nome, turma, temposBlocos: temposBlocos.slice(), tempoTotal,
+        data: new Date().toISOString(), status,
+        modalidade: modNorm,
+        perguntasPorBloco: Number(perguntasPorBloco) || _obterConfigModalidade(modNorm).perguntasPorBloco
+    };
     if (novoCompleto) delete registroNovo.motivoDnf;
     else if (motivoDnf) registroNovo.motivoDnf = motivoDnf;
 
@@ -951,24 +1160,44 @@ async function _tentarGravarMarco(app, basePath, blocoId, chaveAluno, novoTempo,
 }
 // ▲▲▲ FIM [M.09]
 
-
 // ▼▼▼ [M.19] Exportação CSV Avançada ─── INÍCIO ───
-export async function exportarCSVMaratona(eventoId, app) {
+export async function exportarCSVMaratona(eventoId, app, modalidadeFiltro = null) {
     if (!app || !app.database) { if (app && app.notificar) app.notificar("Banco de dados indisponível.", "erro"); return; }
     if (app.notificar) app.notificar("⏳ Gerando planilha... Aguarde.", "info");
 
     try {
-        const snapTempos = await app.database.ref(`copa_maratona/eventos/${eventoId}/tempos`).once('value');
-        const tempos = snapTempos.val() || {};
-        const lista = Object.values(tempos).filter(t => t && t.nome);
-        lista.sort((a, b) => a.nome.localeCompare(b.nome));
+        const modalidadesAlvo = (modalidadeFiltro && MARATONA_MODALIDADES[modalidadeFiltro])
+            ? [modalidadeFiltro]
+            : MARATONA_ORDEM_MODALIDADES;
+
+        const snaps = await Promise.all(
+            modalidadesAlvo.map(mod =>
+                app.database.ref(`${_baseDadosModalidade(eventoId, mod)}/tempos`).once('value').then(s => ({ mod, val: s.val() || {} }))
+            )
+        );
+
+        const registros = [];
+        snaps.forEach(({ mod, val }) => {
+            const cfg = _obterConfigModalidade(mod);
+            Object.values(val).forEach(t => {
+                if (!t || !t.nome) return;
+                registros.push({ modId: mod, modNome: cfg.nomeCurto, ...t });
+            });
+        });
+
+        registros.sort((a, b) => {
+            const idxA = MARATONA_ORDEM_MODALIDADES.indexOf(a.modId);
+            const idxB = MARATONA_ORDEM_MODALIDADES.indexOf(b.modId);
+            if (idxA !== idxB) return idxA - idxB;
+            return String(a.nome).localeCompare(String(b.nome));
+        });
 
         const esc = (s) => `"${String(s == null ? "" : s).replace(/"/g, '""')}"`;
         const fmtTempo = (ms) => (Number.isFinite(ms) && ms > 0) ? (ms / 1000).toFixed(2) : "";
 
-        let csv = "\ufeffNOME,TURMA,STATUS,TEMPO_TOTAL,BLOCO1,BLOCO2,BLOCO3,BLOCO4,DATA\n";
+        let csv = "\ufeffMODALIDADE,NOME,TURMA,STATUS,TEMPO_TOTAL,BLOCO1,BLOCO2,BLOCO3,BLOCO4,DATA\n";
 
-        lista.forEach(t => {
+        registros.forEach(t => {
             const blocos = t.temposBlocos || [];
             const b1 = fmtTempo(blocos[0]); const b2 = fmtTempo(blocos[1]); const b3 = fmtTempo(blocos[2]); const b4 = fmtTempo(blocos[3]);
             let statusTxt = t.status === 'completo' ? 'COMPLETO' : 'DNF';
@@ -976,7 +1205,7 @@ export async function exportarCSVMaratona(eventoId, app) {
             const tempoTotal = fmtTempo(t.tempoTotal);
             const dataFmt = t.data ? new Date(t.data).toLocaleString('pt-BR') : "";
 
-            csv += `${esc(t.nome)},${esc(t.turma)},${esc(statusTxt)},${tempoTotal},${b1},${b2},${b3},${b4},${esc(dataFmt)}\n`;
+            csv += `${esc(t.modNome)},${esc(t.nome)},${esc(t.turma)},${esc(statusTxt)},${tempoTotal},${b1},${b2},${b3},${b4},${esc(dataFmt)}\n`;
         });
 
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -995,7 +1224,7 @@ export async function exportarCSVMaratona(eventoId, app) {
 
 
 // ▼▼▼ [M.20] Estatísticas da Maratona no Painel ─── INÍCIO ───
-export async function renderizarEstatisticasMaratona(container, app, eventosCache) {
+export async function renderizarEstatisticasMaratona(container, app, eventosCache, modalidadeSelecionada = null) {
     if (!app || !app.database) {
         container.innerHTML = `<div class="desempenho-empty-msg">Banco de dados indisponível.</div>`;
         return;
@@ -1005,13 +1234,14 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
         let eventoId = null;
         let maxTs = 0;
         let nomeEvento = "Evento";
+        let metaEvento = {};
 
-        for (const [id, dados] of Object.entries(eventosCache)) {
+        for (const [id, dados] of Object.entries(eventosCache || {})) {
             const meta = dados && dados.meta;
             if (!meta) continue;
-            if (meta.ativo === true) { eventoId = id; nomeEvento = meta.nome || nomeEvento; break; }
+            if (meta.ativo === true) { eventoId = id; nomeEvento = meta.nome || nomeEvento; metaEvento = meta; break; }
             const ts = meta.criadoEm || 0;
-            if (ts > maxTs) { maxTs = ts; eventoId = id; nomeEvento = meta.nome || nomeEvento; }
+            if (ts > maxTs) { maxTs = ts; eventoId = id; nomeEvento = meta.nome || nomeEvento; metaEvento = meta; }
         }
 
         if (!eventoId) {
@@ -1019,9 +1249,16 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
             return;
         }
 
+        const permitidas = _obterListaModalidadesPermitidas(metaEvento.modalidades);
+        const modAtual = (modalidadeSelecionada && MARATONA_MODALIDADES[modalidadeSelecionada])
+            ? modalidadeSelecionada
+            : permitidas[0];
+        const cfg = _obterConfigModalidade(modAtual);
+        const baseMod = _baseDadosModalidade(eventoId, modAtual);
+
         const [snapTempos, snapMarcos] = await Promise.all([
-            app.database.ref(`copa_maratona/eventos/${eventoId}/tempos`).once('value'),
-            app.database.ref(`copa_maratona/eventos/${eventoId}/marcos`).once('value')
+            app.database.ref(`${baseMod}/tempos`).once('value'),
+            app.database.ref(`${baseMod}/marcos`).once('value')
         ]);
 
         const tempos = snapTempos.val() || {};
@@ -1041,27 +1278,35 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
         const pctDnf = totalAlunos > 0 ? (dnfs / totalAlunos) * 100 : 0;
 
         const melhoresBlocos = [];
-        ['b1', 'b2', 'b3', 'b4'].forEach(b => {
-            const alunosBloco = marcos[b] || {};
+        cfg.blocos.forEach(bCfg => {
+            const alunosBloco = marcos[bCfg.id] || {};
             let lista = Object.values(alunosBloco).filter(m => m && m.tempo != null);
             lista.sort((x, y) => x.tempo - y.tempo);
             melhoresBlocos.push({
-                bloco: b.toUpperCase(),
+                bloco: `${bCfg.id.toUpperCase()} (${bCfg.rotuloCurto})`,
                 nome: lista[0] ? lista[0].nome.split(' ')[0] : '—',
                 tempo: lista[0] ? (lista[0].tempo / 1000).toFixed(2) + 's' : '—'
             });
         });
 
+        const botoesModHtml = MARATONA_ORDEM_MODALIDADES.map(id => {
+            const m = _obterConfigModalidade(id);
+            const ativa = id === modAtual;
+            return `<button type="button" class="maratona-stats-mod-btn ${ativa ? 'ativa' : ''}" data-stats-mod="${id}">${m.icone} ${_escapeHtml(m.nomeCurto)}</button>`;
+        }).join('');
+
         let html = `
             <div class="maratona-stats-wrap">
-                <div style="font-size:13px; font-weight:800; color:var(--neon-cyan); text-transform:uppercase; margin-bottom:-4px;">
+                <div style="font-size:13px; font-weight:800; color:var(--neon-cyan); text-transform:uppercase; margin-bottom:2px;">
                     📊 Estatísticas do Evento: ${_escapeHtml(nomeEvento)}
                 </div>
+
+                <div class="maratona-stats-mod-tabs">${botoesModHtml}</div>
                 
                 <div class="maratona-stats-grid">
                     <div class="maratona-stats-card">
                         <span class="maratona-stats-valor">${totalAlunos}</span>
-                        <span class="maratona-stats-rotulo">Alunos que jogaram</span>
+                        <span class="maratona-stats-rotulo">Alunos (${_escapeHtml(cfg.nomeCurto)})</span>
                     </div>
                     <div class="maratona-stats-card destaque">
                         <span class="maratona-stats-valor">${taxaConclusao}%</span>
@@ -1082,12 +1327,12 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
 
                 <div style="background:rgba(10,22,40,0.6); border:1px solid rgba(56,189,248,0.2); border-radius:12px; padding:14px;">
                     <div class="maratona-stats-barra-titulo" style="margin-bottom:10px;">
-                        <span>⚡ Melhores Tempos por Bloco</span>
+                        <span>⚡ Melhores Tempos por Bloco (${_escapeHtml(cfg.nomeCurto)})</span>
                     </div>
                     <div class="maratona-stats-melhores">
                         ${melhoresBlocos.map(b => `
                             <div class="maratona-stats-melhor-linha">
-                                <span>${b.bloco}</span>
+                                <span>${_escapeHtml(b.bloco)}</span>
                                 <span style="color:var(--text-secondary); font-size:12px;">${_escapeHtml(b.nome)}</span>
                                 <strong>${b.tempo}</strong>
                             </div>
@@ -1098,6 +1343,11 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
         `;
 
         container.innerHTML = html;
+        container.querySelectorAll('[data-stats-mod]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                renderizarEstatisticasMaratona(container, app, eventosCache, btn.dataset.statsMod);
+            });
+        });
 
     } catch (e) {
         console.error("[Painel Maratona] Erro nas estatísticas:", e);
@@ -1105,7 +1355,6 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
     }
 }
 // ▲▲▲ FIM [M.20]
-
 
 // ▼▼▼ [M.21] Fogos de Artifício (Versão Segura) ─── INÍCIO ───
 (function maratonaFogos() {
@@ -1165,6 +1414,15 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
     const tds = tr.querySelectorAll('td');
     if (tds.length < 3) return;
 
+    const tabela = tr.closest('.maratona-tabela-rank');
+    const modAtual = _normalizarModalidadeMaratona(
+      (tabela && tabela.dataset && tabela.dataset.modalidade) ||
+      window._modalidadeRankingMaratonaAtual ||
+      "2-5"
+    );
+    const cfgMod = _obterConfigModalidade(modAtual);
+    const eventoIdTabela = (tabela && tabela.dataset && tabela.dataset.eventoId) ? tabela.dataset.eventoId : null;
+
     let rawName = tds[1].textContent;
     rawName = rawName.replace(/\(.*?\)/g, '');
     rawName = rawName.replace(/← Você/g, '');
@@ -1181,7 +1439,7 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
     overlay.innerHTML = `
       <div class="maratona-modal-card">
         <div class="maratona-modal-header">
-          <h3>⚔️ Duelo de Tempos</h3>
+          <h3>⚔️ Duelo de Tempos (${_escapeHtml(cfgMod.nomeCurto)})</h3>
           <button class="maratona-modal-close">&times;</button>
         </div>
         <div class="maratona-modal-body">
@@ -1197,21 +1455,23 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
     document.body.appendChild(overlay);
 
     try {
-      const snapEv = await app.database.ref('copa_maratona/eventos').once('value');
-      const eventos = snapEv.val() || {};
-      let eventoId = null;
-      let maxTs = 0;
-      
-      for (const [id, dados] of Object.entries(eventos)) {
-        const meta = dados && dados.meta;
-        if (!meta) continue;
-        if (meta.ativo === true) { eventoId = id; break; }
-        const ts = meta.criadoEm || 0;
-        if (ts > maxTs) { maxTs = ts; eventoId = id; }
+      let eventoId = eventoIdTabela;
+      if (!eventoId) {
+        const snapEv = await app.database.ref('copa_maratona/eventos').once('value');
+        const eventos = snapEv.val() || {};
+        let maxTs = 0;
+        for (const [id, dados] of Object.entries(eventos)) {
+          const meta = dados && dados.meta;
+          if (!meta) continue;
+          if (meta.ativo === true) { eventoId = id; break; }
+          const ts = meta.criadoEm || 0;
+          if (ts > maxTs) { maxTs = ts; eventoId = id; }
+        }
       }
       if (!eventoId) throw new Error("Evento não encontrado.");
 
-      const snapTempos = await app.database.ref(`copa_maratona/eventos/${eventoId}/tempos`).once('value');
+      const baseMod = _baseDadosModalidade(eventoId, modAtual);
+      const snapTempos = await app.database.ref(`${baseMod}/tempos`).once('value');
       const tempos = snapTempos.val() || {};
 
       let dadosMeu = null;
@@ -1243,7 +1503,7 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
         }
       }
 
-      if (!dadosMeu) throw new Error("Seus dados não foram encontrados no ranking do evento.");
+      if (!dadosMeu) throw new Error(`Seus dados na modalidade ${cfgMod.nomeCurto} não foram encontrados.`);
       if (!dadosTarget) throw new Error(`Dados de ${nomeTarget} não encontrados.`);
       
       if (dadosMeu === dadosTarget || (dadosMeu.nome === dadosTarget.nome && dadosMeu.turma === dadosTarget.turma)) {
@@ -1258,6 +1518,8 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
       blocos.forEach(i => {
         const tMeu = (dadosMeu.temposBlocos && dadosMeu.temposBlocos[i] != null) ? dadosMeu.temposBlocos[i] : null;
         const tTarget = (dadosTarget.temposBlocos && dadosTarget.temposBlocos[i] != null) ? dadosTarget.temposBlocos[i] : null;
+        const bCfg = cfgMod.blocos[i];
+        const blocoTitulo = bCfg ? `Bloco ${i + 1} (${bCfg.rotuloCurto})` : `Bloco ${i + 1}`;
 
         const valMeu = tMeu != null ? (tMeu / 1000).toFixed(2) : '—';
         const valTarget = tTarget != null ? (tTarget / 1000).toFixed(2) : '—';
@@ -1273,7 +1535,7 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
         }
 
         htmlRows += `<tr>
-          <td>Bloco ${i+1}</td>
+          <td>${_escapeHtml(blocoTitulo)}</td>
           <td>${valMeu === '—' ? '—' : valMeu + 's'}</td>
           <td>${valTarget === '—' ? '—' : valTarget + 's'}</td>
           <td>${diffHtml}</td>
@@ -1326,19 +1588,20 @@ export async function renderizarEstatisticasMaratona(container, app, eventosCach
 
 // ▼▼▼ [M.30-B] INÍCIO — Hall da Fama Independente da Maratona ───
 
-export async function renderizarHallDaFama(container, app) {
+export async function renderizarHallDaFama(container, app, modalidadeSelecionada = null) {
     try {
       const snapEv = await app.database.ref('copa_maratona/eventos').once('value');
       const eventos = snapEv.val() || {};
       let eventoId = null;
       let maxTs = 0;
+      let metaEvento = {};
       
       for (const [id, dados] of Object.entries(eventos)) {
         const meta = dados && dados.meta;
         if (!meta) continue;
-        if (meta.ativo === true) { eventoId = id; break; }
+        if (meta.ativo === true) { eventoId = id; metaEvento = meta; break; }
         const ts = meta.criadoEm || 0;
-        if (ts > maxTs) { maxTs = ts; eventoId = id; }
+        if (ts > maxTs) { maxTs = ts; eventoId = id; metaEvento = meta; }
       }
 
       if (!eventoId) {
@@ -1346,9 +1609,16 @@ export async function renderizarHallDaFama(container, app) {
         return;
       }
 
+      const permitidas = _obterListaModalidadesPermitidas(metaEvento.modalidades);
+      const modAtual = (modalidadeSelecionada && MARATONA_MODALIDADES[modalidadeSelecionada])
+        ? modalidadeSelecionada
+        : permitidas[0];
+      const cfgMod = _obterConfigModalidade(modAtual);
+      const baseMod = _baseDadosModalidade(eventoId, modAtual);
+
       const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas] = await Promise.all([
-        app.database.ref(`copa_maratona/eventos/${eventoId}/tempos`).once('value'),
-        app.database.ref(`copa_maratona/eventos/${eventoId}/marcos`).once('value'),
+        app.database.ref(`${baseMod}/tempos`).once('value'),
+        app.database.ref(`${baseMod}/marcos`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/historico`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/mapas`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/medalhas`).once('value')
@@ -1370,7 +1640,6 @@ export async function renderizarHallDaFama(container, app) {
       const totalAcertos = {};
       const maxSequencia = {};
 
-      // ⚠️ CORREÇÃO DEFINITIVA: Achata o objeto de histórico em um único array de partidas
       const todasPartidasHist = [];
       Object.values(historico).forEach(alunoHist => {
           if (alunoHist && typeof alunoHist === 'object') {
@@ -1382,7 +1651,9 @@ export async function renderizarHallDaFama(container, app) {
           }
       });
 
-      todasPartidasHist.forEach(partida => {
+      const partidasDaModalidade = todasPartidasHist.filter(p => _normalizarModalidadeMaratona(p.modalidade) === modAtual);
+
+      partidasDaModalidade.forEach(partida => {
           const key = partida.nome + '|' + partida.turma;
           
           if (!totalErros[key]) totalErros[key] = 0;
@@ -1397,7 +1668,8 @@ export async function renderizarHallDaFama(container, app) {
           }
           
           const blocosFeitos = partida.blocosCompletos || (partida.status === 'completo' ? 4 : 0);
-          totalAcertos[key] += (blocosFeitos * 10); // PERGUNTAS_POR_BLOCO = 10
+          const porBlocoPartida = Number(partida.perguntasPorBloco) || cfgMod.perguntasPorBloco;
+          totalAcertos[key] += (blocosFeitos * porBlocoPartida);
 
           if (partida.status === 'completo') {
             contagemCompletos[key] = (contagemCompletos[key] || 0) + 1;
@@ -1433,11 +1705,12 @@ export async function renderizarHallDaFama(container, app) {
         .sort((a, b) => b.seq - a.seq);
 
       // 3. Dono do Mapa
+      const fatoresMod = cfgMod.fatores;
       const donosMapa = Object.entries(mapas).map(([key, ops]) => {
           let verdes = 0;
           Object.entries(ops).forEach(([opKey, data]) => {
               const fA = parseInt(opKey.split('x')[0]);
-              if (![2, 3, 4, 5].includes(fA)) return;
+              if (!fatoresMod.includes(fA)) return;
               const hist = data.historico || [];
               const s = _statsDaOperacaoMaratona(hist);
               if (s.tentativas >= 5 && s.taxa >= 0.90) verdes++;
@@ -1448,7 +1721,7 @@ export async function renderizarHallDaFama(container, app) {
           const turmaReal = partidaRef ? partidaRef.turma : '?';
           
           return { nome: nomeReal, turma: turmaReal, verdes };
-      }).sort((a, b) => b.verdes - a.verdes);
+      }).filter(x => x.verdes > 0).sort((a, b) => b.verdes - a.verdes);
 
       // 4. Colecionador de Elite
       const colecionadores = Object.entries(medalhas).map(([key, meds]) => {
@@ -1476,15 +1749,15 @@ export async function renderizarHallDaFama(container, app) {
       let somaIdeal = 0;
       let temTodos = true;
 
-      ['b1', 'b2', 'b3', 'b4'].forEach(b => {
-        const alunos = marcos[b] || {};
+      cfgMod.blocos.forEach(bCfg => {
+        const alunos = marcos[bCfg.id] || {};
         const lista = Object.values(alunos).filter(m => m.tempo).sort((a, b) => a.tempo - b.tempo);
         const top1 = lista[0];
         
         if (top1) somaIdeal += top1.tempo; else temTodos = false;
 
         recordesBloco.push({
-          bloco: b.toUpperCase(),
+          bloco: `${bCfg.id.toUpperCase()} (${bCfg.rotuloCurto})`,
           nome: top1 ? top1.nome : '—',
           turma: top1 ? top1.turma : '—',
           tempo: top1 ? (top1.tempo / 1000).toFixed(2) + 's' : '—'
@@ -1493,14 +1766,24 @@ export async function renderizarHallDaFama(container, app) {
 
       const tempoFantasma = temTodos ? (somaIdeal / 1000).toFixed(2) + 's' : '--';
 
+      const seletorHallHtml = `
+        <div class="maratona-hall-mod-bar">
+          ${MARATONA_ORDEM_MODALIDADES.map(id => {
+            const m = _obterConfigModalidade(id);
+            const ativa = id === modAtual;
+            return `<button type="button" class="maratona-hall-mod-btn ${ativa ? 'ativa' : ''}" data-hall-mod="${id}">${m.icone} ${_escapeHtml(m.nomeCurto)}</button>`;
+          }).join('')}
+        </div>
+      `;
+
       // --- Montagem do HTML ---
-      let html = `<div class="maratona-hall-container-override">`;
+      let html = seletorHallHtml + `<div class="maratona-hall-container-override">`;
 
       // 1. Mestre da Velocidade
       html += `
         <div class="maratona-hall-card">
           <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">🏆</span><h4 class="maratona-hall-card-title">Mestre da Velocidade</h4></div>
-          <p class="maratona-hall-card-desc">O aluno mais rápido a cruzar a linha de chegada.</p>
+          <p class="maratona-hall-card-desc">O aluno mais rápido em ${_escapeHtml(cfgMod.nome)}.</p>
           <div class="maratona-hall-lista">
             ${completos.slice(0, 3).map((m, i) => `
               <div class="maratona-hall-linha pos-${i+1}">
@@ -1516,12 +1799,12 @@ export async function renderizarHallDaFama(container, app) {
       html += `
         <div class="maratona-hall-card">
           <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">👑</span><h4 class="maratona-hall-card-title">Dono do Mapa</h4></div>
-          <p class="maratona-hall-card-desc">Quem mais dominou as operações (fatores 2 a 5).</p>
+          <p class="maratona-hall-card-desc">Quem mais dominou as operações (${_escapeHtml(cfgMod.nome)}).</p>
           <div class="maratona-hall-lista">
             ${donosMapa.slice(0, 3).map((m, i) => `
               <div class="maratona-hall-linha pos-${i+1}">
                 <span class="maratona-hall-nome">${_escapeHtml(m.nome.split(' ')[0])} <small>(${_escapeHtml(m.turma)})</small></span>
-                <span class="maratona-hall-valor">${m.verdes}/40 ops</span>
+                <span class="maratona-hall-valor">${m.verdes}/${cfgMod.totalPerguntas} ops</span>
               </div>
             `).join('') || '<div class="maratona-hall-linha" style="justify-content:center; color:#94a3b8; font-size:12px;">Sem registros</div>'}
           </div>
@@ -1548,7 +1831,7 @@ export async function renderizarHallDaFama(container, app) {
       html += `
         <div class="maratona-hall-card">
           <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">🎯</span><h4 class="maratona-hall-card-title">O Implacável</h4></div>
-          <p class="maratona-hall-card-desc">Menor tempo médio considerando todas as corridas completas.</p>
+          <p class="maratona-hall-card-desc">Menor tempo médio em ${_escapeHtml(cfgMod.nomeCurto)} (mín. 2 corridas).</p>
           <div class="maratona-hall-lista">
             ${implacaveis.slice(0, 3).map((m, i) => `
               <div class="maratona-hall-linha pos-${i+1}">
@@ -1564,7 +1847,7 @@ export async function renderizarHallDaFama(container, app) {
       html += `
         <div class="maratona-hall-card">
           <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">🛡️</span><h4 class="maratona-hall-card-title">Muralha de Aço</h4></div>
-          <p class="maratona-hall-card-desc">Maior precisão nas corridas completas (acertos / tentativas).</p>
+          <p class="maratona-hall-card-desc">Maior precisão em ${_escapeHtml(cfgMod.nomeCurto)} (acertos / tentativas).</p>
           <div class="maratona-hall-lista">
             ${muralhas.slice(0, 3).map((m, i) => `
               <div class="maratona-hall-linha pos-${i+1}">
@@ -1580,7 +1863,7 @@ export async function renderizarHallDaFama(container, app) {
       html += `
         <div class="maratona-hall-card">
           <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">⚡</span><h4 class="maratona-hall-card-title">Sequência de Ouro</h4></div>
-          <p class="maratona-hall-card-desc">Maior número de acertos consecutivos sem errar.</p>
+          <p class="maratona-hall-card-desc">Maior sequência de acertos sem errar em ${_escapeHtml(cfgMod.nomeCurto)}.</p>
           <div class="maratona-hall-lista">
             ${sequencias.slice(0, 3).map((m, i) => `
               <div class="maratona-hall-linha pos-${i+1}">
@@ -1596,7 +1879,7 @@ export async function renderizarHallDaFama(container, app) {
       html += `
         <div class="maratona-hall-card">
           <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">🔥</span><h4 class="maratona-hall-card-title">Maratonista Nato</h4></div>
-          <p class="maratona-hall-card-desc">Quem completou a maratona o maior número de vezes.</p>
+          <p class="maratona-hall-card-desc">Quem mais vezes completou a maratona (${_escapeHtml(cfgMod.nomeCurto)}).</p>
           <div class="maratona-hall-lista">
             ${maratonistas.slice(0, 3).map((m, i) => `
               <div class="maratona-hall-linha pos-${i+1}">
@@ -1612,7 +1895,7 @@ export async function renderizarHallDaFama(container, app) {
       html += `
         <div class="maratona-hall-card">
           <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">🏅</span><h4 class="maratona-hall-card-title">Caçador de Pódios</h4></div>
-          <p class="maratona-hall-card-desc">Quem mais vezes ficou no Top 3 Geral.</p>
+          <p class="maratona-hall-card-desc">Quem está no Top 3 Geral em ${_escapeHtml(cfgMod.nomeCurto)}.</p>
           <div class="maratona-hall-lista">
             ${cacadores.slice(0, 3).map((m, i) => `
               <div class="maratona-hall-linha pos-${i+1}">
@@ -1628,7 +1911,7 @@ export async function renderizarHallDaFama(container, app) {
       html += `
         <div class="maratona-hall-card" style="background: linear-gradient(160deg, rgba(34, 211, 238, 0.1) 0%, rgba(15, 35, 64, 0.95) 100%); border-color: rgba(34, 211, 238, 0.5);">
           <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">👻</span><h4 class="maratona-hall-card-title" style="color: var(--neon-cyan);">Tempo Fantasma</h4></div>
-          <p class="maratona-hall-card-desc">A soma dos melhores tempos de cada bloco. O limite teórico!</p>
+          <p class="maratona-hall-card-desc">A soma dos melhores tempos de cada bloco (${_escapeHtml(cfgMod.nomeCurto)}).</p>
           
           <div style="text-align: center; margin: 16px 0; padding: 12px; background: rgba(0,0,0,0.3); border-radius: 10px; border: 1px dashed rgba(34,211,238,0.4);">
               <div style="font-size: 11px; font-weight: 800; color: var(--neon-cyan); letter-spacing: 0.5px; margin-bottom: 4px;">TEMPO IDEAL (B1+B2+B3+B4)</div>
@@ -1639,10 +1922,10 @@ export async function renderizarHallDaFama(container, app) {
             ${recordesBloco.map(r => `
               <div class="maratona-hall-bloco-mini" style="text-align: left; display: flex; flex-direction: column; gap: 4px;">
                 <div class="titulo" style="display: flex; justify-content: space-between; width: 100%;">
-                  <span>${r.bloco}</span>
+                  <span>${_escapeHtml(r.bloco)}</span>
                   <span style="color: var(--neon-gold);">${r.tempo}</span>
                 </div>
-                <div class="nome" style="font-size: 11.5px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${app.escaparHtml(r.nome)}</div>
+                <div class="nome" style="font-size: 11.5px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${_escapeHtml(r.nome)}</div>
               </div>
             `).join('')}
           </div>
@@ -1663,6 +1946,12 @@ export async function renderizarHallDaFama(container, app) {
       html += `</div>`;
       container.innerHTML = html;
 
+      container.querySelectorAll('[data-hall-mod]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          renderizarHallDaFama(container, app, btn.dataset.hallMod);
+        });
+      });
+
     } catch (e) {
       console.error("Erro no Hall da Maratona:", e);
       container.innerHTML = `<div class="maratona-rank-empty">Erro ao carregar as conquistas da maratona.</div>`;
@@ -1680,10 +1969,10 @@ const MEDALHAS_MARATONA = [
     { id: "m_maratonista", nome: "Maratonista", icone: "🏁", secao: "primeiros_passos", raridade: "incomum", requisito: "Completar os 4 blocos.", condicao: d => d.partidasCompletas >= 1 },
     
     // Velocidade
-    { id: "m_velocista_b1", nome: "Velocista B1", icone: "⚡", secao: "velocidade", raridade: "comum", requisito: "Completar o Bloco 1 em menos de 15s.", condicao: d => d.melhorTempoB1 > 0 && d.melhorTempoB1 <= 15000 },
-    { id: "m_velocista_b2", nome: "Velocista B2", icone: "💨", secao: "velocidade", raridade: "incomum", requisito: "Completar o Bloco 2 em menos de 20s.", condicao: d => d.melhorTempoB2 > 0 && d.melhorTempoB2 <= 20000 },
-    { id: "m_velocista_b3", nome: "Velocista B3", icone: "🚀", secao: "velocidade", raridade: "raro", requisito: "Completar o Bloco 3 em menos de 25s.", condicao: d => d.melhorTempoB3 > 0 && d.melhorTempoB3 <= 25000 },
-    { id: "m_velocista_b4", nome: "Velocista B4", icone: "🔥", secao: "velocidade", raridade: "epico", requisito: "Completar o Bloco 4 em menos de 30s.", condicao: d => d.melhorTempoB4 > 0 && d.melhorTempoB4 <= 30000 },
+    { id: "m_velocista_b1", nome: "Velocista B1", icone: "⚡", secao: "velocidade", raridade: "comum", requisito: "Completar o Bloco 1 em menos de 15s (ritmo equiv.).", condicao: d => d.melhorTempoB1 > 0 && d.melhorTempoB1 <= 15000 },
+    { id: "m_velocista_b2", nome: "Velocista B2", icone: "💨", secao: "velocidade", raridade: "incomum", requisito: "Completar o Bloco 2 em menos de 20s (ritmo equiv.).", condicao: d => d.melhorTempoB2 > 0 && d.melhorTempoB2 <= 20000 },
+    { id: "m_velocista_b3", nome: "Velocista B3", icone: "🚀", secao: "velocidade", raridade: "raro", requisito: "Completar o Bloco 3 em menos de 25s (ritmo equiv.).", condicao: d => d.melhorTempoB3 > 0 && d.melhorTempoB3 <= 25000 },
+    { id: "m_velocista_b4", nome: "Velocista B4", icone: "🔥", secao: "velocidade", raridade: "epico", requisito: "Completar o Bloco 4 em menos de 30s (ritmo equiv.).", condicao: d => d.melhorTempoB4 > 0 && d.melhorTempoB4 <= 30000 },
 
     // Precisão
     { id: "m_sem_tropeco", nome: "Sem Tropeço", icone: "🎯", secao: "precisao", raridade: "raro", requisito: "Completar uma maratona sem errar nenhuma conta.", condicao: d => d.partidasPerfeitas >= 1 },
@@ -1715,7 +2004,7 @@ const RARIDADES_MARATONA = {
     lendario: { nome: "Lendário", emoji: "🟡" }
 };
 
-function _compilarDadosAlbum(historicoObj, temposObj, nome, turma) {
+function _compilarDadosAlbum(historicoObj, temposListaOuObj, nome, turma) {
     const partidas = Object.values(historicoObj || {});
     const totalPartidas = partidas.length;
     let partidasCompletas = 0;
@@ -1727,7 +2016,7 @@ function _compilarDadosAlbum(historicoObj, temposObj, nome, turma) {
     let maxBlocosCompletos = 0;
 
     partidas.sort((a, b) => new Date(a.data) - new Date(b.data));
-    let recordeAtual = Infinity;
+    const recordePorMod = {};
 
     partidas.forEach(p => {
         if (p.blocosCompletos > maxBlocosCompletos) {
@@ -1736,16 +2025,20 @@ function _compilarDadosAlbum(historicoObj, temposObj, nome, turma) {
         
         if (p.status === 'completo') {
             partidasCompletas++;
+            const modP = _normalizarModalidadeMaratona(p.modalidade);
+            const fatorEscala = (Number(p.perguntasPorBloco) === 20 || modP === "2-9") ? 0.5 : 1;
             if (p.temposBlocos) {
-                if (p.temposBlocos[0] > 0) melhorTempoB1 = Math.min(melhorTempoB1, p.temposBlocos[0]);
-                if (p.temposBlocos[1] > 0) melhorTempoB2 = Math.min(melhorTempoB2, p.temposBlocos[1]);
-                if (p.temposBlocos[2] > 0) melhorTempoB3 = Math.min(melhorTempoB3, p.temposBlocos[2]);
-                if (p.temposBlocos[3] > 0) melhorTempoB4 = Math.min(melhorTempoB4, p.temposBlocos[3]);
+                if (p.temposBlocos[0] > 0) melhorTempoB1 = Math.min(melhorTempoB1, p.temposBlocos[0] * fatorEscala);
+                if (p.temposBlocos[1] > 0) melhorTempoB2 = Math.min(melhorTempoB2, p.temposBlocos[1] * fatorEscala);
+                if (p.temposBlocos[2] > 0) melhorTempoB3 = Math.min(melhorTempoB3, p.temposBlocos[2] * fatorEscala);
+                if (p.temposBlocos[3] > 0) melhorTempoB4 = Math.min(melhorTempoB4, p.temposBlocos[3] * fatorEscala);
             }
             if (p.tempoTotal > 0) {
-                if (p.tempoTotal < recordeAtual) {
-                    if (recordeAtual !== Infinity) bateuRecordePessoal = true;
-                    recordeAtual = p.tempoTotal;
+                if (recordePorMod[modP] !== undefined && p.tempoTotal < recordePorMod[modP]) {
+                    bateuRecordePessoal = true;
+                }
+                if (recordePorMod[modP] === undefined || p.tempoTotal < recordePorMod[modP]) {
+                    recordePorMod[modP] = p.tempoTotal;
                 }
                 melhorTempoTotal = Math.min(melhorTempoTotal, p.tempoTotal);
             }
@@ -1762,12 +2055,19 @@ function _compilarDadosAlbum(historicoObj, temposObj, nome, turma) {
     });
 
     let melhorPosicaoGlobal = 0;
-    if (temposObj) {
-        const completos = Object.values(temposObj).filter(t => t.status === 'completo' && t.tempoTotal != null);
+    const listaTemposObjs = Array.isArray(temposListaOuObj) ? temposListaOuObj : (temposListaOuObj ? [temposListaOuObj] : []);
+    listaTemposObjs.forEach(temposObj => {
+        if (!temposObj) return;
+        const completos = Object.values(temposObj).filter(t => t && t.status === 'completo' && t.tempoTotal != null);
         completos.sort((a,b) => a.tempoTotal - b.tempoTotal);
         const idx = completos.findIndex(t => t.nome === nome && t.turma === turma);
-        if (idx !== -1) melhorPosicaoGlobal = idx + 1;
-    }
+        if (idx !== -1) {
+            const pos = idx + 1;
+            if (melhorPosicaoGlobal === 0 || pos < melhorPosicaoGlobal) {
+                melhorPosicaoGlobal = pos;
+            }
+        }
+    });
 
     let blocosCompletos = partidasCompletas > 0 ? 4 : maxBlocosCompletos;
 
@@ -1793,10 +2093,13 @@ async function _verificarNovasMedalhas(app, eventoId, chaveAluno) {
         const snapHist = await app.database.ref(`copa_maratona/eventos/${eventoId}/historico/${chaveAluno}`).once('value');
         const hist = snapHist.val() || {};
         
-        const snapTempos = await app.database.ref(`copa_maratona/eventos/${eventoId}/tempos`).once('value');
-        const tempos = snapTempos.val() || {};
+        const snapsTempos = await Promise.all(
+            MARATONA_ORDEM_MODALIDADES.map(mod =>
+                app.database.ref(`${_baseDadosModalidade(eventoId, mod)}/tempos`).once('value').then(s => s.val() || {}).catch(() => ({}))
+            )
+        );
 
-        const dados = _compilarDadosAlbum(hist, tempos, nome, turma);
+        const dados = _compilarDadosAlbum(hist, snapsTempos, nome, turma);
         
         const novas = [];
         MEDALHAS_MARATONA.forEach(m => {
@@ -1899,17 +2202,18 @@ window.abrirAlbumMaratonaModal = async function() {
     }
     if (!eventoId) { app.notificar("Nenhum evento de maratona ativo.", "aviso"); return; }
 
-    const [snapMedals, snapHist, snapTempos] = await Promise.all([
+    const [snapMedals, snapHist, ...snapsTempos] = await Promise.all([
         app.database.ref(`copa_maratona/eventos/${eventoId}/medalhas/${chaveAluno}`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/historico/${chaveAluno}`).once('value'),
-        app.database.ref(`copa_maratona/eventos/${eventoId}/tempos`).once('value')
+        ...MARATONA_ORDEM_MODALIDADES.map(mod =>
+            app.database.ref(`${_baseDadosModalidade(eventoId, mod)}/tempos`).once('value').then(s => s.val() || {}).catch(() => ({}))
+        )
     ]);
 
     const medalhasSalvas = snapMedals.val() || {};
     const hist = snapHist.val() || {};
-    const tempos = snapTempos.val() || {};
     
-    const dados = _compilarDadosAlbum(hist, tempos, nome, turma);
+    const dados = _compilarDadosAlbum(hist, snapsTempos, nome, turma);
 
     const overlay = document.createElement("div");
     overlay.className = "maratona-album-overlay";
@@ -1941,7 +2245,6 @@ window.abrirAlbumMaratonaModal = async function() {
             const colada = !!medalhasSalvas[m.id];
             const rar = RARIDADES_MARATONA[m.raridade];
             
-            // ⚠️ CORREÇÃO: Adicionado o 'r-' antes da raridade para o CSS achar a cor
             const cls = colada ? `colada r-${m.raridade}` : `vazia r-${m.raridade}`;
             
             html += `
@@ -2023,7 +2326,7 @@ window.abrirMapaMaratonaModal = async function() {
             </div>
             <div class="maratona-mapa-body">
                 <p style="font-size:13px; color:#cbd5e1; margin-bottom:16px; line-height:1.5;">
-                    Como a Maratona foca nos fatores <strong>2, 3, 4 e 5</strong>, apenas as linhas correspondentes serão preenchidas aqui. As demais operações ficam disponíveis nos treinos normais do app.
+                    Acompanhe aqui o seu domínio nas operações praticadas durante a Maratona (tabuadas de <strong>2 a 9</strong>, conforme as modalidades liberadas no evento).
                 </p>
                 <div class="maratona-mapa-grid-wrapper">
                     <table class="maratona-mapa-grid">
