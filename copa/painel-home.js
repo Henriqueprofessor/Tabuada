@@ -3761,22 +3761,17 @@ function modalidadeClassificatoriaUnicaAtiva() {
         const ctn = document.getElementById("acao-principal-container");
         if (!ctn) return;
 
-        if (modoEventoAtual === "olimpiadas") {
+      if (modoEventoAtual === "olimpiadas") {
             ctn.innerHTML = `
                 <div class="home-modalidades-card" style="text-align: center; padding: 22px;">
                     <div class="home-modalidades-titulo" style="justify-content: center; font-size: 18px; margin-bottom: 10px;">🏟️ Olimpíadas da Tabuada</div>
-                    <p style="color: var(--text-secondary); margin-bottom: 18px; font-size: 13.5px; line-height: 1.5;">O foco agora é velocidade e precisão! Dispute as 6 provas, pontue no Quadro de Medalhas da sua turma e complete seu Álbum Olímpico.</p>
-<button type="button" class="botao-verde" style="width: 100%; padding: 16px; font-size: 16px; border-radius: 12px; background: linear-gradient(135deg, #047857 0%, #065f46 100%); color: #ffffff; box-shadow: 0 4px 0 #022c22;" onclick="abrirCorrida()">
+                    <p style="color: var(--text-secondary); margin-bottom: 18px; font-size: 13.5px; line-height: 1.5;">O foco agora é velocidade e precisão! Dispute as 6 provas no Ranking Geral, conquiste medalhas no Quadro Oficial e complete seu Álbum Olímpico.</p>
+                    <button type="button" class="botao-verde" style="width: 100%; padding: 16px; font-size: 16px; border-radius: 12px; background: linear-gradient(135deg, #047857 0%, #065f46 100%); color: #ffffff; box-shadow: 0 4px 0 #022c22;" onclick="abrirCorrida()">
                         🏁 Ir para a Pista de Corrida
                     </button>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
-                        <button type="button" class="botao-secundario" style="margin: 0; padding: 11px 8px; font-size: 13px;" onclick="abrirHallDaFama()">
-                            🏟️ Hall Olímpico
-                        </button>
-                        <button type="button" class="botao-secundario" style="margin: 0; padding: 11px 8px; font-size: 13px;" onclick="abrirAlbum()">
-                            📖 Álbum Olímpico
-                        </button>
-                    </div>
+                    <button type="button" class="botao-secundario" style="width: 100%; margin-top: 10px; padding: 13px; font-size: 14px; font-weight: 800; border-color: rgba(251, 191, 36, 0.45); color: var(--neon-gold);" onclick="abrirQuadroMedalhasOlimpiadas()">
+                        🏅 Quadro de Medalhas
+                    </button>
                     <button type="button" class="botao-secundario" style="width: 100%; margin-top: 10px; padding: 12px;" onclick="abrirMenuTreino('0-10')">
                         🎯 Treinar para as Olimpíadas
                     </button>
