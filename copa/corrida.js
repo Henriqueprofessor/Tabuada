@@ -990,7 +990,7 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
         }
     }
 
-    function _renderizarRevisaoErrosCorrida(resultado) {
+  function _renderizarRevisaoErrosCorrida(resultado) {
         const container = document.getElementById("corrida-revisao-container");
         if (!container) return;
 
@@ -1014,10 +1014,36 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
                 ${extra}`;
         }
 
+        let rapidasHtml = "";
         let lentasHtml = "";
         if (resultado.isTreino && Array.isArray(resultado.historicoContas) && resultado.historicoContas.length > 0) {
-            const ordenadas = resultado.historicoContas.slice().sort((a, b) => (b.tempoMs || 0) - (a.tempoMs || 0));
-            const topLentas = ordenadas.slice(0, 3);
+            const validas = resultado.historicoContas.filter(c => c.acertou);
+            const ordenadasAsc = validas.slice().sort((a, b) => (a.tempoMs || 0) - (b.tempoMs || 0));
+            const topRapidas = ordenadasAsc.slice(0, 3);
+
+            if (topRapidas.length > 0) {
+                const itensRapidas = topRapidas.map(c => {
+                    const seg = (c.tempoMs / 1000).toFixed(2);
+                    return `
+                        <div class="corrida-revisao-item" style="border-left: 3px solid #10b981;">
+                            <span class="corrida-revisao-op">${c.fA} × ${c.fB} = ${c.produto}</span>
+                            <span class="corrida-revisao-sua" style="color:#6ee7b7; font-weight:800;">⚡ ${seg}s</span>
+                            <span class="corrida-revisao-certa" style="color:#6ee7b7; font-size:11px;">✅ Ganhou tempo</span>
+                        </div>`;
+                }).join("");
+
+                rapidasHtml = `
+                    <div style="margin-top:16px;">
+                        <div class="corrida-revisao-titulo" style="color:var(--neon-green);">
+                            <span>⚡ Onde você voou (As 3 contas mais rápidas)</span>
+                            <small style="font-weight:700;color:var(--text-muted);text-transform:none;font-size:10.5px;">reflexo nota 10</small>
+                        </div>
+                        <div class="corrida-revisao-lista">${itensRapidas}</div>
+                    </div>`;
+            }
+
+            const ordenadasDesc = resultado.historicoContas.slice().sort((a, b) => (b.tempoMs || 0) - (a.tempoMs || 0));
+            const topLentas = ordenadasDesc.slice(0, 3);
             const itensLentas = topLentas.map(c => {
                 const seg = (c.tempoMs / 1000).toFixed(2);
                 const lenta = c.tempoMs >= 2000;
@@ -1039,7 +1065,7 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
                 </div>`;
         }
 
-        container.innerHTML = errosHtml + lentasHtml;
+        container.innerHTML = errosHtml + rapidasHtml + lentasHtml;
     }
     function novaCorridaResultado() {
         if (corridaEstado && corridaEstado.timerIntervalId) clearInterval(corridaEstado.timerIntervalId);
