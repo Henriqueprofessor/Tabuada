@@ -1209,6 +1209,21 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
         return Array.from(mapa.values()).sort(comparador);
     }
 
+function _compararMedalhistasOlimpicos(a, b) {
+        if (b.ouro !== a.ouro) return b.ouro - a.ouro;
+        if (b.prata !== a.prata) return b.prata - a.prata;
+        if (b.bronze !== a.bronze) return b.bronze - a.bronze;
+        const dp = (b.precisaoMedia || 0) - (a.precisaoMedia || 0);
+        if (Math.abs(dp) > 0.0001) return dp;
+        const dt = (a.tempoMedioGeralMs || 999999) - (b.tempoMedioGeralMs || 999999);
+        if (Math.abs(dt) > 0.5) return dt;
+        return 0;
+    }
+
+    function _temMesmasMedalhas(a, b) {
+        return !!a && !!b && a.ouro === b.ouro && a.prata === b.prata && a.bronze === b.bronze;
+    }
+
     function _computarDadosHallOlimpico(dadosBrutos, modFiltro = "todas") {
         const turmasMap = {};
         const atletasMap = {};
@@ -1236,23 +1251,34 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
             // Quadro de Medalhas Olímpicas (Top 3 Geral de cada prova x modalidade)
             ordenada.slice(0, 3).forEach((atleta, idx) => {
                 const turma = String(atleta.turma).trim();
+                const prec = Number(atleta.precisao) || 0;
+                const tempoMed = Number(atleta.tempoMedioMs) > 0
+                    ? Number(atleta.tempoMedioMs)
+                    : ((Number(atleta.tempoTotalMs) > 0 && Number(atleta.totalRespondidas) > 0)
+                        ? (Number(atleta.tempoTotalMs) / Number(atleta.totalRespondidas))
+                        : 999999);
+
                 if (!turmasMap[turma]) {
-                    turmasMap[turma] = { turma, ouro: 0, prata: 0, bronze: 0, total: 0 };
+                    turmasMap[turma] = { turma, ouro: 0, prata: 0, bronze: 0, total: 0, somaPrecisao: 0, somaTempoMedioMs: 0 };
                 }
                 if (idx === 0) turmasMap[turma].ouro++;
                 else if (idx === 1) turmasMap[turma].prata++;
                 else if (idx === 2) turmasMap[turma].bronze++;
                 turmasMap[turma].total++;
+                turmasMap[turma].somaPrecisao += prec;
+                turmasMap[turma].somaTempoMedioMs += tempoMed;
 
                 const normNome = (typeof normalizarNome === "function") ? normalizarNome(atleta.nome) : String(atleta.nome).trim().toLowerCase();
                 const keyAtleta = `${normNome}__${turma}`;
                 if (!atletasMap[keyAtleta]) {
-                    atletasMap[keyAtleta] = { nome: atleta.nome, turma, ouro: 0, prata: 0, bronze: 0, total: 0 };
+                    atletasMap[keyAtleta] = { nome: atleta.nome, turma, ouro: 0, prata: 0, bronze: 0, total: 0, somaPrecisao: 0, somaTempoMedioMs: 0 };
                 }
                 if (idx === 0) atletasMap[keyAtleta].ouro++;
                 else if (idx === 1) atletasMap[keyAtleta].prata++;
                 else if (idx === 2) atletasMap[keyAtleta].bronze++;
                 atletasMap[keyAtleta].total++;
+                atletasMap[keyAtleta].somaPrecisao += prec;
+                atletasMap[keyAtleta].somaTempoMedioMs += tempoMed;
             });
 
             // Alimenta candidatos aos 4 títulos individuais
@@ -1288,12 +1314,22 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
             });
         });
 
-        const quadroTurmas = Object.values(turmasMap).sort((a, b) =>
-            (b.ouro - a.ouro) ||
-            (b.prata - a.prata) ||
-            (b.bronze - a.bronze) ||
-            (b.total - a.total) ||
+        const quadroTurmas = Object.values(turmasMap).map(t => ({
+            ...t,
+            precisaoMedia: t.total > 0 ? (t.somaPrecisao / t.total) : 0,
+            tempoMedioGeralMs: t.total > 0 ? (t.somaTempoMedioMs / t.total) : 999999
+        })).sort((a, b) =>
+            _compararMedalhistasOlimpicos(a, b) ||
             a.turma.localeCompare(b.turma, "pt-BR")
+        );
+
+        const quadroIndividual = Object.values(atletasMap).map(a => ({
+            ...a,
+            precisaoMedia: a.total > 0 ? (a.somaPrecisao / a.total) : 0,
+            tempoMedioGeralMs: a.total > 0 ? (a.somaTempoMedioMs / a.total) : 999999
+        })).sort((a, b) =>
+            _compararMedalhistasOlimpicos(a, b) ||
+            String(a.nome).localeCompare(String(b.nome), "pt-BR")
         );
 
         const quadroIndividual = Object.values(atletasMap).sort((a, b) =>
@@ -1386,7 +1422,7 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
             </div>`;
     }
 
-    function _renderQuadroMedalhasTurmasHtml(quadroTurmas, totalProvasComPodio, turmaAluno) {
+function _renderQuadroMedalhasTurmasHtml(quadroTurmas, totalProvasComPodio, turmaAluno) {
         if (!quadroTurmas || !quadroTurmas.length) {
             return `
                 <div class="hall-card" style="margin-bottom:14px;">
@@ -1396,14 +1432,23 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
                 </div>`;
         }
 
+        let posAtual = 1;
         const linhas = quadroTurmas.map((t, idx) => {
-            const pos = idx + 1;
-            const posTxt = pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : `${pos}º`;
+            if (idx > 0 && _compararMedalhistasOlimpicos(quadroTurmas[idx - 1], t) !== 0) {
+                posAtual = idx + 1;
+            }
+            const empateMedalhas = _temMesmasMedalhas(quadroTurmas[idx - 1], t) || _temMesmasMedalhas(t, quadroTurmas[idx + 1]);
+            const empateTotal = (idx > 0 && _compararMedalhistasOlimpicos(quadroTurmas[idx - 1], t) === 0) ||
+                                (idx < quadroTurmas.length - 1 && _compararMedalhistasOlimpicos(t, quadroTurmas[idx + 1]) === 0);
+            const posTxt = posAtual === 1 ? "🥇" : posAtual === 2 ? "🥈" : posAtual === 3 ? "🥉" : `${posAtual}º`;
             const ehMinha = turmaAluno && String(t.turma).trim() === String(turmaAluno).trim();
+            const desempateSub = empateMedalhas
+                ? `<span style="display:block; font-size:10.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">Desempate: ${(t.precisaoMedia * 100).toFixed(1)}% prec. · ${(t.tempoMedioGeralMs / 1000).toFixed(2)}s/conta${empateTotal ? ' (emp.)' : ''}</span>`
+                : "";
             return `
                 <tr ${ehMinha ? 'style="background:rgba(16,185,129,0.14); font-weight:800;"' : ""}>
                     <td style="padding:8px 6px; text-align:center;">${posTxt}</td>
-                    <td style="padding:8px 6px; text-align:left;">Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span style="color:var(--neon-green);font-size:11px;">← Sua</span>' : ''}</td>
+                    <td style="padding:8px 6px; text-align:left;">Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span style="color:var(--neon-green);font-size:11px;">← Sua</span>' : ''}${desempateSub}</td>
                     <td style="padding:8px 6px; text-align:center; color:#fbbf24; font-weight:900;">${t.ouro}</td>
                     <td style="padding:8px 6px; text-align:center; color:#cbd5e1; font-weight:800;">${t.prata}</td>
                     <td style="padding:8px 6px; text-align:center; color:#f59e0b; font-weight:800;">${t.bronze}</td>
@@ -1414,7 +1459,7 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
         return `
             <div class="hall-card" style="margin-bottom:14px;">
                 <div class="hall-card-titulo"><span class="icone">🏫</span> Quadro Geral de Medalhas por Turma</div>
-                <div class="hall-card-sub">Ranking olímpico oficial (critério: 🥇 Ouro → 🥈 Prata → 🥉 Bronze) · ${totalProvasComPodio} ${totalProvasComPodio === 1 ? "prova apurada" : "provas apuradas"}.</div>
+                <div class="hall-card-sub">Critério: 🥇 Ouro → 🥈 Prata → 🥉 Bronze → Precisão → Tempo · ${totalProvasComPodio} ${totalProvasComPodio === 1 ? "prova apurada" : "provas apuradas"}.</div>
                 <div style="overflow-x:auto; margin-top:8px;">
                     <table style="width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums;">
                         <thead>
@@ -1443,18 +1488,32 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
                 </div>`;
         }
 
+        let posAtual = 1;
+        const posicoes = quadroIndividual.map((a, idx) => {
+            if (idx > 0 && _compararMedalhistasOlimpicos(quadroIndividual[idx - 1], a) !== 0) {
+                posAtual = idx + 1;
+            }
+            return posAtual;
+        });
+
         const linhas = quadroIndividual.map((a, idx) => {
-            const pos = idx + 1;
+            const pos = posicoes[idx];
+            const empateMedalhas = _temMesmasMedalhas(quadroIndividual[idx - 1], a) || _temMesmasMedalhas(a, quadroIndividual[idx + 1]);
+            const empateTotal = (idx > 0 && _compararMedalhistasOlimpicos(quadroIndividual[idx - 1], a) === 0) ||
+                                (idx < quadroIndividual.length - 1 && _compararMedalhistasOlimpicos(a, quadroIndividual[idx + 1]) === 0);
             const posTxt = pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : `${pos}º`;
             const ehVoce = nomeAluno && turmaAluno &&
                 typeof normalizarNome === "function" &&
                 normalizarNome(a.nome) === normalizarNome(nomeAluno) &&
                 String(a.turma).trim() === String(turmaAluno).trim();
             const nomeExibido = (typeof obterNomePublico === "function") ? obterNomePublico(a.nome) : a.nome;
+            const desempateSub = empateMedalhas
+                ? `<span style="display:block; font-size:10.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">Desempate: ${(a.precisaoMedia * 100).toFixed(1)}% prec. · ${(a.tempoMedioGeralMs / 1000).toFixed(2)}s/conta${empateTotal ? ' (emp.)' : ''}</span>`
+                : "";
             return `
                 <tr ${ehVoce ? 'style="background:rgba(16,185,129,0.14); font-weight:800;"' : ""}>
                     <td style="padding:8px 6px; text-align:center;">${posTxt}</td>
-                    <td style="padding:8px 6px; text-align:left;">${escaparHtml(nomeExibido)}${ehVoce ? ' <span style="color:var(--neon-green);font-size:11px;">← Você</span>' : ''}</td>
+                    <td style="padding:8px 6px; text-align:left;">${escaparHtml(nomeExibido)}${ehVoce ? ' <span style="color:var(--neon-green);font-size:11px;">← Você</span>' : ''}${desempateSub}</td>
                     <td style="padding:8px 6px; text-align:center; color:var(--text-muted); font-size:12px;">${escaparHtml(a.turma)}</td>
                     <td style="padding:8px 6px; text-align:center; color:#fbbf24; font-weight:900;">${a.ouro}</td>
                     <td style="padding:8px 6px; text-align:center; color:#cbd5e1; font-weight:800;">${a.prata}</td>
@@ -1471,8 +1530,9 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
             );
             if (idxMeu !== -1) {
                 const meu = quadroIndividual[idxMeu];
+                const posMinha = posicoes[idxMeu];
                 resumoHtml = `<div style="margin:8px 0 10px; padding:10px 12px; border-radius:10px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:12.5px; color:#d1fae5;">
-                    🏅 Sua posição individual: <strong>${idxMeu + 1}º lugar</strong> · ${meu.ouro}🥇 ${meu.prata}🥈 ${meu.bronze}🥉 (Total: <strong>${meu.total}</strong>)
+                    🏅 Sua posição individual: <strong>${posMinha}º lugar</strong> · ${meu.ouro}🥇 ${meu.prata}🥈 ${meu.bronze}🥉 (Total: <strong>${meu.total}</strong>)
                 </div>`;
             } else {
                 resumoHtml = `<div style="margin:8px 0 10px; padding:10px 12px; border-radius:10px; background:rgba(148,163,184,0.1); border:1px solid rgba(148,163,184,0.25); font-size:12.5px; color:var(--text-secondary);">
@@ -1484,7 +1544,7 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
         return `
             <div class="hall-card" style="margin-bottom:14px;">
                 <div class="hall-card-titulo"><span class="icone">👤</span> Quadro Geral de Medalhas Individual</div>
-                <div class="hall-card-sub">Maiores medalhistas gerais da escola (critério: 🥇 Ouro → 🥈 Prata → 🥉 Bronze) · ${totalProvasComPodio} ${totalProvasComPodio === 1 ? "prova apurada" : "provas apuradas"}.</div>
+                <div class="hall-card-sub">Critério: 🥇 Ouro → 🥈 Prata → 🥉 Bronze → Precisão → Tempo · ${totalProvasComPodio} ${totalProvasComPodio === 1 ? "prova apurada" : "provas apuradas"}.</div>
                 ${resumoHtml}
                 <div style="overflow-x:auto; margin-top:6px;">
                     <table style="width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums;">
@@ -1569,7 +1629,7 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
                 <li><strong>🏫 Geral por Turma:</strong> soma todas as medalhas gerais conquistadas pelos integrantes de cada sala.</li>
                 <li><strong>👤 Individual:</strong> mostra o ranking dos maiores medalhistas individuais de toda a escola.</li>
             </ul>
-            <p><strong>Critério de classificação:</strong> vence quem tiver mais 🥇 Ouros (desempate por 🥈 Pratas, depois 🥉 Bronzes).</p>
+            <p><strong>Critério de classificação:</strong> vence quem tiver mais 🥇 Ouros → 🥈 Pratas → 🥉 Bronzes. Em caso de empate nas medalhas, desempata pela <strong>maior precisão média</strong> e, persistindo, pelo <strong>menor tempo médio por conta</strong> (se ainda empatar, ficam na mesma posição).</p>
             <p><strong>Regra de elegibilidade:</strong> apenas corridas concluídas com <strong>≥ 80% de precisão</strong> contam para o pódio.</p>
         `;
         modal.classList.remove("hidden");
