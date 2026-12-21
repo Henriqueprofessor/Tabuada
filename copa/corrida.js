@@ -755,14 +755,35 @@ async function finalizarCorrida(motivo) {
             return limite ? lista.slice(0, limite) : lista;
         } catch(e) { console.warn("[Corrida] Falha ao ler ranking:", e); return []; }
     }
-
-    async function _renderRankingCorrida(resultado, recordeAtual) {
+async function _renderRankingCorrida(resultado, recordeAtual) {
         const container = document.getElementById("corrida-rank-container");
+        const subEl = document.getElementById("corrida-resultado-sub");
         if (!container) return;
         container.innerHTML = `<div class="corrida-loading">⏳ Carregando ranking…</div>`;
-        const lista = await obterRankingCorrida(resultado.distanciaId, resultado.modalidade, 8);
+
+        const listaCompleta = await obterRankingCorrida(resultado.distanciaId, resultado.modalidade);
+        const lista = listaCompleta.slice(0, 8);
         const nomeAluno = resultado.nome;
         const turmaAluno = resultado.turma;
+
+        if (subEl) {
+            if (resultado.elegivel) {
+                const idx = listaCompleta.findIndex(r => normalizarNome(r.nome) === normalizarNome(nomeAluno) && r.turma === turmaAluno);
+                if (idx !== -1) {
+                    const pos = idx + 1;
+                    const total = listaCompleta.length;
+                    const medalha = pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : "🏅";
+                    const tagRecorde = resultado._ehNovoRecorde ? " · 🔥 Novo recorde!" : "";
+                    const textoBase = resultado._ehNovoRecorde
+                        ? `${medalha} ${pos}º lugar no ranking!`
+                        : `${medalha} Sua posição oficial: ${pos}º lugar!`;
+                    const textoTotal = total > 1 ? ` (de ${total} atletas)` : " · Líder da prova!";
+                    subEl.innerHTML = `<strong style="color:var(--neon-gold);">${textoBase}${textoTotal}${tagRecorde}</strong>`;
+                } else {
+                    subEl.textContent = "Corrida registrada com elegibilidade!";
+                }
+            }
+        }
 
         const titulo = `
             <div class="corrida-rank-titulo">
@@ -817,15 +838,18 @@ async function finalizarCorrida(motivo) {
 
         let emoji = "💪";
         let titulo = "Corrida encerrada";
-        let sub = resultado.motivo === "erros" ? `Você atingiu o limite de ${resultado.erros} erros.` : "O tempo acabou.";
+        let sub = resultado.elegivel
+            ? "⏳ Calculando sua posição no ranking…"
+            : (resultado.motivo === "erros"
+                ? `Limite de ${resultado.erros} erros atingido · Precisão: ${precisaoPct}% (mín. 80% p/ ranking).`
+                : `Precisão de ${precisaoPct}% — faltou atingir 80% para entrar no ranking.`);
 
         if (resultado.tipo === "distancia") {
             titulo = "Distância concluída!";
-            sub = `Você completou as ${resultado.totalRespondidas} perguntas em ${tempoTotalSeg.toFixed(2)}s.`;
-        } else if (resultado.erros === 0 && resultado.motivo === "tempo") {
+            if (resultado.elegivel) sub = `⏱️ ${tempoTotalSeg.toFixed(2)}s · Calculando sua posição no ranking…`;
+        } else if (resultado.erros === 0 && resultado.motivo === "tempo" && resultado.totalRespondidas > 0) {
             emoji = "🏆";
             titulo = "Corrida perfeita!";
-            sub = `Você respondeu ${resultado.acertos} contas certas sem errar nenhuma.`;
         } else if (resultado.precisao >= 0.80) {
             emoji = "🌟";
             titulo = "Boa corrida!";
