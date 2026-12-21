@@ -163,7 +163,9 @@ function _maratonaBaseDados(eventoId, mod) {
             ? await obterModoEvento()
             : (typeof modoEventoAtual !== "undefined" ? modoEventoAtual : "classificatoria");
 
-        if (modoAtual === "livre") {
+       if (modoAtual === "livre") {
+            window._maratonaAtivaNaHome = false;
+            if (typeof atualizarHeaderModoEvento === "function") atualizarHeaderModoEvento();
             if (ctnPosicoes) ctnPosicoes.style.display = "";
             if (ctnRitmo) ctnRitmo.style.display = "";
             if (ctnMeta) ctnMeta.style.display = "";
@@ -174,6 +176,8 @@ function _maratonaBaseDados(eventoId, mod) {
 
         const eventoId = await verificarEventoMaratonaAtivo();
         if (!eventoId) {
+            window._maratonaAtivaNaHome = false;
+            if (typeof atualizarHeaderModoEvento === "function") atualizarHeaderModoEvento();
             if (ctnPosicoes) ctnPosicoes.style.display = "";
             if (ctnRitmo) ctnRitmo.style.display = "";
             if (ctnMeta) ctnMeta.style.display = "";
@@ -226,8 +230,11 @@ function _maratonaBaseDados(eventoId, mod) {
             <button id="btn-jogar-maratona" class="botao-verde" style="width: 100%; margin: 0; padding:16px; font-size:16px; color: #ffffff; background: linear-gradient(135deg, #b45309 0%, #92400e 100%); box-shadow: 0 4px 0 #78350f;" onclick="abrirMaratona()">▶ JOGAR MARATONA AGORA${unicaMod ? ` (${escaparHtml(unicaMod.nomeCurto)})` : ''}</button>
             <button class="home-btn-link" style="margin-top:12px; border-color:var(--neon-gold); color:var(--neon-gold);" onclick="abrirRankingMaratona()">🏆 Ver Ranking do Evento</button>
         `;
-        if (hero && hero.nextSibling) telaInicial.insertBefore(container, hero.nextSibling);
+       if (hero && hero.nextSibling) telaInicial.insertBefore(container, hero.nextSibling);
         else telaInicial.prepend(container);
+
+        window._maratonaAtivaNaHome = true;
+        if (typeof atualizarHeaderModoEvento === "function") atualizarHeaderModoEvento();
     }
 
     async function abrirHallDaFamaMaratona() {
