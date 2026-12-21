@@ -1144,9 +1144,6 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
 
     function mudarModHallOlimpico(mod) {
         hallOlimpicoModAtual = mod || "todas";
-        document.querySelectorAll("#hall-olimpiadas-filtros .desempenho-filtro-btn").forEach(btn => {
-            btn.classList.toggle("ativa", btn.dataset.mod === hallOlimpicoModAtual);
-        });
         renderizarHallDaFamaOlimpiadas(false);
     }
 
@@ -1209,7 +1206,7 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
         return Array.from(mapa.values()).sort(comparador);
     }
 
-function _compararMedalhistasOlimpicos(a, b) {
+    function _compararMedalhistasOlimpicos(a, b) {
         if (b.ouro !== a.ouro) return b.ouro - a.ouro;
         if (b.prata !== a.prata) return b.prata - a.prata;
         if (b.bronze !== a.bronze) return b.bronze - a.bronze;
@@ -1332,14 +1329,6 @@ function _compararMedalhistasOlimpicos(a, b) {
             String(a.nome).localeCompare(String(b.nome), "pt-BR")
         );
 
-        const quadroIndividual = Object.values(atletasMap).sort((a, b) =>
-            (b.ouro - a.ouro) ||
-            (b.prata - a.prata) ||
-            (b.bronze - a.bronze) ||
-            (b.total - a.total) ||
-            String(a.nome).localeCompare(String(b.nome), "pt-BR")
-        );
-
         const cmpBolt = (a, b) =>
             (a.tempoMedioMs - b.tempoMedioMs) ||
             (b.acertos - a.acertos) ||
@@ -1422,7 +1411,7 @@ function _compararMedalhistasOlimpicos(a, b) {
             </div>`;
     }
 
-function _renderQuadroMedalhasTurmasHtml(quadroTurmas, totalProvasComPodio, turmaAluno) {
+    function _renderQuadroMedalhasTurmasHtml(quadroTurmas, totalProvasComPodio, turmaAluno) {
         if (!quadroTurmas || !quadroTurmas.length) {
             return `
                 <div class="hall-card" style="margin-bottom:14px;">
@@ -1642,7 +1631,7 @@ function _renderQuadroMedalhasTurmasHtml(quadroTurmas, totalProvasComPodio, turm
         document.getElementById("btn-como-funciona-quadro-medalhas")?.focus();
     }
 
-  async function renderizarHallDaFamaOlimpiadas(forcarReload = false) {
+    async function renderizarHallDaFamaOlimpiadas(forcarReload = false) {
         const container = document.getElementById("hall-olimpiadas-conteudo");
         if (!container) return;
 
