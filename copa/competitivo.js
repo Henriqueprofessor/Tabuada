@@ -2185,14 +2185,15 @@ function abrirBuscarAlunoComMeusDados() {
         });
     }
 
-    function mostrarTela(id) {
+   function mostrarTela(id) {
         // ⚠️ A lista completa de TODAS as telas que devem ser escondidas
         const telas = [
             "tela-inicial", "tela-single", "tela-jogo", "tela-resultado", 
             "tela-ranking", "tela-perfil", "tela-desempenho", "tela-painel", 
             "tela-preparacao", "tela-album", "tela-mais", "tela-hall-fama", 
             "tela-meu-progresso", "tela-aprender", "tela-corrida", 
-            "tela-maratona", "tela-ranking-maratona", "tela-hall-maratona"
+            "tela-maratona", "tela-ranking-maratona", "tela-hall-maratona",
+            "tela-hall-olimpiadas", "tela-quadro-medalhas"
         ];
         
         telas.forEach(t => { document.getElementById(t)?.classList.add("hidden"); });
