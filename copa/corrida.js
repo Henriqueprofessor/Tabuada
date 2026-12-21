@@ -1918,3 +1918,7 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
         });
     }
     // ▲▲▲ FIM [18.14]
+
+window.abrirCorrida = abrirCorrida;
+    window.abrirHallDaFamaOlimpiadas = abrirHallDaFamaOlimpiadas;
+    window.abrirQuadroMedalhasOlimpiadas = abrirQuadroMedalhasOlimpiadas;
