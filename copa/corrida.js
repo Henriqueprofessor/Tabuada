@@ -7,7 +7,7 @@
    // ▼▼▼ [18.12] Motor da Corrida de Tabuada ─────────────────────────
     // Caminhos CAMINHO_CORRIDAS e CAMINHO_OLIMPIADAS* declarados em [05.02] do index.html
 
-    const CORRIDA_DISTANCIAS = {
+const CORRIDA_DISTANCIAS = {
         "100m": {
             id: "100m", label: "100m Tabuada", icone: "🏃", tipo: "tempo",
             duracaoSeg: 60, errosMax: 3, subtitulo: "Sprint · 1 minuto · até 3 erros"
@@ -31,6 +31,14 @@
         "ultra_50": {
             id: "ultra_50", label: "Ultra 50", icone: "🎯", tipo: "distancia",
             targetPerguntas: 50, penaltyMs: 3000, subtitulo: "50 perguntas · +3s por erro"
+        },
+        "tiro_curto": {
+            id: "tiro_curto", label: "Tiro Curto (Reflexo)", icone: "⚡", tipo: "distancia",
+            targetPerguntas: 15, penaltyMs: 0, subtitulo: "Treino de reflexo puro · 15 perguntas sem punição"
+        },
+        "tropecos": {
+            id: "tropecos", label: "Tropeços de Pista", icone: "🔁", tipo: "distancia",
+            targetPerguntas: 10, penaltyMs: 0, subtitulo: "Treino focado nas suas falhas recentes"
         }
     };
 
@@ -209,7 +217,7 @@ async function atualizarPosicoesCardsCorrida(nome, turma, modalidade = "0-10") {
         document.getElementById("btn-como-funciona-corrida")?.focus();
     }
 
-async function iniciarCorrida(distanciaId, modalidadeForcada = null) {
+async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = false, deckCustomizado = null) {
         const cfgDist = CORRIDA_DISTANCIAS[distanciaId];
         if (!cfgDist) return;
 
@@ -221,9 +229,11 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null) {
             return;
         }
 
+        const ehTreinoOlimpico = isTreino || distanciaId === "tiro_curto" || distanciaId === "tropecos";
+
         try {
             const fase = await resolverFaseAtual();
-            if (!etapaPermiteClassificatoria(fase.tipo)) {
+            if (!ehTreinoOlimpico && !etapaPermiteClassificatoria(fase.tipo)) {
                 if (typeof notificar === "function") notificar("⏸️ A Etapa Classificatória não está disponível no momento.", "aviso", 6000);
                 return;
             }
@@ -236,14 +246,24 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null) {
 
         if (corridaEstado && corridaEstado.timerIntervalId) clearInterval(corridaEstado.timerIntervalId);
 
+        const deckBase = (Array.isArray(deckCustomizado) && deckCustomizado.length > 0)
+            ? deckCustomizado.slice()
+            : _gerarDeckCorrida(modalidade);
+
+        const cfgDistUsada = { ...cfgDist };
+        if (deckCustomizado && deckCustomizado.length > 0 && cfgDistUsada.tipo === "distancia") {
+            cfgDistUsada.targetPerguntas = deckCustomizado.length;
+        }
+
         corridaEstado = {
             distanciaId,
-            distancia: cfgDist,
-            tipo: cfgDist.tipo,
+            distancia: cfgDistUsada,
+            tipo: cfgDistUsada.tipo,
             modalidade,
             nome,
             turma,
-            deck: _gerarDeckCorrida(modalidade),
+            isTreino: ehTreinoOlimpico,
+            deck: deckBase,
             deckIndex: 0,
             perguntaAtual: null,
             tempoInicioConta: 0,
@@ -523,16 +543,35 @@ async function finalizarCorrida(motivo) {
             _ehNovoRecorde: false
         };
 
+      resultado.isTreino = !!corridaEstado.isTreino;
+
         _persistirMapaCorrida(resultado).catch(err => { console.warn("[Corrida] Falha mapa:", err); });
         _renderizarResultadoCorrida(resultado);
 
-        _persistirRankingCorrida(resultado).then(record => {
-            _persistirHistoricoCorrida(resultado).catch(err => { console.warn("[Corrida] Falha histórico olímpico:", err); });
-            _renderRankingCorrida(resultado, record).catch(err => { console.warn("[Corrida] Falha ranking:", err); });
-        }).catch(err => {
-            console.warn("[Corrida] Falha persist ranking:", err);
-            _persistirHistoricoCorrida(resultado).catch(e2 => { console.warn("[Corrida] Falha histórico olímpico:", e2); });
-        });
+        if (!resultado.isTreino) {
+            _persistirRankingCorrida(resultado).then(record => {
+                _persistirHistoricoCorrida(resultado).catch(err => { console.warn("[Corrida] Falha histórico olímpico:", err); });
+                _renderRankingCorrida(resultado, record).catch(err => { console.warn("[Corrida] Falha ranking:", err); });
+            }).catch(err => {
+                console.warn("[Corrida] Falha persist ranking:", err);
+                _persistirHistoricoCorrida(resultado).catch(e2 => { console.warn("[Corrida] Falha histórico olímpico:", e2); });
+            });
+        } else {
+            const containerRank = document.getElementById("corrida-rank-container");
+            if (containerRank) {
+                const ritmoSeg = resultado.tempoMedioMs > 0 ? (resultado.tempoMedioMs / 1000).toFixed(2) : "—";
+                containerRank.innerHTML = `
+                    <div class="corrida-rank-titulo">
+                        <span>🎯 Treino de Pista Finalizado</span>
+                        <small>Sem alteração no ranking</small>
+                    </div>
+                    <div style="background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); border-radius:10px; padding:14px; text-align:center; margin-top:8px;">
+                        <div style="font-size:16px; font-weight:900; color:#6ee7b7; margin-bottom:4px;">⚡ Ritmo médio: ${ritmoSeg}s por conta</div>
+                        <div style="font-size:12.5px; color:#cbd5e1; line-height:1.45;">Suas respostas foram salvas no <strong>Mapa de Tabuadas</strong> e contaram para sua <strong>Ofensiva diária</strong> 🔥! Quando se sentir confiante, dispute a prova oficial valendo medalhas no ranking!</div>
+                    </div>
+                `;
+            }
+        }
 
         _renderizarRevisaoErrosCorrida(resultado);
 
@@ -540,14 +579,16 @@ async function finalizarCorrida(motivo) {
             try {
                 if (typeof verificarCertificadosPosPartida === "function") await verificarCertificadosPosPartida(_nome, _turma, _modalidade);
             } catch(e) {}
-            try {
-                if (typeof sincronizarMedalhasOlimpicas === "function") {
-                    const resOlimp = await sincronizarMedalhasOlimpicas(_nome, _turma, true);
-                    if (resOlimp && resOlimp.novas && resOlimp.novas.length > 0 && typeof notificar === "function") {
-                        notificar(`🏅 Nova conquista no Álbum Olímpico (${resOlimp.novas.length})! Confira no Álbum.`, "sucesso", 5000);
+            if (!resultado.isTreino) {
+                try {
+                    if (typeof sincronizarMedalhasOlimpicas === "function") {
+                        const resOlimp = await sincronizarMedalhasOlimpicas(_nome, _turma, true);
+                        if (resOlimp && resOlimp.novas && resOlimp.novas.length > 0 && typeof notificar === "function") {
+                            notificar(`🏅 Nova conquista no Álbum Olímpico (${resOlimp.novas.length})! Confira no Álbum.`, "sucesso", 5000);
+                        }
                     }
-                }
-            } catch(e) {}
+                } catch(e) {}
+            }
         }, 900);
 
         try {
