@@ -1129,8 +1129,10 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
     }
     // ▲▲▲ FIM [18.13]
 
-    // ▼▼▼ [18.14] Hall da Fama Olímpico Independente ─────────────────────
+// ▼▼▼ [18.14] Hall da Fama Olímpico Independente + Quadro de Medalhas ─────────────────────
     let hallOlimpicoModAtual = "todas";
+    let quadroMedalhasAbaAtual = "turmas";
+    let quadroMedalhasModAtual = "todas";
     let _hallOlimpicoDadosCache = null;
     let _hallOlimpicoCacheEm = 0;
     const HALL_OLIMPICO_CACHE_MS = 30000;
@@ -1146,6 +1148,37 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
             btn.classList.toggle("ativa", btn.dataset.mod === hallOlimpicoModAtual);
         });
         renderizarHallDaFamaOlimpiadas(false);
+    }
+
+    async function abrirQuadroMedalhasOlimpiadas(abaOpcional = null, forcarReload = false) {
+        if (abaOpcional && (abaOpcional === "turmas" || abaOpcional === "individual")) {
+            quadroMedalhasAbaAtual = abaOpcional;
+        }
+        if (typeof mostrarTela === "function") mostrarTela("tela-quadro-medalhas");
+        await renderizarQuadroMedalhasOlimpiadas(forcarReload);
+    }
+
+    function mudarAbaQuadroMedalhas(aba) {
+        quadroMedalhasAbaAtual = (aba === "individual") ? "individual" : "turmas";
+        const btnT = document.getElementById("btn-quadro-tab-turmas");
+        const btnI = document.getElementById("btn-quadro-tab-individual");
+        if (btnT) {
+            btnT.classList.toggle("ativa", quadroMedalhasAbaAtual === "turmas");
+            btnT.setAttribute("aria-selected", String(quadroMedalhasAbaAtual === "turmas"));
+        }
+        if (btnI) {
+            btnI.classList.toggle("ativa", quadroMedalhasAbaAtual === "individual");
+            btnI.setAttribute("aria-selected", String(quadroMedalhasAbaAtual === "individual"));
+        }
+        renderizarQuadroMedalhasOlimpiadas(false);
+    }
+
+    function mudarModQuadroMedalhas(mod) {
+        quadroMedalhasModAtual = mod || "todas";
+        document.querySelectorAll("#quadro-medalhas-filtros .desempenho-filtro-btn").forEach(btn => {
+            btn.classList.toggle("ativa", btn.dataset.mod === quadroMedalhasModAtual);
+        });
+        renderizarQuadroMedalhasOlimpiadas(false);
     }
 
     function _ordenarRankingProvaOlimpica(lista, cfg) {
@@ -1178,6 +1211,7 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
 
     function _computarDadosHallOlimpico(dadosBrutos, modFiltro = "todas") {
         const turmasMap = {};
+        const atletasMap = {};
         const candidatosBolt = [];
         const candidatosF1 = [];
         const candidatosReiFundo = [];
@@ -1199,7 +1233,7 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
             const ordenada = _ordenarRankingProvaOlimpica(elegiveis.slice(), cfg);
             totalProvasComPodio++;
 
-            // Quadro de Medalhas Olímpicas por Turma (Top 3 de cada prova x modalidade)
+            // Quadro de Medalhas Olímpicas (Top 3 Geral de cada prova x modalidade)
             ordenada.slice(0, 3).forEach((atleta, idx) => {
                 const turma = String(atleta.turma).trim();
                 if (!turmasMap[turma]) {
@@ -1209,6 +1243,16 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
                 else if (idx === 1) turmasMap[turma].prata++;
                 else if (idx === 2) turmasMap[turma].bronze++;
                 turmasMap[turma].total++;
+
+                const normNome = (typeof normalizarNome === "function") ? normalizarNome(atleta.nome) : String(atleta.nome).trim().toLowerCase();
+                const keyAtleta = `${normNome}__${turma}`;
+                if (!atletasMap[keyAtleta]) {
+                    atletasMap[keyAtleta] = { nome: atleta.nome, turma, ouro: 0, prata: 0, bronze: 0, total: 0 };
+                }
+                if (idx === 0) atletasMap[keyAtleta].ouro++;
+                else if (idx === 1) atletasMap[keyAtleta].prata++;
+                else if (idx === 2) atletasMap[keyAtleta].bronze++;
+                atletasMap[keyAtleta].total++;
             });
 
             // Alimenta candidatos aos 4 títulos individuais
@@ -1252,6 +1296,14 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
             a.turma.localeCompare(b.turma, "pt-BR")
         );
 
+        const quadroIndividual = Object.values(atletasMap).sort((a, b) =>
+            (b.ouro - a.ouro) ||
+            (b.prata - a.prata) ||
+            (b.bronze - a.bronze) ||
+            (b.total - a.total) ||
+            String(a.nome).localeCompare(String(b.nome), "pt-BR")
+        );
+
         const cmpBolt = (a, b) =>
             (a.tempoMedioMs - b.tempoMedioMs) ||
             (b.acertos - a.acertos) ||
@@ -1274,6 +1326,7 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
 
         return {
             quadroTurmas,
+            quadroIndividual,
             totalProvasComPodio,
             bolt: _deduplicarMelhorPorAtleta(candidatosBolt, cmpBolt),
             formula1: _deduplicarMelhorPorAtleta(candidatosF1, cmpF1),
@@ -1337,8 +1390,8 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
         if (!quadroTurmas || !quadroTurmas.length) {
             return `
                 <div class="hall-card" style="margin-bottom:14px;">
-                    <div class="hall-card-titulo"><span class="icone">🏅</span> Quadro Geral de Medalhas por Turma</div>
-                    <div class="hall-card-sub">Soma das medalhas (🥇, 🥈, 🥉) conquistadas pelos alunos nas provas oficiais.</div>
+                    <div class="hall-card-titulo"><span class="icone">🏫</span> Quadro Geral de Medalhas por Turma</div>
+                    <div class="hall-card-sub">Soma das medalhas (🥇, 🥈, 🥉) conquistadas pelos alunos no Ranking Geral das provas oficiais.</div>
                     <div class="hall-vazio">Nenhuma medalha olímpica distribuída ainda.<br>Complete uma corrida com ≥ 80% de precisão para pontuar para sua turma!</div>
                 </div>`;
         }
@@ -1360,7 +1413,7 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
 
         return `
             <div class="hall-card" style="margin-bottom:14px;">
-                <div class="hall-card-titulo"><span class="icone">🏅</span> Quadro Geral de Medalhas por Turma</div>
+                <div class="hall-card-titulo"><span class="icone">🏫</span> Quadro Geral de Medalhas por Turma</div>
                 <div class="hall-card-sub">Ranking olímpico oficial (critério: 🥇 Ouro → 🥈 Prata → 🥉 Bronze) · ${totalProvasComPodio} ${totalProvasComPodio === 1 ? "prova apurada" : "provas apuradas"}.</div>
                 <div style="overflow-x:auto; margin-top:8px;">
                     <table style="width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums;">
@@ -1380,6 +1433,155 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
             </div>`;
     }
 
+    function _renderQuadroMedalhasIndividualHtml(quadroIndividual, totalProvasComPodio, nomeAluno, turmaAluno) {
+        if (!quadroIndividual || !quadroIndividual.length) {
+            return `
+                <div class="hall-card" style="margin-bottom:14px;">
+                    <div class="hall-card-titulo"><span class="icone">👤</span> Quadro Geral de Medalhas Individual</div>
+                    <div class="hall-card-sub">Medalhas (🥇, 🥈, 🥉) conquistadas no Top 3 Geral de cada prova e modalidade.</div>
+                    <div class="hall-vazio">Nenhum participante conquistou medalha olímpica ainda.<br>Entre no Top 3 Geral de uma corrida (≥ 80% de precisão) para aparecer aqui!</div>
+                </div>`;
+        }
+
+        const linhas = quadroIndividual.map((a, idx) => {
+            const pos = idx + 1;
+            const posTxt = pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : `${pos}º`;
+            const ehVoce = nomeAluno && turmaAluno &&
+                typeof normalizarNome === "function" &&
+                normalizarNome(a.nome) === normalizarNome(nomeAluno) &&
+                String(a.turma).trim() === String(turmaAluno).trim();
+            const nomeExibido = (typeof obterNomePublico === "function") ? obterNomePublico(a.nome) : a.nome;
+            return `
+                <tr ${ehVoce ? 'style="background:rgba(16,185,129,0.14); font-weight:800;"' : ""}>
+                    <td style="padding:8px 6px; text-align:center;">${posTxt}</td>
+                    <td style="padding:8px 6px; text-align:left;">${escaparHtml(nomeExibido)}${ehVoce ? ' <span style="color:var(--neon-green);font-size:11px;">← Você</span>' : ''}</td>
+                    <td style="padding:8px 6px; text-align:center; color:var(--text-muted); font-size:12px;">${escaparHtml(a.turma)}</td>
+                    <td style="padding:8px 6px; text-align:center; color:#fbbf24; font-weight:900;">${a.ouro}</td>
+                    <td style="padding:8px 6px; text-align:center; color:#cbd5e1; font-weight:800;">${a.prata}</td>
+                    <td style="padding:8px 6px; text-align:center; color:#f59e0b; font-weight:800;">${a.bronze}</td>
+                    <td style="padding:8px 6px; text-align:center; color:var(--neon-cyan); font-weight:900;">${a.total}</td>
+                </tr>`;
+        }).join("");
+
+        let resumoHtml = "";
+        if (nomeAluno && turmaAluno && typeof normalizarNome === "function") {
+            const idxMeu = quadroIndividual.findIndex(a =>
+                normalizarNome(a.nome) === normalizarNome(nomeAluno) &&
+                String(a.turma).trim() === String(turmaAluno).trim()
+            );
+            if (idxMeu !== -1) {
+                const meu = quadroIndividual[idxMeu];
+                resumoHtml = `<div style="margin:8px 0 10px; padding:10px 12px; border-radius:10px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:12.5px; color:#d1fae5;">
+                    🏅 Sua posição individual: <strong>${idxMeu + 1}º lugar</strong> · ${meu.ouro}🥇 ${meu.prata}🥈 ${meu.bronze}🥉 (Total: <strong>${meu.total}</strong>)
+                </div>`;
+            } else {
+                resumoHtml = `<div style="margin:8px 0 10px; padding:10px 12px; border-radius:10px; background:rgba(148,163,184,0.1); border:1px solid rgba(148,163,184,0.25); font-size:12.5px; color:var(--text-secondary);">
+                    👤 Você ainda não conquistou medalhas no Top 3 Geral neste filtro. Continue correndo!
+                </div>`;
+            }
+        }
+
+        return `
+            <div class="hall-card" style="margin-bottom:14px;">
+                <div class="hall-card-titulo"><span class="icone">👤</span> Quadro Geral de Medalhas Individual</div>
+                <div class="hall-card-sub">Maiores medalhistas gerais da escola (critério: 🥇 Ouro → 🥈 Prata → 🥉 Bronze) · ${totalProvasComPodio} ${totalProvasComPodio === 1 ? "prova apurada" : "provas apuradas"}.</div>
+                ${resumoHtml}
+                <div style="overflow-x:auto; margin-top:6px;">
+                    <table style="width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums;">
+                        <thead>
+                            <tr style="border-bottom:1px solid rgba(148,163,184,0.25); color:var(--text-muted); font-size:11.5px;">
+                                <th style="padding:6px; text-align:center;">Pos</th>
+                                <th style="padding:6px; text-align:left;">Participante</th>
+                                <th style="padding:6px; text-align:center;">Turma</th>
+                                <th style="padding:6px; text-align:center;" title="Ouro">🥇</th>
+                                <th style="padding:6px; text-align:center;" title="Prata">🥈</th>
+                                <th style="padding:6px; text-align:center;" title="Bronze">🥉</th>
+                                <th style="padding:6px; text-align:center;">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>${linhas}</tbody>
+                    </table>
+                </div>
+            </div>`;
+    }
+
+    async function _carregarDadosOlimpicosComCache(forcarReload = false) {
+        const precisaBuscar = forcarReload || !_hallOlimpicoDadosCache || (Date.now() - _hallOlimpicoCacheEm) >= HALL_OLIMPICO_CACHE_MS;
+        if (precisaBuscar) {
+            const caminhoCorridas = (typeof CAMINHO_CORRIDAS !== "undefined") ? CAMINHO_CORRIDAS : "copa_corridas";
+            const snap = await database.ref(caminhoCorridas).once("value");
+            _hallOlimpicoDadosCache = snap.val() || {};
+            _hallOlimpicoCacheEm = Date.now();
+        }
+        return _hallOlimpicoDadosCache;
+    }
+
+    async function renderizarQuadroMedalhasOlimpiadas(forcarReload = false) {
+        const container = document.getElementById("quadro-medalhas-conteudo");
+        if (!container) return;
+
+        const btnT = document.getElementById("btn-quadro-tab-turmas");
+        const btnI = document.getElementById("btn-quadro-tab-individual");
+        if (btnT) {
+            btnT.classList.toggle("ativa", quadroMedalhasAbaAtual === "turmas");
+            btnT.setAttribute("aria-selected", String(quadroMedalhasAbaAtual === "turmas"));
+        }
+        if (btnI) {
+            btnI.classList.toggle("ativa", quadroMedalhasAbaAtual === "individual");
+            btnI.setAttribute("aria-selected", String(quadroMedalhasAbaAtual === "individual"));
+        }
+
+        document.querySelectorAll("#quadro-medalhas-filtros .desempenho-filtro-btn").forEach(btn => {
+            btn.classList.toggle("ativa", btn.dataset.mod === quadroMedalhasModAtual);
+        });
+
+        if (forcarReload || !_hallOlimpicoDadosCache || (Date.now() - _hallOlimpicoCacheEm) >= HALL_OLIMPICO_CACHE_MS) {
+            container.innerHTML = `<div class="desempenho-loading">⏳ Apurando medalhas olímpicas…</div>`;
+        }
+
+        try {
+            const dadosBrutos = await _carregarDadosOlimpicosComCache(forcarReload);
+            const modFiltro = quadroMedalhasModAtual || "todas";
+            const dados = _computarDadosHallOlimpico(dadosBrutos, modFiltro);
+            const nomeAluno = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : null;
+            const turmaAluno = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
+
+            container.innerHTML = (quadroMedalhasAbaAtual === "individual")
+                ? _renderQuadroMedalhasIndividualHtml(dados.quadroIndividual, dados.totalProvasComPodio, nomeAluno, turmaAluno)
+                : _renderQuadroMedalhasTurmasHtml(dados.quadroTurmas, dados.totalProvasComPodio, turmaAluno);
+        } catch(e) {
+            console.warn("[Quadro Medalhas] Erro ao carregar corridas:", e);
+            container.innerHTML = `<div class="desempenho-empty-msg">Não foi possível carregar o Quadro de Medalhas agora.<br>Tente novamente em alguns instantes.</div>`;
+        }
+    }
+
+    function abrirModalComoFuncionaQuadroMedalhas() {
+        const modal = document.getElementById("modal-explicacao-quadro-medalhas");
+        const corpo = document.getElementById("modal-explicacao-quadro-medalhas-corpo");
+        if (!modal || !corpo) return;
+        corpo.innerHTML = `
+            <div class="corrida-desc-titulo"><span aria-hidden="true">🏅</span> Como funciona o Quadro de Medalhas</div>
+            <p>O Quadro de Medalhas reúne os pódios oficiais do <strong>Ranking Geral</strong> em todas as provas das Olimpíadas (6 provas × 3 modalidades = 18 disputas).</p>
+            <div class="corrida-desc-subtitulo">🥇 Distribuição das Medalhas</div>
+            <p>Em cada prova e modalidade, o <strong>1º lugar geral</strong> ganha <strong>🥇 Ouro</strong>, o <strong>2º lugar geral</strong> ganha <strong>🥈 Prata</strong> e o <strong>3º lugar geral</strong> ganha <strong>🥉 Bronze</strong>.</p>
+            <div class="corrida-desc-subtitulo">🏫 Geral por Turma vs. 👤 Individual</div>
+            <ul>
+                <li><strong>🏫 Geral por Turma:</strong> soma todas as medalhas gerais conquistadas pelos integrantes de cada sala.</li>
+                <li><strong>👤 Individual:</strong> mostra o ranking dos maiores medalhistas individuais de toda a escola.</li>
+            </ul>
+            <p><strong>Critério de classificação:</strong> vence quem tiver mais 🥇 Ouros (desempate por 🥈 Pratas, depois 🥉 Bronzes).</p>
+            <p><strong>Regra de elegibilidade:</strong> apenas corridas concluídas com <strong>≥ 80% de precisão</strong> contam para o pódio.</p>
+        `;
+        modal.classList.remove("hidden");
+        setTimeout(() => { modal.querySelector(".modal-close")?.focus(); }, 50);
+    }
+
+    function fecharModalComoFuncionaQuadroMedalhas(e) {
+        if (e && e.target && e.target.closest(".modal-card")) return;
+        document.getElementById("modal-explicacao-quadro-medalhas")?.classList.add("hidden");
+        document.getElementById("btn-como-funciona-quadro-medalhas")?.focus();
+    }
+
     async function renderizarHallDaFamaOlimpiadas(forcarReload = false) {
         const container = document.getElementById("hall-olimpiadas-conteudo");
         if (!container) return;
@@ -1388,74 +1590,66 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
             btn.classList.toggle("ativa", btn.dataset.mod === hallOlimpicoModAtual);
         });
 
-        const precisaBuscar = forcarReload || !_hallOlimpicoDadosCache || (Date.now() - _hallOlimpicoCacheEm) >= HALL_OLIMPICO_CACHE_MS;
-
-        if (precisaBuscar) {
-            container.innerHTML = `<div class="desempenho-loading">⏳ Apurando medalhas e recordes olímpicos…</div>`;
-            try {
-                const caminhoCorridas = (typeof CAMINHO_CORRIDAS !== "undefined") ? CAMINHO_CORRIDAS : "copa_corridas";
-                const snap = await database.ref(caminhoCorridas).once("value");
-                _hallOlimpicoDadosCache = snap.val() || {};
-                _hallOlimpicoCacheEm = Date.now();
-            } catch(e) {
-                console.warn("[Hall Olímpico] Erro ao carregar corridas:", e);
-                container.innerHTML = `<div class="desempenho-empty-msg">Não foi possível carregar o Hall Olímpico agora.<br>Tente novamente em alguns instantes.</div>`;
-                return;
-            }
+        if (forcarReload || !_hallOlimpicoDadosCache || (Date.now() - _hallOlimpicoCacheEm) >= HALL_OLIMPICO_CACHE_MS) {
+            container.innerHTML = `<div class="desempenho-loading">⏳ Apurando recordes olímpicos…</div>`;
         }
 
-        const modFiltro = hallOlimpicoModAtual || "todas";
-        const dados = _computarDadosHallOlimpico(_hallOlimpicoDadosCache, modFiltro);
-        const nomeAluno = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : null;
-        const turmaAluno = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
+        try {
+            const dadosBrutos = await _carregarDadosOlimpicosComCache(forcarReload);
+            const modFiltro = hallOlimpicoModAtual || "todas";
+            const dados = _computarDadosHallOlimpico(dadosBrutos, modFiltro);
+            const nomeAluno = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : null;
+            const turmaAluno = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
 
-        const quadroHtml = _renderQuadroMedalhasTurmasHtml(dados.quadroTurmas, dados.totalProvasComPodio, turmaAluno);
+            const cardsHtml = [
+                _renderCardTituloOlimpico(
+                    "Usain Bolt da Tabuada",
+                    "Menor tempo médio por resposta nos 100m Tabuada.",
+                    "⚡",
+                    dados.bolt,
+                    r => `${(r.tempoMedioMs / 1000).toFixed(2)}s`,
+                    r => `Turma ${escaparHtml(r.turma)} · ${r.acertos} acertos · ${Math.round((r.precisao || 0) * 100)}% · ${escaparHtml(r.modNome)}`,
+                    nomeAluno,
+                    turmaAluno
+                ),
+                _renderCardTituloOlimpico(
+                    "Fórmula 1",
+                    "Mais rápido por conta nas provas de distância (Sprint 10, Meia 20, Ultra 50).",
+                    "🏎️",
+                    dados.formula1,
+                    r => `${(r._ritmoEfetivoMs / 1000).toFixed(2)}s`,
+                    r => `Turma ${escaparHtml(r.turma)} · ${escaparHtml(r.provaLabel)} (${(r.tempoTotalMs / 1000).toFixed(2)}s) · ${escaparHtml(r.modNome)}`,
+                    nomeAluno,
+                    turmaAluno
+                ),
+                _renderCardTituloOlimpico(
+                    "Rei do Fundo",
+                    "Maior número de acertos nos 500m Tabuada (resistência de 5 min).",
+                    "🏔️",
+                    dados.reiFundo,
+                    r => `${r.acertos} ✅`,
+                    r => `Turma ${escaparHtml(r.turma)} · ${Math.round((r.precisao || 0) * 100)}% prec. · ${(r.tempoMedioMs / 1000).toFixed(2)}s · ${escaparHtml(r.modNome)}`,
+                    nomeAluno,
+                    turmaAluno
+                ),
+                _renderCardTituloOlimpico(
+                    "Muralha de Velocidade",
+                    "Maior precisão correndo em alta velocidade (≤ 2,50s por conta, mín. 10 contas).",
+                    "🛡️",
+                    dados.muralha,
+                    r => `${Math.round((r.precisao || 0) * 100)}% 🎯`,
+                    r => `Turma ${escaparHtml(r.turma)} · ${(r.tempoMedioMs / 1000).toFixed(2)}s/conta · ${escaparHtml(r.provaLabel)}`,
+                    nomeAluno,
+                    turmaAluno,
+                    "Nenhum atleta atingiu ≤ 2,50s por conta com ≥ 80% de precisão ainda!"
+                )
+            ].join("");
 
-        const cardsHtml = [
-            _renderCardTituloOlimpico(
-                "Usain Bolt da Tabuada",
-                "Menor tempo médio por resposta nos 100m Tabuada.",
-                "⚡",
-                dados.bolt,
-                r => `${(r.tempoMedioMs / 1000).toFixed(2)}s`,
-                r => `Turma ${escaparHtml(r.turma)} · ${r.acertos} acertos · ${Math.round((r.precisao || 0) * 100)}% · ${escaparHtml(r.modNome)}`,
-                nomeAluno,
-                turmaAluno
-            ),
-            _renderCardTituloOlimpico(
-                "Fórmula 1",
-                "Mais rápido por conta nas provas de distância (Sprint 10, Meia 20, Ultra 50).",
-                "🏎️",
-                dados.formula1,
-                r => `${(r._ritmoEfetivoMs / 1000).toFixed(2)}s`,
-                r => `Turma ${escaparHtml(r.turma)} · ${escaparHtml(r.provaLabel)} (${(r.tempoTotalMs / 1000).toFixed(2)}s) · ${escaparHtml(r.modNome)}`,
-                nomeAluno,
-                turmaAluno
-            ),
-            _renderCardTituloOlimpico(
-                "Rei do Fundo",
-                "Maior número de acertos nos 500m Tabuada (resistência de 5 min).",
-                "🏔️",
-                dados.reiFundo,
-                r => `${r.acertos} ✅`,
-                r => `Turma ${escaparHtml(r.turma)} · ${Math.round((r.precisao || 0) * 100)}% prec. · ${(r.tempoMedioMs / 1000).toFixed(2)}s · ${escaparHtml(r.modNome)}`,
-                nomeAluno,
-                turmaAluno
-            ),
-            _renderCardTituloOlimpico(
-                "Muralha de Velocidade",
-                "Maior precisão correndo em alta velocidade (≤ 2,50s por conta, mín. 10 contas).",
-                "🛡️",
-                dados.muralha,
-                r => `${Math.round((r.precisao || 0) * 100)}% 🎯`,
-                r => `Turma ${escaparHtml(r.turma)} · ${(r.tempoMedioMs / 1000).toFixed(2)}s/conta · ${escaparHtml(r.provaLabel)}`,
-                nomeAluno,
-                turmaAluno,
-                "Nenhum atleta atingiu ≤ 2,50s por conta com ≥ 80% de precisão ainda!"
-            )
-        ].join("");
-
-        container.innerHTML = `${quadroHtml}<div class="hall-fama-grid">${cardsHtml}</div>`;
+            container.innerHTML = `<div class="hall-fama-grid">${cardsHtml}</div>`;
+        } catch(e) {
+            console.warn("[Hall Olímpico] Erro ao carregar corridas:", e);
+            container.innerHTML = `<div class="desempenho-empty-msg">Não foi possível carregar o Hall Olímpico agora.<br>Tente novamente em alguns instantes.</div>`;
+        }
     }
 
     function abrirModalComoFuncionaHallOlimpico() {
@@ -1464,9 +1658,7 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
         if (!modal || !corpo) return;
         corpo.innerHTML = `
             <div class="corrida-desc-titulo"><span aria-hidden="true">🏟️</span> Hall da Fama Olímpico</div>
-            <p>Este Hall é <strong>100% exclusivo das Corridas</strong> e não mistura dados das partidas de 20 perguntas.</p>
-            <div class="corrida-desc-subtitulo">🏅 Quadro de Medalhas por Turma</div>
-            <p>Em cada prova e modalidade, o 1º lugar dá <strong>🥇 Ouro</strong>, o 2º dá <strong>🥈 Prata</strong> e o 3º dá <strong>🥉 Bronze</strong> para a sua turma. Vence a turma com mais Ouros (desempate por Prata e Bronze).</p>
+            <p>Este Hall é <strong>100% exclusivo das Corridas</strong> e destaca os 4 grandes títulos de recordes individuais. (O <strong>Quadro de Medalhas</strong> por Turma e Individual fica no botão próprio da tela inicial!)</p>
             <div class="corrida-desc-subtitulo">🏆 Os 4 Títulos Individuais</div>
             <ul>
                 <li><strong>⚡ Usain Bolt da Tabuada:</strong> menor tempo por conta nos 100m Tabuada.</li>
@@ -1492,6 +1684,8 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
             if (e.key !== "Escape") return;
             const m = document.getElementById("modal-explicacao-hall-olimpico");
             if (m && !m.classList.contains("hidden")) fecharModalComoFuncionaHallOlimpico();
+            const mq = document.getElementById("modal-explicacao-quadro-medalhas");
+            if (mq && !mq.classList.contains("hidden")) fecharModalComoFuncionaQuadroMedalhas();
         });
     }
     // ▲▲▲ FIM [18.14]
