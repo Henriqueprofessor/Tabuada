@@ -2130,20 +2130,25 @@
 function atualizarHeaderModoEvento() {
         const elNome = document.getElementById("header-nome-evento");
         const elTituloEtapa = document.getElementById("home-titulo-etapa");
-        const tituloOriginal = "Copa da Tabuada CEIB 2026 · Etapa Classificatória";
+        const tituloOriginal = "Copa da Tabuada CEIB 2026 · Classificatória";
         const tituloOlimpiadas = "Olimpíadas da Tabuada CEIB 2026";
-        const tituloLivre = "Copa da Tabuada CEIB 2026 · Modo Livre";
+        const tituloMaratona = "Maratona com Barreiras CEIB 2026";
+        const tituloLivre = "Copa da Tabuada CEIB 2026 · Arena Livre";
 
-        if (modoEventoAtual === "olimpiadas") {
-            if (elNome) elNome.textContent = "Olimpíadas da Tabuada";
-            if (elTituloEtapa) elTituloEtapa.textContent = "🏟️ Etapa das Olimpíadas";
-            document.title = tituloOlimpiadas;
-        } else if (modoEventoAtual === "livre") {
-            if (elNome) elNome.textContent = "Arena Livre da Tabuada";
+        if (modoEventoAtual === "livre") {
+            if (elNome) elNome.textContent = "Arena Livre";
             if (elTituloEtapa) elTituloEtapa.textContent = "🌍 Modo Livre (3 Eventos)";
             document.title = tituloLivre;
+        } else if (window._maratonaAtivaNaHome === true) {
+            if (elNome) elNome.textContent = "Maratona";
+            if (elTituloEtapa) elTituloEtapa.textContent = "🏁 Maratona com Barreiras";
+            document.title = tituloMaratona;
+        } else if (modoEventoAtual === "olimpiadas") {
+            if (elNome) elNome.textContent = "Olimpíadas";
+            if (elTituloEtapa) elTituloEtapa.textContent = "🏟️ Etapa das Olimpíadas";
+            document.title = tituloOlimpiadas;
         } else {
-            if (elNome) elNome.textContent = "Copa da Tabuada";
+            if (elNome) elNome.textContent = "Classificatória";
             if (elTituloEtapa) elTituloEtapa.textContent = "📅 Etapa Classificatória";
             document.title = tituloOriginal;
         }
