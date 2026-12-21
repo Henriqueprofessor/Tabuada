@@ -4060,8 +4060,11 @@ async function abrirMenuTreino(mod = "0-10") {
         const nomeAluno = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : "";
         const turmaAluno = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : "";
 
-        const ehModoOlimpiadas = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas");
-
+        let modoAtualDetectado = (typeof modoEventoAtual !== "undefined") ? modoEventoAtual : "classificatoria";
+        if (typeof obterModoEvento === "function") {
+            try { modoAtualDetectado = await obterModoEvento(); } catch(e) {}
+        }
+        const ehModoOlimpiadas = (modoAtualDetectado === "olimpiadas");
         if (ehModoOlimpiadas) {
             if (titulo) titulo.innerHTML = `🏃 Treino de Pista · <small style="font-size:13px; font-weight:700; color:var(--text-muted);">${escaparHtml(nomeMod)}</small>`;
 
