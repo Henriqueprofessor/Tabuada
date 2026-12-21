@@ -2261,7 +2261,7 @@ function abrirBuscarAlunoComMeusDados() {
         }
     }
 
-    async function registrarAluno(treino) {
+  async function registrarAluno(treino) {
         const naTelaCadastro = !document.getElementById("tela-single").classList.contains("hidden");
         
         let nomeBruto, turma, aceite;
@@ -2294,30 +2294,7 @@ function abrirBuscarAlunoComMeusDados() {
         if (naTelaCadastro) document.getElementById("nome-aluno").value = nome;
         if (!turma) { notificar("Selecione a turma.", "aviso"); return; }
 
-        if (window._redirecionarParaMaratona) {
-            window._redirecionarParaMaratona = false;
-            
-            alunoAtual = nome; 
-            turmaAtual = turma;
-            salvarTurmaENomeAluno(turma, nome);
-            iniciarListenerMsgAluno();
-
-            try {
-                const snapC = await database.ref(`vinculos/${chaveVinculo(nome, turma)}/consentimentoLGPD`).once("value");
-                if (!snapC.exists()) {
-                    await database.ref(`vinculos/${chaveVinculo(nome, turma)}/consentimentoLGPD`).set({
-                        aceito: true, data: Date.now(), versao: "1.0"
-                    });
-                }
-            } catch(e) { console.warn("Falha ao salvar consentimento:", e); }
-
-           if (typeof abrirMaratona === "function") {
-                abrirMaratona();
-            }
-            return;
-        }
-
-        if (!treino && typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas") {
+        if (naTelaCadastro) {
             const r = await verificarVinculo(nome, turma);
             if (!r.permitido) {
                 notificar(r.mensagem, "aviso", 8000);
@@ -2340,51 +2317,27 @@ function abrirBuscarAlunoComMeusDados() {
                 }
             } catch(e) { console.warn("Falha ao salvar consentimento:", e); }
 
-            if (r.status === "novo") notificar(`Dispositivo vinculado ao nome "${nome}". A partir de agora, use sempre este celular.`, "sucesso", 6000);
-            else if (r.status === "revinculado") notificar(`Bem-vindo de volta! Como você ficou mais de 2 dias sem acessar o app, liberamos este aparelho automaticamente.`, "info", 8000);
+            if (r.status === "novo") notificar(`Cadastro salvo! Este celular foi vinculado ao nome "${nome}".`, "sucesso", 5500);
+            else if (r.status === "revinculado") notificar(`Que bom ter você de volta! Este aparelho foi liberado automaticamente.`, "info", 6500);
+            else notificar(`Cadastro confirmado! Bom jogo, ${nome.split(" ")[0]}!`, "sucesso", 4000);
 
-            if (typeof preencherHomeEsports === "function") preencherHomeEsports();
-
-            try {
-                const fase = await resolverFaseAtual();
-                if (etapaPermiteClassificatoria(fase.tipo) && typeof abrirCorrida === "function") {
-                    await abrirCorrida();
+            if (window._redirecionarParaMaratona) {
+                window._redirecionarParaMaratona = false;
+                if (typeof atualizarTelaInicialComEtapa === "function") {
+                    atualizarTelaInicialComEtapa().catch(() => {});
+                }
+                if (typeof abrirMaratona === "function") {
+                    await abrirMaratona();
                     return;
                 }
-            } catch(e) {}
-
-            notificar("Cadastro concluído! Aproveite o Treino Livre enquanto a pista não abre.", "sucesso", 5000);
-            mostrarTela("tela-inicial");
-            return;
-        }
-
-        if (!treino && naTelaCadastro && typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre") {
-            const r = await verificarVinculo(nome, turma);
-            if (!r.permitido) {
-                notificar(r.mensagem, "aviso", 8000);
-                const querAjuda = confirm(`${r.mensagem}\n\nQuer mandar uma mensagem para o professor agora?`);
-                if (querAjuda) { msgEstado.bloqueadoInfo = r; abrirFalarComProfessor(); }
-                return;
             }
 
-            alunoAtual = nome;
-            turmaAtual = turma;
-            salvarTurmaENomeAluno(turma, nome);
-            iniciarListenerMsgAluno();
+            if (typeof atualizarTelaInicialComEtapa === "function") {
+                try { await atualizarTelaInicialComEtapa(); } catch (e) {}
+            } else if (typeof preencherHomeEsports === "function") {
+                try { await preencherHomeEsports(); } catch (e) {}
+            }
 
-            try {
-                const snapC = await database.ref(`vinculos/${chaveVinculo(nome, turma)}/consentimentoLGPD`).once("value");
-                if (!snapC.exists()) {
-                    await database.ref(`vinculos/${chaveVinculo(nome, turma)}/consentimentoLGPD`).set({
-                        aceito: true, data: Date.now(), versao: "1.0"
-                    });
-                }
-            } catch(e) { console.warn("Falha ao salvar consentimento:", e); }
-
-            if (r.status === "novo") notificar(`Dispositivo vinculado ao nome "${nome}". Escolha o evento para jogar!`, "sucesso", 6000);
-            else if (r.status === "revinculado") notificar(`Bem-vindo de volta! Este aparelho foi liberado automaticamente.`, "info", 6000);
-
-            if (typeof preencherHomeEsports === "function") preencherHomeEsports();
             mostrarTela("tela-inicial");
             return;
         }
@@ -2436,7 +2389,7 @@ function abrirBuscarAlunoComMeusDados() {
             } catch(e) { console.warn("Falha ao salvar consentimento:", e); }
 
             if (r.status === "novo") notificar(`Dispositivo vinculado ao nome "${nome}". A partir de agora, use sempre este celular.`, "sucesso", 6000);
-            else if (r.status === "revinculado") notificar(`Bem-vindo de volta! Como você ficou mais de 2 dias sem acessar o app, liberamos este aparelho automaticamente.`, "info", 8000);
+            else if (r.status === "revinculado") notificar(`Que bom ter você de volta! Como ficou mais de 2 dias sem acessar o app, liberamos este aparelho automaticamente.`, "info", 8000);
             
             const medias = await carregarMediasReferencia(nome, turma, modalidadeAtual);
             await carregarFocoTreino(nome, turma, modalidadeAtual);
@@ -2450,7 +2403,7 @@ function abrirBuscarAlunoComMeusDados() {
                 else msg = "🏆 Chance de bater seu próprio recorde!";
             } else msg = "🎯 Primeira partida! Vamos criar sua melhor média!";
             
-            div.innerHTML = `<div class="preparacao-grid"><div class="prep-card"><span class="prep-rotulo">👤 Aluno</span><span class="prep-valor">${escaparHtml(nome)}</span></div><div class="prep-card"><span class="prep-rotulo">🏫 Turma</span><span class="prep-valor">${turma}</span></div><div class="prep-card"><span class="prep-rotulo">📚 Modalidade</span><span class="prep-valor">${MODALIDADES[modalidadeAtual].nome}</span></div><div class="prep-card"><span class="prep-rotulo">⏱️ Formato</span><span class="prep-valor">20 questões · 10s cada</span></div></div><div class="prep-bloco"><h4>📋 Como funciona?</h4><ul><li><strong>20 perguntas</strong> de multiplicação.</li><li>Até <strong>10 segundos</strong> por questão.</li><li>Respostas rápidas valem <strong>mais pontos</strong>.</li><li>Apenas o seu <strong>melhor resultado</strong> entra na classificação.</li></ul></div><div class="prep-bloco"><h4>📊 Suas referências</h4><div class="prep-referencias-linha"><div><span class="prep-rotulo">Seu melhor tempo médio dos acertos</span><span class="prep-valor-pequeno">${melhorMediaAluno ? melhorMediaAluno.toFixed(2)+"s" : "---"}</span></div><div><span class="prep-rotulo">Tempo médio dos acertos da turma</span><span class="prep-valor-pequeno">${mediaTurma ? mediaTurma.toFixed(2)+"s" : "---"}</span></div></div></div>${focoTreinoTabuadas.length ? `<div class="prep-foco"><strong>🎯 Foco recomendado</strong><br>${descreverFocoTreino()}</div>` : ""}<div class="prep-motivacao" style="margin-top:14px;">${msg}</div><div style="background:#fff8e1;border:1px solid #ffe082;border-left:4px solid #ffc107;border-radius:10px;padding:12px 16px;text-align:left;font-size:13px;line-height:1.6;color:#6d4c41;margin-top:14px;">⚠️ <strong>Lembrete:</strong> seu nome cadastrado é <strong>${escaparHtml(nome)}</strong>. Se você se classificar e o nome não conferir com a chamada oficial, poderá ser <strong>desclassificado</strong>. Qualquer correção, procure o professor <em>antes</em> do fim da etapa.</div>`;
+            div.innerHTML = `<div class="preparacao-grid"><div class="prep-card"><span class="prep-rotulo">👤 Participante</span><span class="prep-valor">${escaparHtml(nome)}</span></div><div class="prep-card"><span class="prep-rotulo">🏫 Turma</span><span class="prep-valor">${turma}</span></div><div class="prep-card"><span class="prep-rotulo">📚 Modalidade</span><span class="prep-valor">${MODALIDADES[modalidadeAtual].nome}</span></div><div class="prep-card"><span class="prep-rotulo">⏱️ Formato</span><span class="prep-valor">20 questões · 10s cada</span></div></div><div class="prep-bloco"><h4>📋 Como funciona?</h4><ul><li><strong>20 perguntas</strong> de multiplicação.</li><li>Até <strong>10 segundos</strong> por questão.</li><li>Respostas rápidas valem <strong>mais pontos</strong>.</li><li>Apenas o seu <strong>melhor resultado</strong> entra na classificação.</li></ul></div><div class="prep-bloco"><h4>📊 Suas referências</h4><div class="prep-referencias-linha"><div><span class="prep-rotulo">Seu melhor tempo médio dos acertos</span><span class="prep-valor-pequeno">${melhorMediaAluno ? melhorMediaAluno.toFixed(2)+"s" : "---"}</span></div><div><span class="prep-rotulo">Tempo médio dos acertos da turma</span><span class="prep-valor-pequeno">${mediaTurma ? mediaTurma.toFixed(2)+"s" : "---"}</span></div></div></div>${focoTreinoTabuadas.length ? `<div class="prep-foco"><strong>🎯 Foco recomendado</strong><br>${descreverFocoTreino()}</div>` : ""}<div class="prep-motivacao" style="margin-top:14px;">${msg}</div><div style="background:#fff8e1;border:1px solid #ffe082;border-left:4px solid #ffc107;border-radius:10px;padding:12px 16px;text-align:left;font-size:13px;line-height:1.6;color:#6d4c41;margin-top:14px;">⚠️ <strong>Lembrete:</strong> o nome cadastrado é <strong>${escaparHtml(nome)}</strong>. Se você se classificar e o nome não conferir com a chamada oficial, poderá haver <strong>desclassificação</strong>. Qualquer correção, procure o professor <em>antes</em> do fim da etapa.</div>`;
             mostrarTela("tela-preparacao");
             window._pendingGame = { nome, turma, modalidade: modalidadeAtual, treino: false };
         } else {
