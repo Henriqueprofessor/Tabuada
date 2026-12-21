@@ -2152,7 +2152,7 @@ function atualizarHeaderModoEvento() {
    let _modoEventoCache = { valor: null, ts: 0 };
     let _modoEventoInFlight = null;
 
-    async function obterModoEvento(forcar = false) {
+   async function obterModoEvento(forcar = false) {
         const agora = Date.now();
         if (!forcar && _modoEventoCache.valor && (agora - _modoEventoCache.ts) < 10000) {
             return _modoEventoCache.valor;
@@ -2162,8 +2162,25 @@ function atualizarHeaderModoEvento() {
         }
         _modoEventoInFlight = (async () => {
             try {
-                const snap = await database.ref(CAMINHO_MODO_EVENTO).once("value");
-                const modo = snap.val() || "classificatoria";
+                let modo = null;
+                let leu = false;
+                if (!forcar && window._modoEventoPrefetch) {
+                    const p = window._modoEventoPrefetch;
+                    window._modoEventoPrefetch = null;
+                    const res = await p;
+                    if (res && res.ok) { modo = res.val; leu = true; }
+                }
+                if (!leu && typeof fetch === "function" && typeof firebaseConfig !== "undefined" && firebaseConfig?.databaseURL) {
+                    try {
+                        const resp = await fetch(`${firebaseConfig.databaseURL}/${CAMINHO_MODO_EVENTO}.json`, { cache: "no-store" });
+                        if (resp && resp.ok) { modo = await resp.json(); leu = true; }
+                    } catch(e) {}
+                }
+                if (!leu && typeof database !== "undefined" && database) {
+                    const snap = await database.ref(CAMINHO_MODO_EVENTO).once("value");
+                    modo = snap.val();
+                }
+                modo = modo || "classificatoria";
                 modoEventoAtual = (modo === "olimpiadas" || modo === "livre") ? modo : "classificatoria";
                 _modoEventoCache = { valor: modoEventoAtual, ts: Date.now() };
                 atualizarHeaderModoEvento();
