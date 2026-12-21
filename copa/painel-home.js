@@ -3785,7 +3785,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
                 <div style="display:flex; flex-direction:column; gap:14px;">
                     <div class="home-modalidades-card" style="padding: 18px; border-left: 4px solid var(--neon-cyan);">
                         <div class="home-modalidades-titulo" style="font-size: 16px; margin-bottom: 6px;">🏆 Copa Classificatória</div>
-                        <p style="color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; line-height: 1.45;">Partidas oficiais de 20 perguntas com ranking por pontuação e velocidade.</p>
+                        <p style="color: var(--text-secondary); font-size: 12.5px; margin: 0 0 12px; line-height: 1.4;">Partidas de 20 questões por modalidade.</p>
                         <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px;">
                             <button type="button" class="botao-verde" style="margin:0; padding:10px 6px; font-size:12.5px; background:linear-gradient(135deg,#047857 0%,#065f46 100%); color:#ffffff; box-shadow:0 3px 0 #022c22;" onclick="jogarModalidadeHome('2-5')">📚 2-5</button>
                             <button type="button" class="botao-verde" style="margin:0; padding:10px 6px; font-size:12.5px; background:linear-gradient(135deg,#047857 0%,#065f46 100%); color:#ffffff; box-shadow:0 3px 0 #022c22;" onclick="jogarModalidadeHome('6-9')">🎯 6-9</button>
@@ -3796,13 +3796,13 @@ function modalidadeClassificatoriaUnicaAtiva() {
 
                     <div class="home-modalidades-card" style="padding: 18px; border-left: 4px solid var(--neon-green);">
                         <div class="home-modalidades-titulo" style="font-size: 16px; margin-bottom: 6px;">🏟️ Olimpíadas da Tabuada</div>
-                        <p style="color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; line-height: 1.45;">Corridas por Tempo (100m, 200m, 500m) e por Distância (Sprint 10, Meia 20, Ultra 50).</p>
+                        <p style="color: var(--text-secondary); font-size: 12.5px; margin: 0 0 12px; line-height: 1.4;">Corridas por Tempo e por Distância.</p>
                         <button type="button" class="botao-verde" style="width:100%; margin:0; padding:13px; font-size:14.5px; background:linear-gradient(135deg,#047857 0%,#065f46 100%); color:#ffffff; box-shadow:0 4px 0 #022c22;" onclick="abrirCorrida()">🏁 Ir para a Pista de Corrida</button>
                     </div>
 
                     <div class="home-modalidades-card" style="padding: 18px; border-left: 4px solid var(--neon-gold);">
                         <div class="home-modalidades-titulo" style="font-size: 16px; margin-bottom: 6px; color: var(--neon-gold);">🚧 Maratona com Barreiras</div>
-                        <p style="color: var(--text-secondary); font-size: 13px; margin: 0 0 12px; line-height: 1.45;">4 blocos de desafio (2 ao 5), Tempo Fantasma e Duelo contra seu melhor tempo.</p>
+                        <p style="color: var(--text-secondary); font-size: 12.5px; margin: 0 0 12px; line-height: 1.4;">Blocos 2 ao 5, Tempo Fantasma e Duelo.</p>
                         <button type="button" class="botao-verde" style="width:100%; margin:0; padding:13px; font-size:14.5px; color:#fff; background:linear-gradient(135deg,#b45309 0%,#92400e 100%); box-shadow:0 4px 0 #78350f;" onclick="abrirMaratona()">🚧 Jogar Maratona Agora</button>
                     </div>
                 </div>
