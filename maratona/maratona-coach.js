@@ -1,16 +1,17 @@
 /**
  * maratona/maratona-coach.js
  * Coach IA exclusivo do evento Maratona com Barreiras
+ * Atualizado para suportar modalidades 2-5, 6-9 e 2-9
  */
 
 const MARATONA_MEDALHAS_INFO = {
     m_estreia:           { nome: "Estreia",           req: "Entrar na pista pela 1ª vez" },
     m_primeira_barreira: { nome: "Primeira Barreira", req: "Completar o Bloco 1" },
     m_maratonista:       { nome: "Maratonista",       req: "Completar os 4 blocos" },
-    m_velocista_b1:      { nome: "Velocista B1",      req: "Bloco 1 em ≤ 15s" },
-    m_velocista_b2:      { nome: "Velocista B2",      req: "Bloco 2 em ≤ 20s" },
-    m_velocista_b3:      { nome: "Velocista B3",      req: "Bloco 3 em ≤ 25s" },
-    m_velocista_b4:      { nome: "Velocista B4",      req: "Bloco 4 em ≤ 30s" },
+    m_velocista_b1:      { nome: "Velocista B1",      req: "Bloco 1 em ≤ 15s (ritmo equiv.)" },
+    m_velocista_b2:      { nome: "Velocista B2",      req: "Bloco 2 em ≤ 20s (ritmo equiv.)" },
+    m_velocista_b3:      { nome: "Velocista B3",      req: "Bloco 3 em ≤ 25s (ritmo equiv.)" },
+    m_velocista_b4:      { nome: "Velocista B4",      req: "Bloco 4 em ≤ 30s (ritmo equiv.)" },
     m_sem_tropeco:       { nome: "Sem Tropeço",       req: "Completar sem nenhum erro" },
     m_impecavel:         { nome: "Impecável",         req: "Completar 3 maratonas sem erros" },
     m_volta_amanha:      { nome: "Volta Amanhã",      req: "Jogar em 2 dias diferentes" },
@@ -19,6 +20,60 @@ const MARATONA_MEDALHAS_INFO = {
     m_recorde_pessoal:   { nome: "Superação",         req: "Bater seu recorde total" },
     m_cacador_podio:     { nome: "Caçador de Pódios", req: "Ficar no Top 3 Geral" }
 };
+
+const _COACH_ORDEM_MODS = ["2-5", "6-9", "2-9"];
+const _COACH_MODS_CFG = {
+    "2-5": {
+        id: "2-5",
+        nome: "Tabuadas de 2 a 5",
+        nomeCurto: "2 a 5",
+        perguntasPorBloco: 10,
+        totalPerguntas: 40,
+        blocos: [
+            { id: "b1", rotulo: "Tabuada do 2", fatores: [2] },
+            { id: "b2", rotulo: "Tabuada do 3", fatores: [3] },
+            { id: "b3", rotulo: "Tabuada do 4", fatores: [4] },
+            { id: "b4", rotulo: "Tabuada do 5", fatores: [5] }
+        ]
+    },
+    "6-9": {
+        id: "6-9",
+        nome: "Tabuadas de 6 a 9",
+        nomeCurto: "6 a 9",
+        perguntasPorBloco: 10,
+        totalPerguntas: 40,
+        blocos: [
+            { id: "b1", rotulo: "Tabuada do 6", fatores: [6] },
+            { id: "b2", rotulo: "Tabuada do 7", fatores: [7] },
+            { id: "b3", rotulo: "Tabuada do 8", fatores: [8] },
+            { id: "b4", rotulo: "Tabuada do 9", fatores: [9] }
+        ]
+    },
+    "2-9": {
+        id: "2-9",
+        nome: "Tabuadas de 2 a 9",
+        nomeCurto: "2 a 9",
+        perguntasPorBloco: 20,
+        totalPerguntas: 80,
+        blocos: [
+            { id: "b1", rotulo: "Tabuadas do 2 e 3", fatores: [2, 3] },
+            { id: "b2", rotulo: "Tabuadas do 4 e 5", fatores: [4, 5] },
+            { id: "b3", rotulo: "Tabuadas do 6 e 7", fatores: [6, 7] },
+            { id: "b4", rotulo: "Tabuadas do 8 e 9", fatores: [8, 9] }
+        ]
+    }
+};
+
+function _normMod(mod) {
+    return (typeof mod === "string" && _COACH_MODS_CFG[mod]) ? mod : "2-5";
+}
+
+function _baseMod(eventoId, mod) {
+    const m = _normMod(mod);
+    return m === "2-5"
+        ? `copa_maratona/eventos/${eventoId}`
+        : `copa_maratona/eventos/${eventoId}/porModalidade/${m}`;
+}
 
 function _norm(s, deps) {
     if (deps && typeof deps.normalizarNome === "function") return deps.normalizarNome(s || "");
@@ -49,21 +104,42 @@ export async function coletarDadosMaratonaParaPrompt(nome, turma, eventoId, deps
         : (window.copaApp && typeof window.copaApp.chaveAluno === "function" ? window.copaApp.chaveAluno(nome, turma) : null);
 
     const basePath = `copa_maratona/eventos/${eventoId}`;
-    const [snapMeta, snapTempos, snapMarcos, snapHist, snapMapa, snapMedalhas] = await Promise.all([
+    const [snapMeta, snapHist, snapMapa, snapMedalhas] = await Promise.all([
         db.ref(`${basePath}/meta`).once("value").catch(() => null),
-        db.ref(`${basePath}/tempos`).once("value").catch(() => null),
-        db.ref(`${basePath}/marcos`).once("value").catch(() => null),
         chaveAluno ? db.ref(`${basePath}/historico/${chaveAluno}`).once("value").catch(() => null) : Promise.resolve(null),
         chaveAluno ? db.ref(`${basePath}/mapas/${chaveAluno}`).once("value").catch(() => null) : Promise.resolve(null),
         chaveAluno ? db.ref(`${basePath}/medalhas/${chaveAluno}`).once("value").catch(() => null) : Promise.resolve(null)
     ]);
 
     const meta = (snapMeta && snapMeta.val()) || {};
-    const temposObj = (snapTempos && snapTempos.val()) || {};
-    const marcosObj = (snapMarcos && snapMarcos.val()) || {};
     const histObj = (snapHist && snapHist.val()) || {};
     const mapaObj = (snapMapa && snapMapa.val()) || {};
     const medalhasObj = (snapMedalhas && snapMedalhas.val()) || {};
+
+    const permitidas = (Array.isArray(meta.modalidades) && meta.modalidades.length > 0)
+        ? _COACH_ORDEM_MODS.filter(m => meta.modalidades.includes(m))
+        : ["2-5"];
+    const modsPermitidas = permitidas.length ? permitidas : ["2-5"];
+
+    const partidasTodas = Object.values(histObj).filter(Boolean).sort((a, b) => new Date(b.data || 0) - new Date(a.data || 0));
+
+    let modFoco = (deps.modalidade && _COACH_MODS_CFG[deps.modalidade]) ? deps.modalidade : null;
+    if (!modFoco && partidasTodas.length > 0) {
+        const modUltima = _normMod(partidasTodas[0].modalidade);
+        if (modsPermitidas.includes(modUltima)) modFoco = modUltima;
+    }
+    if (!modFoco) modFoco = modsPermitidas[0];
+
+    const cfgFoco = _COACH_MODS_CFG[modFoco];
+    const baseModPath = _baseMod(eventoId, modFoco);
+
+    const [snapTempos, snapMarcos] = await Promise.all([
+        db.ref(`${baseModPath}/tempos`).once("value").catch(() => null),
+        db.ref(`${baseModPath}/marcos`).once("value").catch(() => null)
+    ]);
+
+    const temposObj = (snapTempos && snapTempos.val()) || {};
+    const marcosObj = (snapMarcos && snapMarcos.val()) || {};
 
     const normAluno = _norm(nome, deps);
     const strTurma = String(turma || "");
@@ -84,7 +160,8 @@ export async function coletarDadosMaratonaParaPrompt(nome, turma, eventoId, deps
     const barreiras = {};
     let somaFantasma = 0;
     let fantasmaCompleto = true;
-    ["b1", "b2", "b3", "b4"].forEach((b, idx) => {
+    cfgFoco.blocos.forEach((bCfg) => {
+        const b = bCfg.id;
         const listaB = Object.values(marcosObj[b] || {})
             .filter(m => m && m.tempo != null && Number(m.tempo) > 0)
             .sort((x, y) => x.tempo - y.tempo);
@@ -96,7 +173,7 @@ export async function coletarDadosMaratonaParaPrompt(nome, turma, eventoId, deps
         const meuRecB = (chaveAluno && marcosObj[b] && marcosObj[b][chaveAluno]) ? Number(marcosObj[b][chaveAluno].tempo) : null;
 
         barreiras[b] = {
-            fator: idx + 2,
+            fator: bCfg.rotulo,
             meuTempo: meuRecB,
             posicao: idxMeuB === -1 ? null : idxMeuB + 1,
             total: listaB.length,
@@ -105,7 +182,7 @@ export async function coletarDadosMaratonaParaPrompt(nome, turma, eventoId, deps
         };
     });
 
-    const partidasHist = Object.values(histObj).filter(Boolean);
+    const partidasHist = partidasTodas.filter(p => _normMod(p.modalidade) === modFoco);
     let partidasCompletas = 0;
     let partidasDnf = 0;
     let partidasPerfeitas = 0;
@@ -138,34 +215,37 @@ export async function coletarDadosMaratonaParaPrompt(nome, turma, eventoId, deps
     let totalDominadas = 0;
     let totalPraticadas = 0;
 
-    [2, 3, 4, 5].forEach((fA, idx) => {
+    cfgFoco.blocos.forEach((bCfg, idx) => {
         let dom = 0;
         let prat = 0;
-        for (let fB = 1; fB <= 10; fB++) {
-            const opKey = `${fA}x${fB}`;
-            const histOp = (mapaObj[opKey] && Array.isArray(mapaObj[opKey].historico))
-                ? mapaObj[opKey].historico.slice(-10)
-                : [];
-            const tent = histOp.length;
-            if (tent > 0) {
-                prat++;
-                totalPraticadas++;
-                const acertos = histOp.filter(r => r && r.acertou).length;
-                const taxa = acertos / tent;
-                if (tent >= 5 && taxa >= 0.90) {
-                    dom++;
-                    totalDominadas++;
-                } else if (taxa < 0.80) {
-                    opsProblematicas.push({ op: opKey, bloco: `B${idx + 1}`, taxa, tentativas: tent, acertos });
+        const totalOpsBloco = bCfg.fatores.length * 10;
+        bCfg.fatores.forEach(fA => {
+            for (let fB = 1; fB <= 10; fB++) {
+                const opKey = `${fA}x${fB}`;
+                const histOp = (mapaObj[opKey] && Array.isArray(mapaObj[opKey].historico))
+                    ? mapaObj[opKey].historico.slice(-10)
+                    : [];
+                const tent = histOp.length;
+                if (tent > 0) {
+                    prat++;
+                    totalPraticadas++;
+                    const acertos = histOp.filter(r => r && r.acertou).length;
+                    const taxa = acertos / tent;
+                    if (tent >= 5 && taxa >= 0.90) {
+                        dom++;
+                        totalDominadas++;
+                    } else if (taxa < 0.80) {
+                        opsProblematicas.push({ op: opKey, bloco: `B${idx + 1}`, taxa, tentativas: tent, acertos });
+                    }
                 }
             }
-        }
-        porBlocoMapa[`b${idx + 1}`] = {
-            fator: fA,
+        });
+        porBlocoMapa[bCfg.id] = {
+            fator: bCfg.rotulo,
             dominadas: dom,
             praticadas: prat,
-            total: 10,
-            pct: Math.round((dom / 10) * 100)
+            total: totalOpsBloco,
+            pct: Math.round((dom / totalOpsBloco) * 100)
         };
     });
     opsProblematicas.sort((a, b) => a.taxa - b.taxa || b.tentativas - a.tentativas);
@@ -180,6 +260,12 @@ export async function coletarDadosMaratonaParaPrompt(nome, turma, eventoId, deps
         _isMaratona: true,
         eventoId,
         eventoNome: meta.nome || "Maratona com Barreiras",
+        modalidade: modFoco,
+        modalidadeNome: cfgFoco.nome,
+        modalidadeNomeCurto: cfgFoco.nomeCurto,
+        modalidadesPermitidas: modsPermitidas,
+        perguntasPorBloco: cfgFoco.perguntasPorBloco,
+        blocosCfg: cfgFoco.blocos,
         rankingGeral: idxGeral === -1 ? null : { posicao: idxGeral + 1, total: completos.length },
         rankingTurma: idxTurma === -1 ? null : { posicao: idxTurma + 1, total: listaTurma.length },
         meuTempoTotal,
@@ -198,8 +284,8 @@ export async function coletarDadosMaratonaParaPrompt(nome, turma, eventoId, deps
         mapa: {
             dominadas: totalDominadas,
             praticadas: totalPraticadas,
-            total: 40,
-            pct: Math.round((totalDominadas / 40) * 100),
+            total: cfgFoco.totalPerguntas,
+            pct: Math.round((totalDominadas / cfgFoco.totalPerguntas) * 100),
             porBloco: porBlocoMapa,
             problematicas: opsProblematicas.slice(0, 8)
         },
@@ -217,9 +303,13 @@ function _montarBlocoPerfilMaratona(dados) {
     const fmt = (ms) => (ms != null && Number.isFinite(ms)) ? (ms / 1000).toFixed(2) + "s" : "sem registro";
 
     L.push(`🏁 EVENTO ATIVO: ${dados.eventoNome}`);
+    L.push(`🎯 MODALIDADE ANALISADA: ${dados.modalidadeNome || "Tabuadas de 2 a 5"} (${dados.mapa?.total || 40} contas)`);
+    if (Array.isArray(dados.modalidadesPermitidas) && dados.modalidadesPermitidas.length > 1) {
+        L.push(`   (Modalidades liberadas no evento: ${dados.modalidadesPermitidas.map(m => _COACH_MODS_CFG[m]?.nomeCurto || m).join(", ")})`);
+    }
     L.push("");
 
-    L.push("🏆 POSIÇÃO NA MARATONA:");
+    L.push(`🏆 POSIÇÃO NA MARATONA (${dados.modalidadeNomeCurto || "2 a 5"}):`);
     if (dados.meuTempoTotal != null) {
         const gTxt = dados.rankingGeral ? `${dados.rankingGeral.posicao}º de ${dados.rankingGeral.total} no Geral` : "—";
         const tTxt = dados.rankingTurma ? `${dados.rankingTurma.posicao}º de ${dados.rankingTurma.total} na Turma` : "—";
@@ -228,31 +318,31 @@ function _montarBlocoPerfilMaratona(dados) {
             const diffLider = ((dados.meuTempoTotal - dados.liderGeral.tempo) / 1000).toFixed(2);
             L.push(`  • Líder Geral: ${dados.liderGeral.nome} (${dados.liderGeral.turma}) com ${fmt(dados.liderGeral.tempo)} — faltam ${diffLider}s para o 1º lugar`);
         } else if (dados.rankingGeral && dados.rankingGeral.posicao === 1) {
-            L.push(`  • 👑 Você é o TOP 1 Geral da Maratona!`);
+            L.push(`  • 👑 Você é o TOP 1 Geral desta modalidade!`);
         }
         if (dados.top3Tempo && dados.rankingGeral && dados.rankingGeral.posicao > 3) {
             const diffTop3 = ((dados.meuTempoTotal - dados.top3Tempo) / 1000).toFixed(2);
             L.push(`  • Faltam ${diffTop3}s para entrar no Top 3 (Pódio)`);
         }
     } else {
-        L.push("  • Você ainda não completou os 4 blocos nesta Maratona.");
+        L.push("  • Você ainda não completou os 4 blocos nesta modalidade.");
     }
     if (dados.tempoFantasma != null) {
         L.push(`  • 👻 Tempo Fantasma (soma dos recordes B1+B2+B3+B4): ${fmt(dados.tempoFantasma)}`);
     }
 
     L.push("");
-    L.push("🚧 RECORDES POR BARREIRA (B1=Tab 2 · B2=Tab 3 · B3=Tab 4 · B4=Tab 5):");
+    L.push("🚧 RECORDES POR BARREIRA:");
     ["b1", "b2", "b3", "b4"].forEach(b => {
         const info = dados.barreiras[b] || {};
         const posTxt = info.posicao ? ` · ${info.posicao}º/${info.total}` : "";
         const recTxt = info.melhorTempo ? ` (Recorde do evento: ${fmt(info.melhorTempo)} por ${info.melhorAluno})` : "";
-        L.push(`  • ${b.toUpperCase()} (Tabuada do ${info.fator}): ${fmt(info.meuTempo)}${posTxt}${recTxt}`);
+        L.push(`  • ${b.toUpperCase()} (${info.fator}): ${fmt(info.meuTempo)}${posTxt}${recTxt}`);
     });
 
     L.push("");
     const h = dados.historico || {};
-    L.push("📊 HISTÓRICO NA MARATONA:");
+    L.push(`📊 HISTÓRICO NA MODALIDADE (${dados.modalidadeNomeCurto || "2 a 5"}):`);
     L.push(`  • Corridas iniciadas: ${h.totalTentativas || 0} (${h.completas || 0} completas · ${h.dnfs || 0} DNF/saídas)`);
     L.push(`  • Corridas perfeitas (0 erros): ${h.perfeitas || 0}`);
     L.push(`  • Maior sequência de acertos seguidos: ${h.maxSequencia || 0}`);
@@ -262,11 +352,11 @@ function _montarBlocoPerfilMaratona(dados) {
 
     L.push("");
     const m = dados.mapa || {};
-    L.push(`🗺️ MAPA DA MARATONA (fatores 2, 3, 4 e 5): ${m.dominadas || 0}/${m.total || 40} dominadas (${m.pct || 0}%)`);
+    L.push(`🗺️ MAPA DA MARATONA (${dados.modalidadeNomeCurto || "2 a 5"}): ${m.dominadas || 0}/${m.total || 40} dominadas (${m.pct || 0}%)`);
     if (m.porBloco) {
         ["b1", "b2", "b3", "b4"].forEach(b => {
             const mb = m.porBloco[b];
-            if (mb) L.push(`  • ${b.toUpperCase()} (Tabuada do ${mb.fator}): ${mb.dominadas}/10 dominadas (${mb.pct}%)`);
+            if (mb) L.push(`  • ${b.toUpperCase()} (${mb.fator}): ${mb.dominadas}/${mb.total || 10} dominadas (${mb.pct}%)`);
         });
     }
     if (m.problematicas && m.problematicas.length > 0) {
@@ -302,6 +392,14 @@ export function construirPromptIAMaratona(nome, turma, dadosMaratona, deps = {})
     else if (temNome) identificacao = `O atleta se chama ${nomePublico}.`;
     else identificacao = `O atleta ainda não se identificou. Use tratamento genérico.`;
 
+    const cfgFoco = (dadosMaratona && dadosMaratona.modalidade && _COACH_MODS_CFG[dadosMaratona.modalidade])
+        ? _COACH_MODS_CFG[dadosMaratona.modalidade]
+        : _COACH_MODS_CFG["2-5"];
+
+    const regrasBlocosTxt = cfgFoco.blocos
+        .map((b, i) => `  - Bloco ${i + 1} (B${i + 1}): ${b.rotulo}`)
+        .join("\n");
+
     const blocoPerfilMaratona = dadosMaratona
         ? `\n═══ DADOS DO ATLETA NA MARATONA COM BARREIRAS ═══\n\n${_montarBlocoPerfilMaratona(dadosMaratona)}\n`
         : "";
@@ -311,16 +409,13 @@ export function construirPromptIAMaratona(nome, turma, dadosMaratona, deps = {})
 ⚠️ O EVENTO ATUAL É EXCLUSIVAMENTE A MARATONA COM BARREIRAS ⚠️
 IMPORTANTE: Não misture nem cite regras da Classificatória (20 perguntas, Top 4, Média Geral de pontos, Certificados) nem das Corridas das Olimpíadas (100m, 200m, 500m, Sprint 10). O foco total agora é a MARATONA COM BARREIRAS.
 
-REGRAS OFICIAIS DA MARATONA COM BARREIRAS:
-• São 4 blocos sequenciais (40 perguntas ao todo, 10 por bloco):
-  - Bloco 1 (B1): Tabuada do 2 (2×1 até 2×10)
-  - Bloco 2 (B2): Tabuada do 3 (3×1 até 3×10)
-  - Bloco 3 (B3): Tabuada do 4 (4×1 até 4×10)
-  - Bloco 4 (B4): Tabuada do 5 (5×1 até 5×10)
+REGRAS OFICIAIS DA MARATONA COM BARREIRAS (Modalidade ${cfgFoco.nome}):
+• São 4 blocos sequenciais (${cfgFoco.totalPerguntas} perguntas ao todo, ${cfgFoco.perguntasPorBloco} por bloco):
+${regrasBlocosTxt}
 • Acertou → avança para a próxima pergunta.
 • Errou (tropeço) → VOLTA UMA PERGUNTA dentro do bloco (a 1ª do bloco não volta), o que custa segundos preciosos!
 • O cronômetro conta o tempo real e pausa entre um bloco e outro.
-• Vence quem somar o MENOR TEMPO TOTAL nos 4 blocos (e também há ranking individual por barreira B1–B4, Tempo Fantasma — soma dos melhores recordes B1+B2+B3+B4 — e Álbum de 14 Medalhas da Maratona).
+• Cada modalidade (2 a 5, 6 a 9 e 2 a 9) possui ranking e tempos separados. Vence quem somar o MENOR TEMPO TOTAL nos 4 blocos (e também há ranking individual por barreira B1–B4, Tempo Fantasma — soma dos melhores recordes B1+B2+B3+B4 — e Álbum de 14 Medalhas da Maratona).
 
 ${identificacao}
 ${blocoPerfilMaratona}
@@ -346,7 +441,7 @@ O MENU DEVE SEGUIR ESTE PADRÃO:
 7️⃣ 📖 Como conquistar as próximas medalhas do Álbum da Maratona
 8️⃣ 💬 Outro assunto sobre a Maratona
 9️⃣ 👻 Como funciona o Tempo Fantasma e o Duelo de Tempos?
-🔟 🗺️ Como dominar 100% do Mapa da Maratona (40 operações)
+🔟 🗺️ Como dominar 100% do Mapa da Maratona (${cfgFoco.totalPerguntas} operações)
 1️⃣1️⃣ 🎯 Estratégia para fechar os 4 blocos sem nenhum tropeço
 1️⃣2️⃣ 🧠 Como melhorar minha sequência de acertos e reflexo?
 
@@ -366,7 +461,8 @@ export function atualizarBadgeMaratonaCoach(badge, nome, turma, dadosPerfil, dep
 
         if (dadosPerfil && dadosPerfil._isMaratona) {
             const m = dadosPerfil.mapa || {};
-            partes.push(`<span class="sep">·</span> 🏁 <strong>${m.dominadas || 0}/40</strong> ops Maratona`);
+            const modTag = dadosPerfil.modalidadeNomeCurto ? ` (${_esc(dadosPerfil.modalidadeNomeCurto, deps)})` : "";
+            partes.push(`<span class="sep">·</span> 🏁 <strong>${m.dominadas || 0}/${m.total || 40}</strong> ops${modTag}`);
             if (dadosPerfil.meuTempoTotal != null) {
                 partes.push(`<span class="sep">·</span> ⏱️ <strong>${(dadosPerfil.meuTempoTotal / 1000).toFixed(2)}s</strong>`);
             }
