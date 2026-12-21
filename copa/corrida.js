@@ -1582,13 +1582,9 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
         document.getElementById("btn-como-funciona-quadro-medalhas")?.focus();
     }
 
-    async function renderizarHallDaFamaOlimpiadas(forcarReload = false) {
+  async function renderizarHallDaFamaOlimpiadas(forcarReload = false) {
         const container = document.getElementById("hall-olimpiadas-conteudo");
         if (!container) return;
-
-        document.querySelectorAll("#hall-olimpiadas-filtros .desempenho-filtro-btn").forEach(btn => {
-            btn.classList.toggle("ativa", btn.dataset.mod === hallOlimpicoModAtual);
-        });
 
         if (forcarReload || !_hallOlimpicoDadosCache || (Date.now() - _hallOlimpicoCacheEm) >= HALL_OLIMPICO_CACHE_MS) {
             container.innerHTML = `<div class="desempenho-loading">⏳ Apurando recordes olímpicos…</div>`;
@@ -1596,8 +1592,7 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
 
         try {
             const dadosBrutos = await _carregarDadosOlimpicosComCache(forcarReload);
-            const modFiltro = hallOlimpicoModAtual || "todas";
-            const dados = _computarDadosHallOlimpico(dadosBrutos, modFiltro);
+            const dados = _computarDadosHallOlimpico(dadosBrutos, "todas");
             const nomeAluno = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : null;
             const turmaAluno = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
 
