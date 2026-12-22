@@ -655,10 +655,7 @@ async function finalizarCorrida(motivo) {
         }
         _renderizarRevisaoErrosCorrida(resultado);
 
-       setTimeout(async () => {
-            try {
-                if (typeof verificarCertificadosPosPartida === "function") await verificarCertificadosPosPartida(_nome, _turma, _modalidade);
-            } catch(e) {}
+      setTimeout(async () => {
             if (!resultado.isTreino) {
                 try {
                     if (typeof sincronizarMedalhasOlimpicas === "function") {
@@ -683,19 +680,20 @@ async function finalizarCorrida(motivo) {
         _mostrarViewCorrida("resultado");
     }
 
-    async function _persistirMapaCorrida(resultado) {
+  async function _persistirMapaCorrida(resultado) {
         if (!corridaEstado || !corridaEstado.deltasMapa) return;
+        const opcoesOlimp = { evento: "olimpiadas" };
         const temDeltas = Object.keys(corridaEstado.deltasMapa).length > 0;
         if (temDeltas && typeof incrementarMapaAluno === "function") {
-            try { await incrementarMapaAluno(resultado.nome, resultado.turma, resultado.modalidade, corridaEstado.deltasMapa); } catch(e) {}
+            try { await incrementarMapaAluno(resultado.nome, resultado.turma, resultado.modalidade, corridaEstado.deltasMapa, opcoesOlimp); } catch(e) {}
         } else if (resultado.totalRespondidas > 0 && typeof registrarOfensivaDia === "function") {
             try { await registrarOfensivaDia(resultado.nome, resultado.turma); } catch(e) {}
         }
         if (!temDeltas) return;
         try {
             if (typeof verificarPromocoes === "function" && typeof obterDesempenhoOperacoesGlobal === "function") {
-                const mapa = await obterDesempenhoOperacoesGlobal(resultado.nome, resultado.turma);
-                await verificarPromocoes(resultado.nome, resultado.turma, resultado.modalidade, mapa);
+                const mapa = await obterDesempenhoOperacoesGlobal(resultado.nome, resultado.turma, opcoesOlimp);
+                await verificarPromocoes(resultado.nome, resultado.turma, resultado.modalidade, mapa, opcoesOlimp);
             }
         } catch(e) {}
     }
@@ -1656,6 +1654,9 @@ let _corridaRevisaoState = {
                     document.body.classList.remove("corrida-ativa");
                     corridaEstado = null;
                 } catch(e) { /* silencioso */ }
+            }
+            if (id === "tela-inicial") {
+                window._contextoTreinoEvento = null;
             }
             original(id);
             if (id === "tela-single") {
