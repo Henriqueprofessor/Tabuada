@@ -1498,6 +1498,100 @@ async function carregarPerfil() {
 
     if (!nome || !turma) { notificar("Digite nome e turma", "aviso"); return; }
 
+    const ehOlimpPerfil = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas");
+
+    if (ehOlimpPerfil) {
+        const opcoesOlimp = { evento: "olimpiadas" };
+        const [histCorridas, medalhasOlimp, mapaOlimp] = await Promise.all([
+            (typeof obterHistoricoCorridasAluno === "function" ? obterHistoricoCorridasAluno(nome, turma, 200).catch(() => []) : Promise.resolve([])),
+            (typeof obterMedalhasOlimpicasFirebase === "function" ? obterMedalhasOlimpicasFirebase(nome, turma).catch(() => ({})) : Promise.resolve({})),
+            (typeof obterDesempenhoOperacoesGlobal === "function" ? obterDesempenhoOperacoesGlobal(nome, turma, opcoesOlimp).catch(() => ({})) : Promise.resolve({}))
+        ]);
+
+        const temCorridas = Array.isArray(histCorridas) && histCorridas.length > 0;
+        const temMapaOlimp = mapaOlimp && Object.keys(mapaOlimp).length > 0;
+        const temMedOlimp = medalhasOlimp && Object.keys(medalhasOlimp).length > 0;
+
+        if (!temCorridas && !temMapaOlimp && !temMedOlimp) {
+            notificar("Nenhuma atividade olímpica encontrada para este aluno.", "aviso");
+            return;
+        }
+
+        const elPts = document.getElementById("perfil-melhor-pontos");
+        const elMedia = document.getElementById("perfil-media-acertos");
+        const elTempo = document.getElementById("perfil-melhor-tempo");
+        const elTotalPartidas = document.getElementById("perfil-total-partidas");
+        const elSeq = document.getElementById("perfil-melhor-sequencia");
+        const elStatus = document.getElementById("perfil-melhor-status");
+
+        if (temCorridas) {
+            const elegiveis = histCorridas.filter(c => c.elegivel).length;
+            const mediaPrec = histCorridas.reduce((s, c) => s + ((Number(c.precisao) || 0) * 100), 0) / histCorridas.length;
+            const melhorRitmoMs = histCorridas.reduce((min, c) => (c.tempoMedioMs > 0 && (min === null || c.tempoMedioMs < min)) ? c.tempoMedioMs : min, null);
+            const melhorAcertos = histCorridas.reduce((max, c) => Math.max(max, Number(c.acertos) || 0), 0);
+
+            if (elPts) elPts.innerHTML = `<span class="estatistica-destaque">${elegiveis}</span> elegível(is)`;
+            if (elMedia) elMedia.innerHTML = `<span class="estatistica-destaque">${mediaPrec.toFixed(0)}%</span> prec.`;
+            if (elTempo) elTempo.innerHTML = `<span class="estatistica-destaque">${melhorRitmoMs ? (melhorRitmoMs / 1000).toFixed(2) : "—"}</span> s/conta`;
+            if (elTotalPartidas) elTotalPartidas.innerHTML = `<span class="estatistica-destaque">${histCorridas.length}</span> corridas`;
+            if (elSeq) elSeq.innerHTML = `<span class="estatistica-destaque">${melhorAcertos}</span> máx acertos`;
+            if (elStatus) elStatus.innerHTML = `<span class="tag tag-classificado">Atleta Olímpico</span>`;
+        } else {
+            if (elPts) elPts.innerHTML = `<span class="estatistica-destaque">—</span>`;
+            if (elMedia) elMedia.innerHTML = `<span class="estatistica-destaque">—</span>`;
+            if (elTempo) elTempo.innerHTML = `<span class="estatistica-destaque">—</span>`;
+            if (elTotalPartidas) elTotalPartidas.innerHTML = `<span class="estatistica-destaque">0</span> <small style="font-size:11px;color:var(--text-muted);">(treino olímpico ativo)</small>`;
+            if (elSeq) elSeq.innerHTML = `<span class="estatistica-destaque">—</span>`;
+            if (elStatus) elStatus.innerHTML = `<span class="tag tag-participante">Treino Olímpico</span>`;
+        }
+
+        const elConquistas = document.getElementById("perfil-conquistas");
+        const listaMedOlimp = (typeof MEDALHAS_OLIMPICAS !== "undefined" && Array.isArray(MEDALHAS_OLIMPICAS)) ? MEDALHAS_OLIMPICAS : [];
+        const idsMedOlimp = Object.keys(medalhasOlimp || {}).filter(id => listaMedOlimp.some(m => m.id === id));
+
+        if (elConquistas) {
+            if (idsMedOlimp.length > 0) {
+                elConquistas.innerHTML = idsMedOlimp.map(id => {
+                    const m = listaMedOlimp.find(x => x.id === id);
+                    return `<div class="conquista-card desbloqueada" title="${escaparHtml(m.requisito || '')}">${m.icone || '🏅'} ${escaparHtml(m.nome || '')}</div>`;
+                }).join("");
+            } else {
+                elConquistas.innerHTML = `<div style="font-size:13px;color:#64748b;padding:8px 0;">Nenhuma medalha olímpica conquistada ainda. <button onclick="abrirAlbum('olimpiadas')" style="width:auto;background:transparent;color:#0066cc;text-decoration:underline;padding:0;margin:0 0 0 4px;font-size:13px;font-weight:700;box-shadow:none;border:none;cursor:pointer;">Ver Álbum Olímpico →</button></div>`;
+            }
+        }
+
+        const containerProg = document.getElementById("perfil-conquistas-progresso");
+        if (containerProg) {
+            const faltantes = listaMedOlimp.filter(m => !idsMedOlimp.includes(m.id));
+            if (faltantes.length === 0) {
+                containerProg.innerHTML = `<div style="font-size:13px;color:#64748b;padding:8px 0;">Todas as medalhas olímpicas foram conquistadas! 🏆</div>`;
+            } else {
+                containerProg.innerHTML = faltantes.map(m => `
+                    <div class="conquista-card em-progresso" title="${escaparHtml(m.requisito || '')}">
+                        <div class="prog-linha">
+                            <span class="prog-nome">${m.icone || '🏅'} ${escaparHtml(m.nome || '')}</span>
+                            <span class="prog-pct">+${m.recompensaEstrelas || 0}⭐</span>
+                        </div>
+                        <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${escaparHtml(m.requisito || '')}</div>
+                    </div>
+                `).join("");
+            }
+        }
+
+        alunoAtual = nome;
+        turmaAtual = turma;
+        treinoFocoOperacoes = null;
+        promocoesRecentes = [];
+        mapaFonteUltima = {};
+        mapaFonteAgregada = mapaOlimp || {};
+
+        perfilMapaMod = "todas";
+        renderizarMapaPerfil();
+
+        document.getElementById("perfil-conteudo")?.classList.remove("hidden");
+        return;
+    }
+
     const chave = `${normalizarNome(nome)}|${turma}`;
     const agora = Date.now();
 
@@ -1505,7 +1599,7 @@ async function carregarPerfil() {
     const [partidas, medalhasAluno, mapaGlobal2] = await Promise.all([
         obterHistoricoAluno(nome, turma).catch(() => []),
         (typeof obterMedalsFirebase === "function" ? obterMedalsFirebase(nome, turma).catch(() => ({})) : Promise.resolve({})),
-        (typeof obterDesempenhoOperacoesGlobal === "function" ? obterDesempenhoOperacoesGlobal(nome, turma).catch(() => ({})) : Promise.resolve({}))
+        (typeof obterDesempenhoOperacoesGlobal === "function" ? obterDesempenhoOperacoesGlobal(nome, turma, { evento: "classificatoria" }).catch(() => ({})) : Promise.resolve({}))
     ]);
 
     const temPartidas = Array.isArray(partidas) && partidas.length > 0;
@@ -1561,7 +1655,7 @@ async function carregarPerfil() {
 
     const rt = await rankingPromise;
 
-    // Exibição dos dados clássicos (com suporte a alunos que só jogaram Olimpíadas/Corridas)
+    // Exibição dos dados clássicos
     const elPts = document.getElementById("perfil-melhor-pontos");
     const elMedia = document.getElementById("perfil-media-acertos");
     const elTempo = document.getElementById("perfil-melhor-tempo");
@@ -1585,9 +1679,9 @@ async function carregarPerfil() {
         if (elPts) elPts.innerHTML = `<span class="estatistica-destaque">—</span>`;
         if (elMedia) elMedia.innerHTML = `<span class="estatistica-destaque">—</span>`;
         if (elTempo) elTempo.innerHTML = `<span class="estatistica-destaque">—</span>`;
-        if (elTotalPartidas) elTotalPartidas.innerHTML = `<span class="estatistica-destaque">0</span> <small style="font-size:11px;color:var(--text-muted);">(corridas ativas)</small>`;
+        if (elTotalPartidas) elTotalPartidas.innerHTML = `<span class="estatistica-destaque">0</span> <small style="font-size:11px;color:var(--text-muted);">(treino ativo)</small>`;
         if (elSeq) elSeq.innerHTML = `<span class="estatistica-destaque">—</span>`;
-        if (elStatus) elStatus.innerHTML = `<span class="tag tag-participante">Olimpíadas / Treino</span>`;
+        if (elStatus) elStatus.innerHTML = `<span class="tag tag-participante">Treino</span>`;
     }
 
     // Renderização das Conquistas
@@ -2943,15 +3037,20 @@ function abrirBuscarAlunoComMeusDados() {
             treinoInteligente: treinoListaInteligente ? treinoListaInteligente.length : 0
         };
 
-        if (modoTreino) {
-            let t = "🎯 Resultado do Treino";
+if (modoTreino) {
+            const ehOlimp = (typeof ehEscopoMapaOlimpiadas === "function") && ehEscopoMapaOlimpiadas();
+            const opcoesMapa = { evento: ehOlimp ? "olimpiadas" : "classificatoria" };
+
+            let t = ehOlimp ? "🧠 Treino Calmo · Olimpíadas" : "🎯 Resultado do Treino";
             if (treinoFocoAbsoluto && treinoFocoAbsoluto.length) t = `🎯 Foco absoluto — ${treinoFocoAbsoluto.length} ${treinoFocoAbsoluto.length === 1 ? "operação" : "operações"}`;
             else if (treinoFocoOperacoes && treinoFocoOperacoes.length === 1) t = `🎯 Treino focado — ${treinoFocoOperacoes[0].fA}×${treinoFocoOperacoes[0].fB}`;
             else if (treinoFocoOperacoes && treinoFocoOperacoes.length > 1) t = `🎯 Treino focado — ${treinoFocoOperacoes.length} operações`;
-            else if (treinoListaInteligente && treinoListaInteligente.length) t = `🎯 Treino inteligente — ${treinoListaInteligente.length} operações`;
+            else if (treinoListaInteligente && treinoListaInteligente.length) t = `${ehOlimp ? "🧠 Treino Calmo" : "🎯 Treino inteligente"} — ${treinoListaInteligente.length} operações`;
             
             document.getElementById("resultado-titulo").innerHTML = t;
-            document.getElementById("feedback-pontos").innerHTML = `${escaparHtml(alunoAtual)}, treino concluído!`;
+            document.getElementById("feedback-pontos").innerHTML = ehOlimp
+                ? `${escaparHtml(alunoAtual)}, treino salvo apenas no Mapa das Olimpíadas!`
+                : `${escaparHtml(alunoAtual)}, treino concluído!`;
             document.getElementById("cards-comparacao-resultado").innerHTML = "";
             document.getElementById("card-classificacao-container").innerHTML = "";
             document.getElementById("resumo-acertos").innerText = `${acertos}/20`;
@@ -2960,16 +3059,17 @@ function abrirBuscarAlunoComMeusDados() {
             document.getElementById("resumo-sequencia").innerText = maiorSequencia;
             document.getElementById("resumo-turma").innerText = turmaAtual;
             document.getElementById("resumo-modalidade").innerHTML = MODALIDADES[modalidadeAtual].nome;
-            document.getElementById("resumo-status").innerHTML = treinoFocoAbsoluto ? "Foco Absoluto" : (treinoFocoOperacoes ? "Treino Focado" : (treinoListaInteligente ? "Treino Inteligente" : "Modo Treino"));
+            const statusBase = treinoFocoAbsoluto ? "Foco Absoluto" : (treinoFocoOperacoes ? "Treino Focado" : (treinoListaInteligente ? (ehOlimp ? "Treino Calmo" : "Treino Inteligente") : "Modo Treino"));
+            document.getElementById("resumo-status").innerHTML = ehOlimp ? `${statusBase} (Olimpíadas)` : statusBase;
 
             mostrarTela("tela-resultado");
             somConclusao();
 
             (async () => {
                 try {
-                    await incrementarMapaAluno(alunoAtual, turmaAtual, modalidadeAtual, resultado.desempenhoOperacoes);
+                    await incrementarMapaAluno(alunoAtual, turmaAtual, modalidadeAtual, resultado.desempenhoOperacoes, opcoesMapa);
                     const treinoCompleto = (acertos + erros) === TOTAL_PERGUNTAS;
-                    if (treinoCompleto) {
+                    if (!ehOlimp && treinoCompleto) {
                         const chaveTreino = chaveAlbum(alunoAtual, turmaAtual);
                         await database.ref(`${CAMINHO_TREINOS_FOCADOS}/${chaveTreino}`).transaction(n => (n || 0) + 1).catch(()=>{});
                         await database.ref(`${CAMINHO_TREINOS_POR_MOD}/${chaveTreino}/${modalidadeAtual}`).transaction(n => (n || 0) + 1).catch(()=>{});
@@ -2977,16 +3077,21 @@ function abrirBuscarAlunoComMeusDados() {
                     }
 
                     mapaFonteUltima = resultado.desempenhoOperacoes;
-                    mapaFonteAgregada = await obterDesempenhoOperacoesGlobal(alunoAtual, turmaAtual);
+                    mapaFonteAgregada = await obterDesempenhoOperacoesGlobal(alunoAtual, turmaAtual, opcoesMapa);
                     if (!Object.keys(mapaFonteAgregada).length) mapaFonteAgregada = mapaFonteUltima;
-                    promocoesRecentes = await verificarPromocoes(alunoAtual, turmaAtual, modalidadeAtual, mapaFonteAgregada);
+                    promocoesRecentes = await verificarPromocoes(alunoAtual, turmaAtual, modalidadeAtual, mapaFonteAgregada, opcoesMapa);
                     document.getElementById("mapa-tabuadas-container").innerHTML = renderizarMapa();
                     if (promocoesRecentes.length > 0) { mostrarBannerPromocao(promocoesRecentes); dispararConfetes(); setTimeout(() => { promocoesRecentes = []; }, 6000); }
                     document.getElementById("feedback-ranking-container").innerHTML = gerarPlanoTreinoResultado();
                     
-                    verificarCertificadosPosPartida(alunoAtual, turmaAtual, modalidadeAtual);
-                    const novas = await verificarAlbumPosPartida(alunoAtual, turmaAtual, true);
-                    if (novas && novas.length > 0) iniciarFluxoRevelacao(novas);
+                    if (!ehOlimp) {
+                        verificarCertificadosPosPartida(alunoAtual, turmaAtual, modalidadeAtual);
+                        const novas = await verificarAlbumPosPartida(alunoAtual, turmaAtual, true);
+                        if (novas && novas.length > 0) iniciarFluxoRevelacao(novas);
+                    } else {
+                        const ctnProx = document.getElementById("alerta-proximidade-container");
+                        if (ctnProx) ctnProx.innerHTML = "";
+                    }
                 } catch(e) { console.warn("Falha no processamento do treino:", e); }
             })();
             
