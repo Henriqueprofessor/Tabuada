@@ -943,8 +943,11 @@ const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
     const btnVerRanking = container.querySelector("[data-btn-ver-ranking]");
     if (btnVerRanking) btnVerRanking.addEventListener("click", () => _sairDoResultadoParaRanking(S));
 
-    // Passa TOTAL_BLOCOS explicitamente
-    await _salvarResultadoFirebase(S, S.temposBlocos, tempoTotal, "completo", null, TOTAL_BLOCOS);
+ // Passa TOTAL_BLOCOS explicitamente
+    const resSalvar = await _salvarResultadoFirebase(S, S.temposBlocos, tempoTotal, "completo", null, TOTAL_BLOCOS);
+    if (resSalvar && Array.isArray(resSalvar.novosRecordesOps) && resSalvar.novosRecordesOps.length > 0) {
+        _exibirBannerRecordesOpsMaratona(S, resSalvar.novosRecordesOps, resSalvar.mapaRecordesOps);
+    }
     _buscarRankingGeral(S, tempoTotal);
     _buscarPosicoesBlocos(S);
 }
@@ -1091,13 +1094,179 @@ async function _salvarResultadoFirebase(S, temposBlocos, tempoTotal, status, mot
     if (typeof window.registrarOfensivaDia === "function") {
         promises.push(Promise.resolve(window.registrarOfensivaDia(nome, turma)).catch(() => {}));
     }
-
+let resumoRecordesOps = { novosRecordesOps: [], mapaRecordesOps: null };
     try { 
         await Promise.all(promises); 
         await _verificarNovasMedalhas(app, eventoId, chaveAluno);
+        if (status === "completo" && S.mapStats && Object.keys(S.mapStats).length > 0) {
+            resumoRecordesOps = await _processarRecordesOperacoesMaratona(app, eventoBasePath, nome, turma, modalidade, S.mapStats);
+        }
     } catch (e) { 
         console.warn("[Maratona] Falha agregada ao salvar resultado:", e); 
     }
+    return resumoRecordesOps;
+}
+
+function _normNomeMaratona(n) {
+    return String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function _nomePublicoMaratona(nome) {
+    if (typeof window !== "undefined" && typeof window.obterNomePublico === "function") {
+        try { return window.obterNomePublico(nome); } catch(e) {}
+    }
+    return String(nome || "");
+}
+
+function _nomeCurtoMuralMaratona(nome) {
+    const pub = _nomePublicoMaratona(nome);
+    const partes = String(pub || "").trim().split(/\s+/).filter(Boolean);
+    if (!partes.length) return "";
+    if (partes.length === 1) return partes[0].slice(0, 9);
+    return `${partes[0].slice(0, 8)} ${partes[partes.length - 1].charAt(0).toUpperCase()}.`;
+}
+
+async function _processarRecordesOperacoesMaratona(app, eventoBasePath, nome, turma, modalidade, mapStats) {
+    if (!app || !app.database || !eventoBasePath || !mapStats) {
+        return { novosRecordesOps: [], mapaRecordesOps: null };
+    }
+
+    let totalTent = 0;
+    let totalAcertos = 0;
+    const melhores = {};
+
+    Object.entries(mapStats).forEach(([opKey, data]) => {
+        const resps = Array.isArray(data?.respostas) ? data.respostas : [];
+        const partes = opKey.split("x");
+        const fA = Number(partes[0]);
+        const fB = Number(partes[1]);
+        if (fA < 2 || fA > 9 || fB < 1 || fB > 10) return;
+
+        resps.forEach(r => {
+            totalTent++;
+            if (!r || !r.acertou) return;
+            totalAcertos++;
+            const tempoMs = Math.round(Number(r.tempo) || 0);
+            if (tempoMs < 300) return;
+            if (!melhores[opKey] || tempoMs < melhores[opKey].tempoMs) {
+                melhores[opKey] = {
+                    op: opKey,
+                    fA,
+                    fB,
+                    tempoMs,
+                    nome,
+                    turma,
+                    modalidade,
+                    data: new Date().toISOString()
+                };
+            }
+        });
+    });
+
+    const precisao = totalTent > 0 ? (totalAcertos / totalTent) : 0;
+    if (precisao < 0.80) return { novosRecordesOps: [], mapaRecordesOps: null };
+
+    const chaves = Object.keys(melhores);
+    if (!chaves.length) return { novosRecordesOps: [], mapaRecordesOps: null };
+
+    const refBase = app.database.ref(`${eventoBasePath}/recordes_operacoes`);
+    const snapAtual = await refBase.once("value");
+    const mapaAtual = snapAtual.val() || {};
+
+    const batidos = [];
+    chaves.forEach(opKey => {
+        const cand = melhores[opKey];
+        const atual = mapaAtual[opKey];
+        const atualMs = atual && Number(atual.tempoMs) > 0 ? Number(atual.tempoMs) : null;
+        if (atualMs === null || cand.tempoMs < atualMs) {
+            batidos.push({ opKey, cand, atual });
+        }
+    });
+
+    if (!batidos.length) return { novosRecordesOps: [], mapaRecordesOps: mapaAtual };
+
+    const conquistados = [];
+    await Promise.all(batidos.map(async ({ opKey, cand, atual }) => {
+        try {
+            const txRes = await refBase.child(opKey).transaction(cur => {
+                const curMs = cur && Number(cur.tempoMs) > 0 ? Number(cur.tempoMs) : null;
+                if (curMs !== null && curMs <= cand.tempoMs) return;
+                return cand;
+            });
+            if (txRes && txRes.committed) {
+                mapaAtual[opKey] = txRes.snapshot.val() || cand;
+                const mesmoDono = atual && atual.nome &&
+                    _normNomeMaratona(atual.nome) === _normNomeMaratona(cand.nome) &&
+                    String(atual.turma || "") === String(cand.turma || "");
+                conquistados.push({
+                    ...cand,
+                    anteriorNome: atual?.nome || null,
+                    anteriorTempoMs: atual?.tempoMs || null,
+                    mesmoDono: !!mesmoDono
+                });
+            }
+        } catch(e) {
+            console.warn(`[Maratona] Falha na transação de ${opKey}:`, e);
+        }
+    }));
+
+    return { novosRecordesOps: conquistados, mapaRecordesOps: mapaAtual };
+}
+
+function _exibirBannerRecordesOpsMaratona(S, conquistados, mapaAtual) {
+    if (!S || !S.vivo || !S.host || !Array.isArray(conquistados) || !conquistados.length) return;
+    const rankEl = S.host.querySelector("[data-resultado-ranking]");
+    if (!rankEl || !rankEl.parentNode) return;
+
+    const existing = S.host.querySelector("[data-maratona-recordes-ops]");
+    if (existing) existing.remove();
+
+    const app = S.copaApp;
+    const nomeAluno = app ? app.obterNomeAluno() : "";
+    const turmaAluno = app ? app.obterTurmaAluno() : "";
+    const normNome = _normNomeMaratona(nomeAluno);
+    const turmaStr = String(turmaAluno || "").trim();
+
+    let totalMeuDominio = 0;
+    Object.values(mapaAtual || {}).forEach(reg => {
+        if (reg && reg.nome && _normNomeMaratona(reg.nome) === normNome && String(reg.turma || "").trim() === turmaStr) {
+            totalMeuDominio++;
+        }
+    });
+    const pctDominio = Math.round((totalMeuDominio / 80) * 100);
+
+    const itensHtml = conquistados.slice(0, 5).map(rec => {
+        const tempoStr = (rec.tempoMs / 1000).toFixed(2);
+        let detalheAnt = "primeiro recorde da Maratona!";
+        if (rec.anteriorTempoMs) {
+            const antStr = (rec.anteriorTempoMs / 1000).toFixed(2);
+            if (rec.mesmoDono) {
+                detalheAnt = `melhorou seu próprio recorde (${antStr}s → ${tempoStr}s)`;
+            } else if (rec.anteriorNome) {
+                detalheAnt = `superou ${_escapeHtml(_nomePublicoMaratona(rec.anteriorNome))} (${antStr}s)`;
+            }
+        }
+        return `<div style="font-size:12.5px; color:#fef3c7; margin-top:4px;">⚡ <strong>${rec.fA} × ${rec.fB} = ${rec.fA * rec.fB}</strong> em <strong>${tempoStr}s</strong> <small style="color:#fde68a;">(${detalheAnt})</small></div>`;
+    }).join("");
+
+    const extraTxt = conquistados.length > 5
+        ? `<div style="font-size:11.5px; color:#fde68a; margin-top:4px;">…e mais ${conquistados.length - 5} recorde(s) batido(s) nesta Maratona!</div>`
+        : "";
+
+    const banner = document.createElement("div");
+    banner.setAttribute("data-maratona-recordes-ops", "1");
+    banner.style.cssText = "margin:12px 0; padding:14px; border-radius:12px; border:1px solid rgba(251,191,36,0.55); background:linear-gradient(135deg, rgba(245,158,11,0.16), rgba(168,85,247,0.14)); text-align:left;";
+    banner.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+            <span style="font-size:13.5px; font-weight:900; color:#fde047;">👑 ${conquistados.length === 1 ? "Novo Recorde no Mapa de Velocidade!" : `${conquistados.length} Novos Recordes no Mapa de Velocidade!`}</span>
+            <span style="font-size:11.5px; font-weight:900; color:#e9d5ff; background:rgba(168,85,247,0.28); border:1px solid rgba(168,85,247,0.5); padding:3px 9px; border-radius:999px;">Você domina ${pctDominio}% (${totalMeuDominio}/80)</span>
+        </div>
+        ${itensHtml}
+        ${extraTxt}
+    `;
+
+    rankEl.insertAdjacentElement("afterend", banner);
+    _tocarSomCopaApp(S, "somNovoRecorde");
 }
 
 async function _salvarMapaMaratona(app, basePath, chaveAluno, mapStats) {
@@ -1635,13 +1804,13 @@ export async function renderizarHallDaFama(container, app, modalidadeSelecionada
         : permitidas[0];
       const cfgMod = _obterConfigModalidade(modAtual);
       const baseMod = _baseDadosModalidade(eventoId, modAtual);
-
-      const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas] = await Promise.all([
+const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOps] = await Promise.all([
         app.database.ref(`${baseMod}/tempos`).once('value'),
         app.database.ref(`${baseMod}/marcos`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/historico`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/mapas`).once('value'),
-        app.database.ref(`copa_maratona/eventos/${eventoId}/medalhas`).once('value')
+        app.database.ref(`copa_maratona/eventos/${eventoId}/medalhas`).once('value'),
+        app.database.ref(`copa_maratona/eventos/${eventoId}/recordes_operacoes`).once('value').catch(() => null)
       ]);
 
       const tempos = snapTempos.val() || {};
@@ -1649,6 +1818,7 @@ export async function renderizarHallDaFama(container, app, modalidadeSelecionada
       const historico = snapHist.val() || {};
       const mapas = snapMapas.val() || {};
       const medalhas = snapMedalhas.val() || {};
+      const recordesOps = (snapRecordesOps && snapRecordesOps.val()) ? snapRecordesOps.val() : {};
 
       // 1. Mestre da Velocidade
       const completos = Object.values(tempos).filter(t => t && t.status === 'completo').sort((a, b) => a.tempoTotal - b.tempoTotal);
@@ -1963,6 +2133,10 @@ export async function renderizarHallDaFama(container, app, modalidadeSelecionada
         </div>
       `;
 
+      const nomeAluno = app ? app.obterNomeAluno() : null;
+      const turmaAluno = app ? app.obterTurmaAluno() : null;
+      html += _renderMuralRecordesMaratonaHtml(recordesOps, nomeAluno, turmaAluno);
+
       html += `</div>`;
       container.innerHTML = html;
 
@@ -1972,10 +2146,181 @@ export async function renderizarHallDaFama(container, app, modalidadeSelecionada
         });
       });
 
+      const detalheBox = container.querySelector('[data-mural-maratona-detalhe]');
+      container.querySelectorAll('[data-mural-maratona-op]').forEach(cel => {
+        cel.addEventListener('click', () => {
+          const opKey = cel.dataset.muralMaratonaOp;
+          if (detalheBox) {
+            detalheBox.innerHTML = _renderDetalheCelulaMuralMaratonaHtml(opKey, recordesOps);
+          }
+          container.querySelectorAll('[data-mural-maratona-op]').forEach(td => {
+            td.style.outline = (td.dataset.muralMaratonaOp === opKey) ? '2px solid #38bdf8' : '';
+            td.style.outlineOffset = (td.dataset.muralMaratonaOp === opKey) ? '-2px' : '';
+          });
+        });
+      });
+
     } catch (e) {
       console.error("Erro no Hall da Maratona:", e);
       container.innerHTML = `<div class="maratona-rank-empty">Erro ao carregar as conquistas da maratona.</div>`;
     }
+}
+
+function _renderDetalheCelulaMuralMaratonaHtml(opKey, recordesObj) {
+    if (!opKey) {
+        return `<div style="font-size:12px; color:#94a3b8; text-align:center; padding:8px;">👆 Toque em qualquer quadradinho da grade para ver quem é o recordista da Maratona!</div>`;
+    }
+    const [a, b] = opKey.split('x').map(Number);
+    const reg = recordesObj ? recordesObj[opKey] : null;
+    if (!reg || !reg.nome) {
+        return `<div style="font-size:12.5px; color:#cbd5e1; text-align:center; padding:8px;">
+            ⚪ <strong>${a} × ${b} = ${a * b}</strong> ainda não tem recordista oficial nesta Maratona!<br>
+            <small style="color:#94a3b8;">Complete a Maratona com ≥ 80% de precisão para conquistar essa casa.</small>
+        </div>`;
+    }
+    const nomeExibido = _nomePublicoMaratona(reg.nome);
+    const cfgM = _obterConfigModalidade(reg.modalidade || "2-5");
+    const tempoStr = (Number(reg.tempoMs) / 1000).toFixed(2);
+    return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:4px 2px;">
+        <div>
+            <div style="font-size:14px; font-weight:900; color:#fde047;">👑 ${a} × ${b} = ${a * b} · ${tempoStr}s</div>
+            <div style="font-size:12.5px; color:#f8fafc; margin-top:2px;">Recordista: <strong>${_escapeHtml(nomeExibido)}</strong> <small style="color:#94a3b8;">(Turma ${_escapeHtml(reg.turma)})</small></div>
+        </div>
+        <div style="font-size:11px; color:#94a3b8; text-align:right;">
+            <div>Maratona com Barreiras</div>
+            <div>${_escapeHtml(cfgM.nome)}</div>
+        </div>
+    </div>`;
+}
+
+function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
+    const porAtleta = new Map();
+    let totalOcupadas = 0;
+
+    for (let a = 2; a <= 9; a++) {
+        for (let b = 1; b <= 10; b++) {
+            const reg = recordesObj ? recordesObj[`${a}x${b}`] : null;
+            if (!reg || !reg.nome || !reg.tempoMs) continue;
+            totalOcupadas++;
+            const turma = String(reg.turma || '').trim();
+            const key = `${_normNomeMaratona(reg.nome)}__${turma}`;
+            if (!porAtleta.has(key)) {
+                porAtleta.set(key, { nome: reg.nome, turma, qtd: 0, somaTempoMs: 0 });
+            }
+            const entry = porAtleta.get(key);
+            entry.qtd++;
+            entry.somaTempoMs += Number(reg.tempoMs) || 0;
+        }
+    }
+
+    const ranking = Array.from(porAtleta.values()).map(a => ({
+        ...a,
+        pct: Math.round((a.qtd / 80) * 100),
+        mediaTempoMs: a.qtd > 0 ? (a.somaTempoMs / a.qtd) : 999999
+    })).sort((a, b) =>
+        (b.qtd - a.qtd) ||
+        (a.mediaTempoMs - b.mediaTempoMs) ||
+        String(a.nome).localeCompare(String(b.nome), 'pt-BR')
+    );
+
+    const normNomeAluno = nomeAluno ? _normNomeMaratona(nomeAluno) : null;
+    const turmaStrAluno = turmaAluno ? String(turmaAluno).trim() : null;
+
+    let listaDominioHtml = `<div class="maratona-hall-linha" style="justify-content:center; color:#94a3b8; font-size:12px;">Sem registros ainda — complete a Maratona com ≥ 80% de acerto!</div>`;
+    let meuResumoHtml = '';
+
+    if (ranking.length > 0) {
+        listaDominioHtml = ranking.slice(0, 5).map((m, i) => {
+            const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}º`;
+            const ehVoce = normNomeAluno && turmaStrAluno && _normNomeMaratona(m.nome) === normNomeAluno && m.turma === turmaStrAluno;
+            const medStr = (m.mediaTempoMs / 1000).toFixed(2);
+            return `<div class="maratona-hall-linha ${i < 3 ? `pos-${i + 1}` : ''}" ${ehVoce ? 'style="border:1px solid #10b981; background:rgba(16,185,129,0.14);"' : ''}>
+                <span class="maratona-hall-nome">${medal} ${_escapeHtml(_nomePublicoMaratona(m.nome).split(' ')[0])} <small>(${_escapeHtml(m.turma)}) · ${m.qtd}/80 · ${medStr}s</small>${ehVoce ? ' <strong style="color:#6ee7b7;">← Você</strong>' : ''}</span>
+                <span class="maratona-hall-valor" style="color:var(--m-gold);">${m.pct}%</span>
+            </div>`;
+        }).join('');
+
+        if (normNomeAluno && turmaStrAluno) {
+            const idx = ranking.findIndex(item => _normNomeMaratona(item.nome) === normNomeAluno && item.turma === turmaStrAluno);
+            if (idx !== -1) {
+                const meu = ranking[idx];
+                meuResumoHtml = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:12px; color:#d1fae5;">👑 Sua posição: <strong>${idx + 1}º</strong> de ${ranking.length} · <strong>${meu.pct}%</strong> (${meu.qtd}/80 operações)</div>`;
+            } else {
+                meuResumoHtml = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(148,163,184,0.1); font-size:11.5px; color:#94a3b8;">👤 Você ainda não detém recordes no mapa da Maratona (0%).</div>`;
+            }
+        }
+    }
+
+    const cardDominio = `
+        <div class="maratona-hall-card">
+            <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">👑</span><h4 class="maratona-hall-card-title">Donos do Mapa (Velocidade %)</h4></div>
+            <p class="maratona-hall-card-desc">Percentual das 80 operações (2×1 a 9×10) com menor tempo em corridas completas (≥ 80% acerto · ${totalOcupadas}/80 conquistadas).</p>
+            <div class="maratona-hall-lista">${listaDominioHtml}</div>
+            ${meuResumoHtml}
+        </div>
+    `;
+
+    let tabela = `<table class="mapa-grid" style="min-width:640px; width:100%;"><thead><tr><th></th>`;
+    for (let b = 1; b <= 10; b++) tabela += `<th>${b}</th>`;
+    tabela += `</tr></thead><tbody>`;
+
+    for (let a = 2; a <= 9; a++) {
+        tabela += `<tr><th>${a}</th>`;
+        for (let b = 1; b <= 10; b++) {
+            const opKey = `${a}x${b}`;
+            const reg = recordesObj ? recordesObj[opKey] : null;
+            const temReg = !!(reg && reg.nome && reg.tempoMs);
+            const ehMeu = temReg && normNomeAluno && turmaStrAluno &&
+                _normNomeMaratona(reg.nome) === normNomeAluno &&
+                String(reg.turma || '').trim() === turmaStrAluno;
+
+            let bg = 'rgba(15,23,42,0.5)';
+            let bd = 'rgba(148,163,184,0.16)';
+            let corTempo = '#64748b';
+            let conteudo = `<div style="font-size:10px; font-weight:700; color:#64748b;">${a}×${b}</div><div style="font-size:9px; color:#475569;">—</div>`;
+
+            if (temReg) {
+                const tempoStr = (Number(reg.tempoMs) / 1000).toFixed(2) + 's';
+                const nomeCurto = _nomeCurtoMuralMaratona(reg.nome);
+                if (ehMeu) {
+                    bg = 'rgba(251,191,36,0.18)';
+                    bd = 'rgba(251,191,36,0.65)';
+                    corTempo = '#fde047';
+                } else {
+                    bg = 'rgba(56,189,248,0.11)';
+                    bd = 'rgba(56,189,248,0.32)';
+                    corTempo = '#7dd3fc';
+                }
+                conteudo = `
+                    <div style="font-size:9.5px; font-weight:800; color:#94a3b8; line-height:1.1;">${a}×${b}</div>
+                    <div style="font-size:10.5px; font-weight:900; color:${corTempo}; line-height:1.15;">${tempoStr}</div>
+                    <div style="font-size:8.5px; font-weight:700; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:56px; margin:0 auto;">${_escapeHtml(nomeCurto)}</div>
+                `;
+            }
+
+            tabela += `<td data-mural-maratona-op="${opKey}" style="cursor:pointer; padding:4px 2px; text-align:center; background:${bg}; border:1px solid ${bd}; border-radius:6px; vertical-align:middle;" title="${temReg ? `${a}×${b}: ${(Number(reg.tempoMs)/1000).toFixed(2)}s (${_escapeHtml(reg.nome)})` : `${a}×${b}: sem recorde`}">${conteudo}</td>`;
+        }
+        tabela += `</tr>`;
+    }
+    tabela += `</tbody></table>`;
+
+    const cardMural = `
+        <div class="maratona-hall-card" style="grid-column: 1 / -1;">
+            <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">⚡</span><h4 class="maratona-hall-card-title">Mural de Velocidade 8×10 (Maratona)</h4></div>
+            <p class="maratona-hall-card-desc">Menor tempo registrado por operação (2×1 a 9×10) em corridas completas com ≥ 80% de precisão. Toque em uma conta para ver os detalhes.</p>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin:8px 0 10px; font-size:11px; color:#cbd5e1;">
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(251,191,36,0.45);border:1px solid #fbbf24;margin-right:4px;"></span>Seu recorde</span>
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(56,189,248,0.28);border:1px solid #38bdf8;margin-right:4px;"></span>Recorde de colega</span>
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(15,23,42,0.7);border:1px solid rgba(148,163,184,0.3);margin-right:4px;"></span>Sem dono ainda</span>
+            </div>
+            <div data-mural-maratona-detalhe style="background:rgba(15,23,42,0.65); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:10px 12px; margin-bottom:10px;">
+                ${_renderDetalheCelulaMuralMaratonaHtml(null, recordesObj)}
+            </div>
+            <div style="overflow-x:auto;">${tabela}</div>
+        </div>
+    `;
+
+    return cardDominio + cardMural;
 }
 // ▲▲▲ FIM [M.30-B]
 
