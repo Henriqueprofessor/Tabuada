@@ -959,7 +959,9 @@ function _renderizarResultadoCorrida(resultado) {
         const marco = _obterMarcoRitmoCorrida(resultado.tempoMedioMs);
 
         let emoji = "💪";
-        let titulo = ehTreino ? "🎯 Treino de Pista Concluído!" : "Corrida encerrada";
+        let titulo = ehTreino
+            ? (resultado.distanciaId === "treino_calmo" ? "🧠 Treino Calmo Concluído!" : "🎯 Treino de Pista Concluído!")
+            : "Corrida encerrada";
         let sub = "";
 
         if (ehTreino) {
@@ -1500,7 +1502,7 @@ let _corridaRevisaoState = {
         _renderizarContainerRevisaoComAbas();
     }
 
-    function treinarGargalosAnaliseCorrida() {
+   function treinarGargalosAnaliseCorrida() {
         const { resultado, analise } = _corridaRevisaoState;
         if (!resultado || !analise || !analise.gargalosDeck || analise.gargalosDeck.length === 0) return;
 
@@ -1509,7 +1511,116 @@ let _corridaRevisaoState = {
             const j = Math.floor(Math.random() * (i + 1));
             [deck[i], deck[j]] = [deck[j], deck[i]];
         }
-        iniciarCorrida(resultado.distanciaId, resultado.modalidade, true, deck);
+        const distAlvo = CORRIDA_DISTANCIAS[resultado.distanciaId] ? resultado.distanciaId : "tiro_curto";
+        iniciarCorrida(distAlvo, resultado.modalidade, true, deck);
+    }
+
+    function _exibirPromocoesNoResultadoOlimpico(promocoes) {
+        const slot = document.getElementById("corrida-promocoes-olimp-slot");
+        if (!slot || !Array.isArray(promocoes) || promocoes.length === 0) return;
+        const ops = promocoes.map(op => `<span class="ops-destaque">${escaparHtml(op)}</span>`).join(" ");
+        slot.innerHTML = `<div class="banner-promocao" style="margin-top:10px; text-align:center;">🎉 <strong>Você dominou ${promocoes.length} nova${promocoes.length === 1 ? "" : "s"} operação${promocoes.length === 1 ? "" : "ões"} no Mapa Olímpico!</strong><br>${ops}</div>`;
+    }
+
+    function exibirResultadoTreinoCalmoOlimpico(dados) {
+        if (corridaEstado && corridaEstado.timerIntervalId) {
+            clearInterval(corridaEstado.timerIntervalId);
+            corridaEstado.timerIntervalId = null;
+        }
+        document.body.classList.remove("corrida-ativa");
+
+        const total = Number(dados.totalRespondidas) || 0;
+        const acertosNum = Number(dados.acertos) || 0;
+        const errosNum = Number(dados.erros) || 0;
+        const precisao = total > 0 ? (acertosNum / total) : 0;
+
+        const resultado = {
+            nome: dados.nome,
+            turma: dados.turma,
+            modalidade: dados.modalidade || "0-10",
+            distanciaId: "treino_calmo",
+            distanciaLabel: dados.subtituloTipo || "Treino Calmo (Com Pistas)",
+            tipo: "treino_calmo",
+            acertos: acertosNum,
+            erros: errosNum,
+            totalRespondidas: total,
+            precisao: Math.round(precisao * 10000) / 10000,
+            tempoMedioMs: Number(dados.tempoMedioMs) || 0,
+            tempoTotalMs: Number(dados.tempoTotalMs) || 0,
+            penaltyMs: 0,
+            data: dados.data || new Date().toISOString(),
+            elegivel: precisao >= 0.80 && total > 0,
+            motivo: "completo",
+            historicoContas: Array.isArray(dados.historicoContas) ? dados.historicoContas.slice() : [],
+            isTreino: true,
+            isDeckCustomizado: false,
+            _ehNovoRecorde: false
+        };
+
+        corridaEstado = {
+            distanciaId: "treino_calmo",
+            modalidade: resultado.modalidade,
+            tipo: "tempo",
+            nome: resultado.nome,
+            turma: resultado.turma,
+            isTreino: true,
+            errosDetalhes: Array.isArray(dados.errosDetalhes) ? dados.errosDetalhes.slice() : [],
+            historicoContas: resultado.historicoContas,
+            timerIntervalId: null,
+            ativa: false,
+            finalizando: true
+        };
+
+        _renderizarResultadoCorrida(resultado);
+
+        const containerRank = document.getElementById("corrida-rank-container");
+        if (containerRank) {
+            const marco = _obterMarcoRitmoCorrida(resultado.tempoMedioMs);
+            const precisaoOk = (resultado.precisao || 0) >= 0.80;
+            const precisaoPct = Math.round((resultado.precisao || 0) * 100);
+            const corBorda = (marco && precisaoOk) ? marco.corBorda : "rgba(56,189,248,0.4)";
+            const corFundo = (marco && precisaoOk) ? marco.corFundo : "rgba(56,189,248,0.10)";
+            const corTexto = (marco && precisaoOk) ? marco.corTexto : "#7dd3fc";
+            const nomeMod = (typeof MODALIDADES !== "undefined" && MODALIDADES[resultado.modalidade])
+                ? MODALIDADES[resultado.modalidade].nome
+                : resultado.modalidade;
+            const linhaRitmo = marco
+                ? (precisaoOk
+                    ? `${marco.emoji} ${marco.titulo} · ${marco.ritmoStr}s por conta`
+                    : `🎯 Ritmo médio: ${marco.ritmoStr}s por conta (${precisaoPct}% de precisão)`)
+                : "🧠 Treino Calmo concluído";
+
+            containerRank.innerHTML = `
+                <div class="corrida-rank-titulo">
+                    <span>🧠 ${escaparHtml(resultado.distanciaLabel)} · ${escaparHtml(nomeMod)}</span>
+                    <small>Salvo apenas no Mapa Olímpico</small>
+                </div>
+                <div style="background:${corFundo}; border:1px solid ${corBorda}; border-radius:10px; padding:14px; text-align:center; margin-top:8px;">
+                    <div style="font-size:16px; font-weight:900; color:${corTexto}; margin-bottom:6px;">${linhaRitmo}</div>
+                    <div style="font-size:12.5px; color:#cbd5e1; line-height:1.45;">
+                        Suas respostas foram registradas exclusivamente no <strong>Mapa das Olimpíadas</strong> e contaram para sua <strong>Ofensiva diária</strong> 🔥!
+                    </div>
+                    <div id="corrida-promocoes-olimp-slot"></div>
+                    <button type="button" onclick="abrirMapaCompleto()" style="margin-top:12px; padding:9px 14px; border-radius:8px; border:1px solid rgba(56,189,248,0.45); background:rgba(15,23,42,0.7); color:#7dd3fc; font-size:12.5px; font-weight:800; cursor:pointer;">
+                        🗺️ Ver Mapa das Olimpíadas →
+                    </button>
+                </div>
+            `;
+        }
+
+        _renderizarRevisaoErrosCorrida(resultado);
+
+        try {
+            if (acertosNum > 0 && errosNum === 0) {
+                if (typeof somConclusao === "function") somConclusao();
+                if (typeof dispararConfetes === "function") dispararConfetes();
+            } else if (typeof somConclusao === "function") {
+                somConclusao();
+            }
+        } catch(e) {}
+
+        if (typeof mostrarTela === "function") mostrarTela("tela-corrida");
+        _mostrarViewCorrida("resultado");
     }
 
     function _renderizarRevisaoErrosCorrida(resultado) {
