@@ -2312,8 +2312,10 @@ function modalidadeClassificatoriaUnicaAtiva() {
             albumSessaoCache = { chave: null, ts: 0, resultado: null };
             comparativoTurmaCache = null;
             _homeMapaCache = null;
+            window._contextoTreinoEvento = null;
 
             await atualizarTelaInicialComEtapa();
+            if (typeof renderizarMapaHome === "function") await renderizarMapaHome();
             if (typeof injetarBotaoMaratonaNaHome === "function") await injetarBotaoMaratonaNaHome();
             resetarRankingParaEstadoLimpo();
             atualizarVisibilidadeMenuMais();
@@ -4000,7 +4002,8 @@ function modalidadeClassificatoriaUnicaAtiva() {
         } catch(e) { console.warn(e); }
     }
 
-    async function jogarModalidadeHome(mod) {
+   async function jogarModalidadeHome(mod) {
+        window._contextoTreinoEvento = "classificatoria";
         if (!MODALIDADES[mod]) return;
 
         if (!modalidadePermitidaParaOficial(mod)) {
@@ -4248,6 +4251,9 @@ async function abrirMenuTreino(mod = "0-10") {
 
     function _acaoTreinoMenuInteligente(mod) {
         fecharMenuTreino();
+        window._contextoTreinoEvento = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas")
+            ? "olimpiadas"
+            : "classificatoria";
         if (typeof iniciarTreinoInteligenteParaMod === "function") {
             iniciarTreinoInteligenteParaMod(mod);
         } else if (typeof iniciarTreinoInteligenteDaHome === "function") {
@@ -4260,6 +4266,7 @@ async function abrirMenuTreino(mod = "0-10") {
 
     function _acaoTreinoMenuLivre(mod) {
         fecharMenuTreino();
+        window._contextoTreinoEvento = "classificatoria";
         const nome  = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : null;
         const turma = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
         if (!nome || !turma) {
