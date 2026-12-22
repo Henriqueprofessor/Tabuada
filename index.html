@@ -2484,13 +2484,17 @@ if (document.readyState === "loading") {
     const CAMINHO_OTIMIZACAO_V109    = "config/otimizacao_v109";
     const CAMINHO_HALL_RESUMO        = "copa_hall_resumo";
     const CAMINHO_CORRIDAS           = "copa_corridas";
-    const CAMINHO_OLIMPIADAS         = "copa_olimpiadas";
+  const CAMINHO_OLIMPIADAS         = "copa_olimpiadas";
     const CAMINHO_OLIMPIADAS_HIST    = "copa_olimpiadas/historico";
     const CAMINHO_OLIMPIADAS_ALBUM   = "copa_olimpiadas/album";
     const CAMINHO_OLIMPIADAS_HALL    = "copa_olimpiadas/hall_resumo";
+    const CAMINHO_OLIMPIADAS_MAPA    = "copa_olimpiadas/mapaTabuadas";
+    const CAMINHO_OLIMPIADAS_CORES   = "copa_olimpiadas/ultimasCores";
     
     const PREFIXO_LOCAL_MAPA = "copaV2_mapa_";
     const PREFIXO_LOCAL_CORES = "copaV2_cores_";
+    const PREFIXO_LOCAL_OLIMP_MAPA = "copa_olimp_mapa_";
+    const PREFIXO_LOCAL_OLIMP_CORES = "copa_olimp_cores_";
     const PREFIXO_LOCAL_OFENSIVA = "copaV2_ofensiva_";
     const PREFIXO_LEGADO_CORES = "ceib_cores_";const PREFIXO_LOCAL_OLIMP_HIST = "copa_olimp_hist_";
     // ▲▲▲ FIM [05.02]
@@ -3535,15 +3539,17 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
             const todasChaves = [];
             FATORES_MAPA.forEach(a => FATORES_MAPA.forEach(b => todasChaves.push(`${a}x${b}`)));
             const totalOps = todasChaves.length;
-            const alunoKey = chaveAlbum(nome, turma);
+           const alunoKey = chaveAlbum(nome, turma);
+            const escopoMapa = (typeof ehEscopoMapaOlimpiadas === "function" && ehEscopoMapaOlimpiadas()) ? "olimp" : "classif";
+            const cacheKey = `${alunoKey}|${escopoMapa}`;
 
-            // ⚠️ OTIMIZAÇÃO: Verifica se o cache é do aluno atual
+            // ⚠️ OTIMIZAÇÃO: Verifica se o cache é do aluno e do evento atuais
             let mapaGlobal;
-            if (_homeMapaCache && _homeMapaCache.alunoKey === alunoKey) {
+            if (_homeMapaCache && _homeMapaCache.alunoKey === cacheKey) {
                 mapaGlobal = _homeMapaCache.dados;
             } else {
                 mapaGlobal = await obterDesempenhoOperacoesGlobal(nome, turma);
-                _homeMapaCache = { alunoKey, dados: mapaGlobal };
+                _homeMapaCache = { alunoKey: cacheKey, dados: mapaGlobal };
             }
 
             const pendentesPorMod = {};
@@ -3701,15 +3707,20 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
 
             modalMapaFonteAgregada = await obterDesempenhoOperacoesGlobal(nome, turma);
 
-            try {
-                const partidas = await obterHistoricoAluno(nome, turma);
-                if (partidas && partidas.length && partidas[0].desempenhoOperacoes) {
-                    modalMapaFonteUltima = partidas[0].desempenhoOperacoes;
-                } else {
+            const ehOlimpMapa = (typeof ehEscopoMapaOlimpiadas === "function") && ehEscopoMapaOlimpiadas();
+            if (ehOlimpMapa) {
+                modalMapaFonteUltima = {};
+            } else {
+                try {
+                    const partidas = await obterHistoricoAluno(nome, turma);
+                    if (partidas && partidas.length && partidas[0].desempenhoOperacoes) {
+                        modalMapaFonteUltima = partidas[0].desempenhoOperacoes;
+                    } else {
+                        modalMapaFonteUltima = {};
+                    }
+                } catch(e) {
                     modalMapaFonteUltima = {};
                 }
-            } catch(e) {
-                modalMapaFonteUltima = {};
             }
 
             trocarModMapaCompleto("todas");
@@ -4095,8 +4106,21 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
     }
     function chaveVinculo(n, t) { return `${normalizarNome(n)}|${t}`.replace(/[.#$\/\[\]]/g, '_'); }
     function chaveAlunoCopa(nome, turma) { return chaveVinculo(nome, turma); }
-    function chaveLocalMapa(nome, turma, mod) { return `${PREFIXO_LOCAL_MAPA}${chaveAlunoCopa(nome, turma)}_${mod}`; }
-    function chaveLocalCores(nome, turma, mod) { return `${PREFIXO_LOCAL_CORES}${chaveAlunoCopa(nome, turma)}_${mod}`; }
+    function ehEscopoMapaOlimpiadas(opcoes = {}) {
+        if (opcoes && opcoes.evento === "olimpiadas") return true;
+        if (opcoes && opcoes.evento === "classificatoria") return false;
+        if (typeof window._contextoTreinoEvento !== "undefined" && window._contextoTreinoEvento === "olimpiadas") return true;
+        if (typeof window._contextoTreinoEvento !== "undefined" && window._contextoTreinoEvento === "classificatoria") return false;
+        return (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "olimpiadas");
+    }
+    function chaveLocalMapa(nome, turma, mod, opcoes = {}) {
+        const prefixo = ehEscopoMapaOlimpiadas(opcoes) ? PREFIXO_LOCAL_OLIMP_MAPA : PREFIXO_LOCAL_MAPA;
+        return `${prefixo}${chaveAlunoCopa(nome, turma)}_${mod}`;
+    }
+    function chaveLocalCores(nome, turma, mod, opcoes = {}) {
+        const prefixo = ehEscopoMapaOlimpiadas(opcoes) ? PREFIXO_LOCAL_OLIMP_CORES : PREFIXO_LOCAL_CORES;
+        return `${prefixo}${chaveAlunoCopa(nome, turma)}_${mod}`;
+    }
     function chaveLegadaCores(nome, turma, mod) { return `${PREFIXO_LEGADO_CORES}${normalizarNome(nome)}_${turma}_${mod}`; }
     function chaveAlbum(nome, turma) { return chaveVinculo(nome, turma); }
     function chaveMsgThread(nome, turma) { return chaveVinculo(nome, turma); }
