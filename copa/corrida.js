@@ -651,7 +651,13 @@ async function finalizarCorrida(motivo) {
                 console.warn("[Corrida] Falha persist ranking:", err);
                 _persistirHistoricoCorrida(resultado).catch(e2 => { console.warn("[Corrida] Falha histórico olímpico:", e2); });
             });
-       } else {
+
+            if (resultado.elegivel && typeof _processarRecordesOperacoesOlimpicas === "function") {
+                _processarRecordesOperacoesOlimpicas(resultado).catch(err => {
+                    console.warn("[Corrida] Falha recordes por operação:", err);
+                });
+            }
+        } else {
             const containerRank = document.getElementById("corrida-rank-container");
             if (containerRank) {
                 const marco = _obterMarcoRitmoCorrida(resultado.tempoMedioMs);
@@ -977,6 +983,7 @@ function _renderizarResultadoCorrida(resultado) {
         const precEl    = document.getElementById("corrida-resultado-precisao");
         const tempoEl   = document.getElementById("corrida-resultado-tempo");
         const elegEl    = document.getElementById("corrida-resultado-eleg");
+        document.getElementById("corrida-recordes-ops-banner")?.remove();
 
         const precisaoPct = Math.round((resultado.precisao || 0) * 100);
         const precisaoOk = (resultado.precisao || 0) >= 0.80;
@@ -2024,6 +2031,9 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
     let quadroMedalhasModAtual = "todas";
     let _hallOlimpicoDadosCache = null;
     let _hallOlimpicoCacheEm = 0;
+    let _hallOlimpicoRecordesOpsCache = null;
+    let _hallOlimpicoRecordesOpsCacheEm = 0;
+    let _muralOpSelecionada = null;
     const HALL_OLIMPICO_CACHE_MS = 30000;
 
     async function abrirHallDaFamaOlimpiadas(forcarReload = false) {
@@ -2520,6 +2530,371 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
         document.getElementById("btn-como-funciona-quadro-medalhas")?.focus();
     }
 
+   
+function _obterCaminhoRecordesOpsOlimpicas() {
+        return (typeof CAMINHO_OLIMPIADAS_RECORDES_OPS !== "undefined")
+            ? CAMINHO_OLIMPIADAS_RECORDES_OPS
+            : "copa_olimpiadas/recordes_operacoes";
+    }
+
+    async function _carregarRecordesOperacoesOlimpicas(forcarReload = false) {
+        if (typeof database === "undefined" || !database) return {};
+        const precisaBuscar = forcarReload || !_hallOlimpicoRecordesOpsCache || (Date.now() - _hallOlimpicoRecordesOpsCacheEm) >= HALL_OLIMPICO_CACHE_MS;
+        if (precisaBuscar) {
+            const snap = await database.ref(_obterCaminhoRecordesOpsOlimpicas()).once("value");
+            _hallOlimpicoRecordesOpsCache = snap.val() || {};
+            _hallOlimpicoRecordesOpsCacheEm = Date.now();
+        }
+        return _hallOlimpicoRecordesOpsCache;
+    }
+
+    async function _processarRecordesOperacoesOlimpicas(resultado) {
+        if (!resultado || resultado.isTreino || !resultado.elegivel) return [];
+        if (!Array.isArray(resultado.historicoContas) || resultado.historicoContas.length === 0) return [];
+        if (typeof database === "undefined" || !database) return [];
+
+        // Agrupa pelo menor tempo válido de acerto (>= 300ms anti-toque acidental)
+        const melhoresDaCorrida = {};
+        resultado.historicoContas.forEach(c => {
+            if (!c || !c.acertou || !c.fA || !c.fB) return;
+            const tempoMs = Math.round(Number(c.tempoMs) || 0);
+            if (tempoMs < 300) return;
+            const fA = Number(c.fA);
+            const fB = Number(c.fB);
+            if (fA < 1 || fA > 10 || fB < 1 || fB > 10) return;
+            const opKey = `${fA}x${fB}`;
+            if (!melhoresDaCorrida[opKey] || tempoMs < melhoresDaCorrida[opKey].tempoMs) {
+                melhoresDaCorrida[opKey] = {
+                    op: opKey,
+                    fA,
+                    fB,
+                    tempoMs,
+                    nome: resultado.nome,
+                    turma: resultado.turma,
+                    provaId: resultado.distanciaId,
+                    provaLabel: resultado.distanciaLabel || (CORRIDA_DISTANCIAS[resultado.distanciaId]?.label || resultado.distanciaId),
+                    modalidade: resultado.modalidade,
+                    data: resultado.data || new Date().toISOString()
+                };
+            }
+        });
+
+        const chavesCandidatas = Object.keys(melhoresDaCorrida);
+        if (!chavesCandidatas.length) return [];
+
+        const caminhoOps = _obterCaminhoRecordesOpsOlimpicas();
+        const refBase = database.ref(caminhoOps);
+        const snapAtual = await refBase.once("value");
+        const mapaAtual = snapAtual.val() || {};
+
+        const batidos = [];
+        chavesCandidatas.forEach(opKey => {
+            const cand = melhoresDaCorrida[opKey];
+            const atual = mapaAtual[opKey];
+            const atualMs = atual && Number(atual.tempoMs) > 0 ? Number(atual.tempoMs) : null;
+            if (atualMs === null || cand.tempoMs < atualMs) {
+                batidos.push({ opKey, cand, atual });
+            }
+        });
+
+        if (!batidos.length) return [];
+
+        const conquistados = [];
+        await Promise.all(batidos.map(async ({ opKey, cand, atual }) => {
+            try {
+                const txRes = await refBase.child(opKey).transaction(cur => {
+                    const curMs = cur && Number(cur.tempoMs) > 0 ? Number(cur.tempoMs) : null;
+                    if (curMs !== null && curMs <= cand.tempoMs) {
+                        return; // Outro atleta foi ainda mais rápido no mesmo instante
+                    }
+                    return cand;
+                });
+                if (txRes && txRes.committed) {
+                    const dadosGravados = txRes.snapshot.val() || cand;
+                    mapaAtual[opKey] = dadosGravados;
+                    const mesmoDono = atual && atual.nome &&
+                        normalizarNome(atual.nome) === normalizarNome(cand.nome) &&
+                        String(atual.turma || "") === String(cand.turma || "");
+                    conquistados.push({
+                        ...cand,
+                        anteriorNome: atual?.nome || null,
+                        anteriorTurma: atual?.turma || null,
+                        anteriorTempoMs: atual?.tempoMs || null,
+                        mesmoDono: !!mesmoDono
+                    });
+                }
+            } catch(e) {
+                console.warn(`[Recorde Op] Falha na transação de ${opKey}:`, e);
+            }
+        }));
+
+        if (conquistados.length > 0) {
+            _hallOlimpicoRecordesOpsCache = mapaAtual;
+            _hallOlimpicoRecordesOpsCacheEm = Date.now();
+            _exibirBannerRecordesOperacoesOlimpicas(conquistados, mapaAtual, resultado.nome, resultado.turma);
+        }
+
+        return conquistados;
+    }
+
+    function _exibirBannerRecordesOperacoesOlimpicas(conquistados, mapaAtual, nomeAluno, turmaAluno) {
+        if (!Array.isArray(conquistados) || !conquistados.length) return;
+        const elegEl = document.getElementById("corrida-resultado-eleg");
+        if (!elegEl || !elegEl.parentNode) return;
+
+        document.getElementById("corrida-recordes-ops-banner")?.remove();
+
+        const normNome = normalizarNome(nomeAluno || "");
+        const turmaStr = String(turmaAluno || "").trim();
+        let totalMeuDominio = 0;
+        Object.values(mapaAtual || {}).forEach(reg => {
+            if (reg && reg.nome && normalizarNome(reg.nome) === normNome && String(reg.turma || "").trim() === turmaStr) {
+                totalMeuDominio++;
+            }
+        });
+
+        const itensHtml = conquistados.slice(0, 5).map(rec => {
+            const tempoStr = (rec.tempoMs / 1000).toFixed(2);
+            let detalheAnt = "primeiro recorde da escola!";
+            if (rec.anteriorTempoMs) {
+                const antStr = (rec.anteriorTempoMs / 1000).toFixed(2);
+                if (rec.mesmoDono) {
+                    detalheAnt = `melhorou seu próprio recorde (${antStr}s → ${tempoStr}s)`;
+                } else if (rec.anteriorNome) {
+                    const antPub = (typeof obterNomePublico === "function") ? obterNomePublico(rec.anteriorNome) : rec.anteriorNome;
+                    detalheAnt = `superou ${escaparHtml(antPub)} (${antStr}s)`;
+                }
+            }
+            return `<div style="font-size:12.5px; color:#fef3c7; margin-top:4px;">⚡ <strong>${rec.fA} × ${rec.fB} = ${rec.fA * rec.fB}</strong> em <strong>${tempoStr}s</strong> <small style="color:#fde68a;">(${detalheAnt})</small></div>`;
+        }).join("");
+
+        const extraTxt = conquistados.length > 5
+            ? `<div style="font-size:11.5px; color:#fde68a; margin-top:4px;">…e mais ${conquistados.length - 5} recorde(s) batido(s) nesta corrida!</div>`
+            : "";
+
+        const banner = document.createElement("div");
+        banner.id = "corrida-recordes-ops-banner";
+        banner.style.cssText = "margin-top:10px; padding:14px; border-radius:12px; border:1px solid rgba(251,191,36,0.55); background:linear-gradient(135deg, rgba(245,158,11,0.16), rgba(168,85,247,0.14)); text-align:left;";
+        banner.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                <span style="font-size:13.5px; font-weight:900; color:#fde047;">👑 ${conquistados.length === 1 ? "Novo Recorde no Mapa de Velocidade!" : `${conquistados.length} Novos Recordes no Mapa de Velocidade!`}</span>
+                <span style="font-size:11.5px; font-weight:900; color:#e9d5ff; background:rgba(168,85,247,0.28); border:1px solid rgba(168,85,247,0.5); padding:3px 9px; border-radius:999px;">Você domina ${totalMeuDominio}% (${totalMeuDominio}/100)</span>
+            </div>
+            ${itensHtml}
+            ${extraTxt}
+        `;
+
+        elegEl.insertAdjacentElement("afterend", banner);
+        try { if (typeof somNovoRecorde === "function") somNovoRecorde(); } catch(e) {}
+    }
+
+    function _computarRankingDominioOps(recordesObj) {
+        const porAtleta = new Map();
+        let totalOcupadas = 0;
+
+        for (let a = 1; a <= 10; a++) {
+            for (let b = 1; b <= 10; b++) {
+                const reg = recordesObj ? recordesObj[`${a}x${b}`] : null;
+                if (!reg || !reg.nome || !reg.tempoMs) continue;
+                totalOcupadas++;
+                const turma = String(reg.turma || "").trim();
+                const normNome = (typeof normalizarNome === "function") ? normalizarNome(reg.nome) : String(reg.nome).trim().toLowerCase();
+                const key = `${normNome}__${turma}`;
+                if (!porAtleta.has(key)) {
+                    porAtleta.set(key, {
+                        nome: reg.nome,
+                        turma,
+                        qtd: 0,
+                        somaTempoMs: 0,
+                        ops: []
+                    });
+                }
+                const entry = porAtleta.get(key);
+                entry.qtd++;
+                entry.somaTempoMs += Number(reg.tempoMs) || 0;
+                entry.ops.push(`${a}×${b}`);
+            }
+        }
+
+        const ranking = Array.from(porAtleta.values()).map(a => ({
+            ...a,
+            pct: a.qtd,
+            mediaTempoMs: a.qtd > 0 ? (a.somaTempoMs / a.qtd) : 999999
+        })).sort((a, b) =>
+            (b.qtd - a.qtd) ||
+            (a.mediaTempoMs - b.mediaTempoMs) ||
+            String(a.nome).localeCompare(String(b.nome), "pt-BR")
+        );
+
+        return { ranking, totalOcupadas };
+    }
+
+    function _formatarNomeCurtoMural(nome) {
+        const pub = (typeof obterNomePublico === "function") ? obterNomePublico(nome) : String(nome || "");
+        const partes = pub.trim().split(/\s+/).filter(Boolean);
+        if (!partes.length) return "";
+        if (partes.length === 1) return partes[0].slice(0, 9);
+        const primeiro = partes[0].slice(0, 8);
+        const inicialUlt = partes[partes.length - 1].charAt(0).toUpperCase();
+        return `${primeiro} ${inicialUlt}.`;
+    }
+
+    function _renderizarDetalheCelulaMuralHtml(opKey, recordesObj) {
+        if (!opKey) {
+            return `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">👆 Toque em qualquer quadradinho da grade para ver quem é o dono do recorde!</div>`;
+        }
+        const [a, b] = opKey.split("x").map(Number);
+        const reg = recordesObj ? recordesObj[opKey] : null;
+        if (!reg || !reg.nome) {
+            return `<div style="font-size:12.5px; color:#cbd5e1; text-align:center; padding:8px;">
+                ⚪ <strong>${a} × ${b} = ${a * b}</strong> ainda não tem recordista oficial!<br>
+                <small style="color:var(--text-muted);">Corra qualquer prova oficial com ≥ 80% de precisão para conquistar essa casa.</small>
+            </div>`;
+        }
+        const nomeExibido = (typeof obterNomePublico === "function") ? obterNomePublico(reg.nome) : reg.nome;
+        const modNome = (typeof MODALIDADES !== "undefined" && MODALIDADES[reg.modalidade]?.nome)
+            ? MODALIDADES[reg.modalidade].nome
+            : (reg.modalidade || "");
+        const tempoStr = (Number(reg.tempoMs) / 1000).toFixed(2);
+        return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:4px 2px;">
+            <div>
+                <div style="font-size:14px; font-weight:900; color:#fde047;">👑 ${a} × ${b} = ${a * b} · ${tempoStr}s</div>
+                <div style="font-size:12.5px; color:#f8fafc; margin-top:2px;">Recordista: <strong>${escaparHtml(nomeExibido)}</strong> <small style="color:var(--text-muted);">(Turma ${escaparHtml(reg.turma)})</small></div>
+            </div>
+            <div style="font-size:11px; color:#94a3b8; text-align:right;">
+                <div>${escaparHtml(reg.provaLabel || reg.provaId || "Prova oficial")}</div>
+                <div>${escaparHtml(modNome)}</div>
+            </div>
+        </div>`;
+    }
+
+    function selecionarCelulaMuralOlimpico(opKey) {
+        _muralOpSelecionada = opKey;
+        const detalheEl = document.getElementById("mural-op-detalhe-box");
+        if (detalheEl) {
+            detalheEl.innerHTML = _renderizarDetalheCelulaMuralHtml(opKey, _hallOlimpicoRecordesOpsCache || {});
+        }
+        document.querySelectorAll("#mural-ops-olimp-grid .mural-op-cel").forEach(td => {
+            td.style.outline = (td.dataset.op === opKey) ? "2px solid #38bdf8" : "";
+            td.style.outlineOffset = (td.dataset.op === opKey) ? "-2px" : "";
+        });
+    }
+
+    function _renderMuralRecordesOperacoesHtml(recordesObj, nomeAluno, turmaAluno) {
+        const { ranking, totalOcupadas } = _computarRankingDominioOps(recordesObj);
+        const normNomeAluno = (nomeAluno && typeof normalizarNome === "function") ? normalizarNome(nomeAluno) : null;
+        const turmaStrAluno = turmaAluno ? String(turmaAluno).trim() : null;
+
+        // 1) Card de Ranking "% de Domínio do Mapa"
+        let rankingHtml = "";
+        if (!ranking.length) {
+            rankingHtml = `<div class="hall-vazio">Nenhum recorde por operação registrado ainda.<br>Complete uma prova oficial elegível (≥ 80% de precisão) para estrear no Mural!</div>`;
+        } else {
+            const top5 = ranking.slice(0, 5);
+            const ehVoceStyle = 'border-color: var(--neon-green); box-shadow: 0 0 12px rgba(16,185,129,.4);';
+            const itensHtml = top5.map((item, i) => {
+                const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+                const ehVoce = normNomeAluno && turmaStrAluno &&
+                    normalizarNome(item.nome) === normNomeAluno &&
+                    item.turma === turmaStrAluno;
+                const nomePub = (typeof obterNomePublico === "function") ? obterNomePublico(item.nome) : item.nome;
+                const medStr = (item.mediaTempoMs / 1000).toFixed(2);
+
+                return `<li class="hall-item" ${ehVoce ? `style="${ehVoceStyle}"` : ""}>
+                    <span class="hall-item-pos">${medal}</span>
+                    <span class="hall-item-nome">${escaparHtml(nomePub)}${ehVoce ? ' <span style="color:var(--neon-green);font-weight:800;">← Você</span>' : ''}<small>Turma ${escaparHtml(item.turma)} · ${item.qtd}/100 operações · média ${medStr}s</small></span>
+                    <span class="hall-item-valor" style="color:var(--neon-gold);">${item.pct}%</span>
+                </li>`;
+            }).join("");
+
+            let posMeuHtml = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Você ainda não detém recordes no mapa de velocidade (0%).</span></div>`;
+            if (normNomeAluno && turmaStrAluno) {
+                const idx = ranking.findIndex(item => normalizarNome(item.nome) === normNomeAluno && item.turma === turmaStrAluno);
+                if (idx === 0) {
+                    const meu = ranking[0];
+                    posMeuHtml = `<div class="hall-card-posicao lider"><span class="icone">👑</span><span>Você é o <strong>1º Dono do Mapa!</strong> Domina <strong>${meu.pct}%</strong> (${meu.qtd}/100 operações)</span></div>`;
+                } else if (idx > 0) {
+                    const meu = ranking[idx];
+                    posMeuHtml = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua posição: <strong>${idx + 1}º</strong> de ${ranking.length} · <strong>${meu.pct}%</strong> (${meu.qtd}/100 operações)</span></div>`;
+                }
+            }
+
+            rankingHtml = `<ul class="hall-lista">${itensHtml}</ul>${posMeuHtml}`;
+        }
+
+        const cardDominio = `
+            <div class="hall-card" style="margin-top:16px;">
+                <div class="hall-card-titulo"><span class="icone">👑</span> Donos do Mapa em Velocidade (%)</div>
+                <div class="hall-card-sub">Percentual das 100 operações (1×1 a 10×10) em que cada atleta possui o menor tempo oficial da escola (${totalOcupadas}/100 conquistadas).</div>
+                ${rankingHtml}
+            </div>
+        `;
+
+        // 2) Grade Visual 10x10 dos Recordistas por Operação
+        let tabela = `<table id="mural-ops-olimp-grid" class="mapa-grid" style="min-width:640px;"><thead><tr><th></th>`;
+        for (let b = 1; b <= 10; b++) tabela += `<th>${b}</th>`;
+        tabela += `</tr></thead><tbody>`;
+
+        for (let a = 1; a <= 10; a++) {
+            tabela += `<tr><th>${a}</th>`;
+            for (let b = 1; b <= 10; b++) {
+                const opKey = `${a}x${b}`;
+                const reg = recordesObj ? recordesObj[opKey] : null;
+                const temReg = !!(reg && reg.nome && reg.tempoMs);
+                const ehMeu = temReg && normNomeAluno && turmaStrAluno &&
+                    normalizarNome(reg.nome) === normNomeAluno &&
+                    String(reg.turma || "").trim() === turmaStrAluno;
+
+                let bg = "rgba(15,23,42,0.5)";
+                let bd = "rgba(148,163,184,0.16)";
+                let corTempo = "#64748b";
+                let conteudo = `<div style="font-size:10px; font-weight:700; color:#64748b;">${a}×${b}</div><div style="font-size:9px; color:#475569;">—</div>`;
+
+                if (temReg) {
+                    const tempoStr = (Number(reg.tempoMs) / 1000).toFixed(2) + "s";
+                    const nomeCurto = _formatarNomeCurtoMural(reg.nome);
+                    if (ehMeu) {
+                        bg = "rgba(251,191,36,0.18)";
+                        bd = "rgba(251,191,36,0.65)";
+                        corTempo = "#fde047";
+                    } else {
+                        bg = "rgba(56,189,248,0.11)";
+                        bd = "rgba(56,189,248,0.32)";
+                        corTempo = "#7dd3fc";
+                    }
+                    conteudo = `
+                        <div style="font-size:9.5px; font-weight:800; color:#94a3b8; line-height:1.1;">${a}×${b}</div>
+                        <div style="font-size:10.5px; font-weight:900; color:${corTempo}; line-height:1.15;">${tempoStr}</div>
+                        <div style="font-size:8.5px; font-weight:700; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:56px; margin:0 auto;">${escaparHtml(nomeCurto)}</div>
+                    `;
+                }
+
+                const outline = (_muralOpSelecionada === opKey) ? "outline:2px solid #38bdf8; outline-offset:-2px;" : "";
+                tabela += `<td class="mural-op-cel" data-op="${opKey}" onclick="selecionarCelulaMuralOlimpico('${opKey}')" style="cursor:pointer; padding:4px 2px; text-align:center; background:${bg}; border:1px solid ${bd}; border-radius:6px; vertical-align:middle; ${outline}" title="${temReg ? `${a}×${b}: ${(Number(reg.tempoMs)/1000).toFixed(2)}s (${escaparHtml(reg.nome)})` : `${a}×${b}: sem recorde`}">${conteudo}</td>`;
+            }
+            tabela += `</tr>`;
+        }
+        tabela += `</tbody></table>`;
+
+        const cardMural = `
+            <div class="hall-card" style="margin-top:16px;">
+                <div class="hall-card-titulo"><span class="icone">⚡</span> Mural de Velocidade 10×10 (Mais Rápidos por Operação)</div>
+                <div class="hall-card-sub">Menor tempo registrado em provas oficiais elegíveis (≥ 80% de precisão). Toque em uma conta para ver os detalhes.</div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin:8px 0 10px; font-size:11px; color:#cbd5e1;">
+                    <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(251,191,36,0.45);border:1px solid #fbbf24;margin-right:4px;"></span>Seu recorde</span>
+                    <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(56,189,248,0.28);border:1px solid #38bdf8;margin-right:4px;"></span>Recorde de colega</span>
+                    <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(15,23,42,0.7);border:1px solid rgba(148,163,184,0.3);margin-right:4px;"></span>Sem dono ainda</span>
+                </div>
+                <div id="mural-op-detalhe-box" style="background:rgba(15,23,42,0.65); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:10px 12px; margin-bottom:10px;">
+                    ${_renderizarDetalheCelulaMuralHtml(_muralOpSelecionada, recordesObj)}
+                </div>
+                <div class="mapa-grid-wrapper">${tabela}</div>
+            </div>
+        `;
+
+        return cardDominio + cardMural;
+    }
+
     async function renderizarHallDaFamaOlimpiadas(forcarReload = false) {
         const container = document.getElementById("hall-olimpiadas-conteudo");
         if (!container) return;
@@ -2529,7 +2904,10 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
         }
 
         try {
-            const dadosBrutos = await _carregarDadosOlimpicosComCache(forcarReload);
+            const [dadosBrutos, recordesOps] = await Promise.all([
+                _carregarDadosOlimpicosComCache(forcarReload),
+                _carregarRecordesOperacoesOlimpicas(forcarReload).catch(() => ({}))
+            ]);
             const dados = _computarDadosHallOlimpico(dadosBrutos, "todas");
             const nomeAluno = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : null;
             const turmaAluno = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
@@ -2578,7 +2956,8 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
                 )
             ].join("");
 
-            container.innerHTML = `<div class="hall-fama-grid">${cardsHtml}</div>`;
+            const muralHtml = _renderMuralRecordesOperacoesHtml(recordesOps, nomeAluno, turmaAluno);
+            container.innerHTML = `<div class="hall-fama-grid">${cardsHtml}</div>${muralHtml}`;
         } catch(e) {
             console.warn("[Hall Olímpico] Erro ao carregar corridas:", e);
             container.innerHTML = `<div class="desempenho-empty-msg">Não foi possível carregar o Hall Olímpico agora.<br>Tente novamente em alguns instantes.</div>`;
@@ -2591,14 +2970,16 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
         if (!modal || !corpo) return;
         corpo.innerHTML = `
             <div class="corrida-desc-titulo"><span aria-hidden="true">🏟️</span> Hall da Fama Olímpico</div>
-            <p>Este Hall é <strong>100% exclusivo das Corridas</strong> e destaca os 4 grandes títulos de recordes individuais. (O <strong>Quadro de Medalhas</strong> por Turma e Individual fica no botão próprio da tela inicial!)</p>
+            <p>Este Hall é <strong>100% exclusivo das Corridas</strong> e destaca os 4 grandes títulos de recordes individuais, além do <strong>Mural de Velocidade por Operação (1×1 a 10×10)</strong>.</p>
             <div class="corrida-desc-subtitulo">🏆 Os 4 Títulos Individuais</div>
             <ul>
-                <li><strong>⚡ Usain Bolt da Tabuada:</strong> menor tempo por conta nos 100m Tabuada.</li>
+                <li><strong>⚡ Usain Bolt da Tabuada:</strong> menor tempo dos acertos nos 100m Tabuada.</li>
                 <li><strong>🏎️ Fórmula 1:</strong> ritmo mais rápido nas provas de distância (Sprint 10, Meia 20 e Ultra 50, já contando +3s por erro).</li>
                 <li><strong>🏔️ Rei do Fundo:</strong> maior quantidade de acertos nos 500m Tabuada.</li>
                 <li><strong>🛡️ Muralha de Velocidade:</strong> maior precisão correndo a ≤ 2,50s por conta (mínimo de 10 perguntas).</li>
             </ul>
+            <div class="corrida-desc-subtitulo">👑 Mural de Velocidade 10×10 (%)</div>
+            <p>Cada operação de <strong>1×1 até 10×10</strong> registra o aluno com o menor tempo de resposta certa (mín. 0,30s) em corridas oficiais elegíveis. Quanto mais casas você conquistar, maior seu <strong>% de domínio em velocidade</strong>!</p>
             <p><strong>Regra de Ouro:</strong> apenas corridas elegíveis (≥ 80% de precisão) entram no Hall Olímpico.</p>
         `;
         modal.classList.remove("hidden");
