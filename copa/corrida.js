@@ -946,7 +946,6 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
                             </div>
                         </div>`;
                 } else if (precisaoPct < 80) {
-...
                     elegEl.innerHTML = `
                         <div class="corrida-eleg-card ineleg">
                             <span class="corrida-eleg-icone" aria-hidden="true">🎯</span>
