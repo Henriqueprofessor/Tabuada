@@ -278,6 +278,10 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
             historicoContas: [],
             deltasMapa: {},
 
+            somaReacaoMs: 0,
+            somaReacaoCorretasMs: 0,
+            emTransicao: false,
+
             timerInicioMs: performance.now(),
             timerMs: cfgDist.tipo === "tempo" ? cfgDist.duracaoSeg * 1000 : 0,
             timerIntervalId: null,
@@ -302,8 +306,8 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
 
         if (typeof mostrarTela === "function") mostrarTela("tela-corrida");
         _mostrarViewCorrida("jogo");
-        _iniciarTimerCorrida();
         _proximaContaCorrida();
+        _iniciarTimerCorrida();
     }
 
     async function iniciarCorridaDireto(distanciaId, modalidade = "0-10") {
@@ -330,9 +334,16 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
         corridaEstado.timerIntervalId = setInterval(_tickTimerCorrida, 100);
     }
 
+    function _obterDecorridoReacaoCorrida() {
+        if (!corridaEstado) return 0;
+        const base = Number(corridaEstado.somaReacaoMs) || 0;
+        if (corridaEstado.emTransicao || !corridaEstado.tempoInicioConta) return base;
+        return base + Math.max(0, performance.now() - corridaEstado.tempoInicioConta);
+    }
+
     function _tickTimerCorrida() {
         if (!corridaEstado || !corridaEstado.ativa || corridaEstado.finalizando) return;
-        const decorrido = performance.now() - corridaEstado.timerInicioMs;
+        const decorrido = _obterDecorridoReacaoCorrida();
         
         if (corridaEstado.tipo === "tempo") {
             const restante = corridaEstado.timerMs - decorrido;
@@ -409,6 +420,7 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
         });
 
         corridaEstado.tempoInicioConta = performance.now();
+        corridaEstado.emTransicao = false;
     }
 
     function _gerarDistratoresCorrida(op) {
@@ -434,8 +446,14 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
         const op = corridaEstado.perguntaAtual;
         if (!op) return;
 
-       const acertou = (valor === op.produto);
-        const tempoContaMs = Math.max(1, performance.now() - corridaEstado.tempoInicioConta);
+        const acertou = (valor === op.produto);
+        const tempoContaMs = Math.max(1, Math.round(performance.now() - corridaEstado.tempoInicioConta));
+        corridaEstado.emTransicao = true;
+        corridaEstado.somaReacaoMs = (corridaEstado.somaReacaoMs || 0) + tempoContaMs;
+        if (acertou) {
+            corridaEstado.somaReacaoCorretasMs = (corridaEstado.somaReacaoCorretasMs || 0) + tempoContaMs;
+        }
+
         corridaEstado.totalRespondidas++;
         if (!corridaEstado.historicoContas) corridaEstado.historicoContas = [];
         corridaEstado.historicoContas.push({ fA: op.fA, fB: op.fB, produto: op.produto, respostaDada: valor, acertou, tempoMs: tempoContaMs });
@@ -467,6 +485,10 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
             }
             
             corridaEstado.errosDetalhes.push({ fA: op.fA, fB: op.fB, produto: op.produto, respostaDada: valor });
+        }
+
+        if (corridaEstado.tipo === "distancia") {
+            _atualizarDisplayTimerProg(corridaEstado.somaReacaoMs + (corridaEstado.penaltyMs || 0));
         }
 
         const k = `${op.fA}x${op.fB}`;
@@ -586,13 +608,15 @@ async function finalizarCorrida(motivo) {
         const _turma = corridaEstado.turma;
         const _modalidade = corridaEstado.modalidade;
         const _tipo = corridaEstado.tipo;
-        const totalMs = Math.round(performance.now() - corridaEstado.timerInicioMs);
+        const totalMs = Math.round(corridaEstado.somaReacaoMs || 0);
         const penaltyMs = corridaEstado.penaltyMs || 0;
         const tempoTotalMs = _tipo === "distancia" ? totalMs + penaltyMs : totalMs;
 
         const total = corridaEstado.totalRespondidas;
         const precisao = total > 0 ? (corridaEstado.acertos / total) : 0;
-        const tempoMedioMs = total > 0 ? (totalMs / total) : 0;
+        const tempoMedioMs = corridaEstado.acertos > 0
+            ? ((corridaEstado.somaReacaoCorretasMs || 0) / corridaEstado.acertos)
+            : 0;
         const elegivel = precisao >= 0.80 && total > 0;
 
        const resultado = {
@@ -1237,8 +1261,10 @@ function _compararComTreinoAnterior(resultado, mediaReacaoMs) {
         if (!hist.length) return null;
 
         const total = hist.length;
-        const somaMs = hist.reduce((acc, c) => acc + Math.max(1, Number(c.tempoMs) || 0), 0);
-        const mediaReacaoMs = somaMs / total;
+        const corretasHist = hist.filter(c => !!c.acertou);
+        const somaTodasMs = hist.reduce((acc, c) => acc + Math.max(1, Number(c.tempoMs) || 0), 0);
+        const somaCorretasMs = corretasHist.reduce((acc, c) => acc + Math.max(1, Number(c.tempoMs) || 0), 0);
+        const mediaReacaoMs = corretasHist.length > 0 ? (somaCorretasMs / corretasHist.length) : (somaTodasMs / total);
         const mediaReacaoStr = (mediaReacaoMs / 1000).toFixed(2);
 
         const itens = hist.map((c, idx) => {
@@ -1319,14 +1345,17 @@ const topGargalos = ordenadosDesc.filter(i => i.ehAcimaMedia).slice(0, 3);
             const economiaTotalMs = topGargalos.reduce((acc, i) => acc + (i.tempoMs - mediaReacaoMs), 0);
             if (economiaTotalMs >= 150) {
                 const ritmoAtualMs = resultado.tempoMedioMs > 0 ? resultado.tempoMedioMs : mediaReacaoMs;
-                const ritmoNovoMs = Math.max(1, ritmoAtualMs - (economiaTotalMs / total));
+                const economiaCorretasMs = topGargalos.filter(i => i.acertou).reduce((acc, i) => acc + (i.tempoMs - mediaReacaoMs), 0);
+                const ritmoNovoMs = corretasHist.length > 0
+                    ? Math.max(1, ritmoAtualMs - (economiaCorretasMs / corretasHist.length))
+                    : Math.max(1, ritmoAtualMs - (economiaTotalMs / total));
                 const contasExtras = (!resultado.isTreino && resultado.tipo === "tempo" && economiaTotalMs >= mediaReacaoMs)
                     ? Math.max(1, Math.floor(economiaTotalMs / mediaReacaoMs))
                     : 0;
                 const extraTempo = contasExtras > 0
                     ? ` (tempo suficiente para fazer cerca de <strong>+${contasExtras} conta(s)</strong>!)`
                     : "";
-                simuladorTexto = `💡 <strong>Corte de gargalos:</strong> se você baixar apenas suas ${topGargalos.length} contas mais lentas até sua média (${mediaReacaoStr}s), ganha <strong>${(economiaTotalMs / 1000).toFixed(2)}s</strong> e seu ritmo cai de <strong>${(ritmoAtualMs / 1000).toFixed(2)}s</strong> para <strong>${(ritmoNovoMs / 1000).toFixed(2)}s/conta</strong>${extraTempo}`;
+                simuladorTexto = `💡 <strong>Corte de gargalos:</strong> se você baixar apenas suas ${topGargalos.length} contas mais lentas até sua média (${mediaReacaoStr}s), ganha <strong>${(economiaTotalMs / 1000).toFixed(2)}s</strong> e seu ritmo dos acertos cai de <strong>${(ritmoAtualMs / 1000).toFixed(2)}s</strong> para <strong>${(ritmoNovoMs / 1000).toFixed(2)}s/conta</strong>${extraTempo}`;
                 simulacao = {
                     economiaTotalMs,
                     ritmoNovoMs,
@@ -1354,8 +1383,9 @@ const topGargalos = ordenadosDesc.filter(i => i.ehAcimaMedia).slice(0, 3);
 
         const comparacaoAnterior = _compararComTreinoAnterior(resultado, mediaReacaoMs);
 
-        return {
+       return {
             total,
+            qtdCorretas: corretasHist.length,
             mediaReacaoMs,
             mediaReacaoStr,
             itens,
@@ -1536,8 +1566,8 @@ const topGargalos = ordenadosDesc.filter(i => i.ehAcimaMedia).slice(0, 3);
         return `
             <div style="background:rgba(15,23,42,0.55); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:12px; margin-bottom:12px;">
                 <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
-                    <span style="font-size:13px; font-weight:900; color:#7dd3fc;">📊 Média de reação (${analise.total} contas): ${analise.mediaReacaoStr}s</span>
-                    <small style="font-size:11px; color:#94a3b8;">Ritmo total na pista: ${ritmoPistaStr}s/conta</small>
+                    <span style="font-size:13px; font-weight:900; color:#7dd3fc;">📊 Média dos acertos (${analise.qtdCorretas}/${analise.total}): ${analise.mediaReacaoStr}s</span>
+                    <small style="font-size:11px; color:#94a3b8;">${resultado.tipo === "distancia" ? `Tempo total na pista: ${((Number(resultado.tempoTotalMs) || 0) / 1000).toFixed(2)}s` : `Ritmo oficial: ${ritmoPistaStr}s/conta`}</small>
                 </div>
 
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:8px; margin-bottom:10px;">
