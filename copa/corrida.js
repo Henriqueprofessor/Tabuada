@@ -886,20 +886,17 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
         let titulo = ehTreino ? "🎯 Treino de Pista Concluído!" : "Corrida encerrada";
         let sub = "";
 
-       if (ehTreino) {
-            if (tempoMedioSeg < 1.20) {
-                emoji = "🚀";
-                sub = `Velocidade de Campeão (${tempoMedioSeg.toFixed(2)}s/conta)! Reflexo absurdo, cotado para o Ouro 🥇!`;
-            } else if (tempoMedioSeg < 1.50) {
+ if (ehTreino) {
+            if (tempoMedioSeg < 1.50) {
                 emoji = "⚡";
                 sub = `Ritmo de Ouro (${tempoMedioSeg.toFixed(2)}s/conta)! Reflexo extraordinário para o pódio.`;
             } else if (tempoMedioSeg <= 2.00) {
                 emoji = "🥇";
-                sub = `Pronto para as Olimpíadas (${tempoMedioSeg.toFixed(2)}s/conta)! Seu reflexo está calibrado.`;
+                sub = `Meta Batida (${tempoMedioSeg.toFixed(2)}s/conta)! Seu reflexo está calibrado para as corridas.`;
             } else {
                 emoji = "🥈";
                 const diff = (tempoMedioSeg - 2.00).toFixed(2);
-                sub = `Quase lá (${tempoMedioSeg.toFixed(2)}s/conta)! Faltam apenas +${diff}s para a barreira dos 2,00s.`;
+                sub = `Quase lá (${tempoMedioSeg.toFixed(2)}s/conta)! Faltam apenas +${diff}s para a meta < 2,00s.`;
             }
         } else {
             sub = resultado.elegivel
@@ -937,56 +934,19 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
             }
         }
 
-       if (elegEl) {
+ if (elegEl) {
             if (ehTreino) {
-                if (precisaoPct < 80) {
+                if (tempoMedioSeg <= 2.00 && precisaoPct >= 80) {
                     elegEl.innerHTML = `
-                        <div class="corrida-eleg-card ineleg">
+                        <div class="corrida-eleg-card eleg">
                             <span class="corrida-eleg-icone" aria-hidden="true">🎯</span>
                             <div>
-                                <div class="corrida-eleg-titulo">Atenção à Precisão (${precisaoPct}%)</div>
-                                <p class="corrida-eleg-desc">Nas provas oficiais é exigido no mínimo <strong>80% de precisão</strong> para entrar no ranking. Diminua um pouco o ritmo para garantir os acertos!</p>
+                                <div class="corrida-eleg-titulo">Meta de Reflexo Atingida! (${tempoMedioSeg.toFixed(2)}s/conta)</div>
+                                <p class="corrida-eleg-desc">Sua velocidade média ficou abaixo de 2,00s com <strong>${precisaoPct}% de precisão</strong>. Você está pronto(a) para disputar o ranking oficial!</p>
                             </div>
                         </div>`;
-                } else if (tempoMedioSeg < 1.20) {
-                    elegEl.innerHTML = `
-                        <div class="corrida-eleg-card eleg" style="background:linear-gradient(135deg, rgba(251,191,36,0.18) 0%, rgba(15,35,64,0.85) 100%); border-color:#fbbf24;">
-                            <span class="corrida-eleg-icone" aria-hidden="true">🚀</span>
-                            <div>
-                                <div class="corrida-eleg-titulo" style="color:#fde047;">Velocidade de Campeão! (${tempoMedioSeg.toFixed(2)}s/conta)</div>
-                                <p class="corrida-eleg-desc">Inacreditável! Com <strong>${precisaoPct}% de precisão</strong> e esse reflexo de foguete, você é um forte candidato ao topo do pódio olímpico!</p>
-                            </div>
-                        </div>`;
-                } else if (tempoMedioSeg < 1.50) {
-                    elegEl.innerHTML = `
-                        <div class="corrida-eleg-card eleg">
-                            <span class="corrida-eleg-icone" aria-hidden="true">⚡</span>
-                            <div>
-                                <div class="corrida-eleg-titulo">Ritmo de Ouro Atingido! (${tempoMedioSeg.toFixed(2)}s/conta)</div>
-                                <p class="corrida-eleg-desc">Excelente! Velocidade excelente com <strong>${precisaoPct}% de precisão</strong>. Vá correndo disputar o ranking oficial!</p>
-                            </div>
-                        </div>`;
-                } else if (tempoMedioSeg <= 2.00) {
-                    elegEl.innerHTML = `
-                        <div class="corrida-eleg-card eleg">
-                            <span class="corrida-eleg-icone" aria-hidden="true">🥇</span>
-                            <div>
-                                <div class="corrida-eleg-titulo">Pronto para as Olimpíadas! (${tempoMedioSeg.toFixed(2)}s/conta)</div>
-                                <p class="corrida-eleg-desc">Ritmo muito bom abaixo de 2,00s com <strong>${precisaoPct}% de precisão</strong>. Você está totalmente preparado para as pistas!</p>
-                            </div>
-                        </div>`;
-                } else {
-                    const diff = (tempoMedioSeg - 2.00).toFixed(2);
-                    elegEl.innerHTML = `
-                        <div class="corrida-eleg-card ineleg" style="border-color:#fbbf24; background:rgba(251,191,36,0.1);">
-                            <span class="corrida-eleg-icone" aria-hidden="true">⏳</span>
-                            <div>
-                                <div class="corrida-eleg-titulo" style="color:#fde047;">Calibragem de Reflexo: Quase lá!</div>
-                                <p class="corrida-eleg-desc">Seu ritmo médio foi de <strong>${tempoMedioSeg.toFixed(2)}s</strong>. Faltam apenas <strong>+${diff}s</strong> para romper os 2,00s. Veja abaixo as contas que te atrasaram e tente de novo!</p>
-                            </div>
-                        </div>`;
-                }
-            } else {
+                } else if (precisaoPct < 80) {
+...
                     elegEl.innerHTML = `
                         <div class="corrida-eleg-card ineleg">
                             <span class="corrida-eleg-icone" aria-hidden="true">🎯</span>
@@ -1919,6 +1879,3 @@ if (!window._modalExplicacaoRankingCorridaEscInstalado) {
     }
     // ▲▲▲ FIM [18.14]
 
-window.abrirCorrida = abrirCorrida;
-    window.abrirHallDaFamaOlimpiadas = abrirHallDaFamaOlimpiadas;
-    window.abrirQuadroMedalhasOlimpiadas = abrirQuadroMedalhasOlimpiadas;
