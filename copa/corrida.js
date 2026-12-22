@@ -881,6 +881,9 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
         container.innerHTML = `<div class="corrida-loading">⏳ Carregando ranking…</div>`;
 
         const listaCompleta = await obterRankingCorrida(resultado.distanciaId, resultado.modalidade);
+        if (typeof _atualizarRankingParaProjecaoCorrida === "function") {
+            _atualizarRankingParaProjecaoCorrida(listaCompleta);
+        }
         const lista = listaCompleta.slice(0, 8);
         const nomeAluno = resultado.nome;
         const turmaAluno = resultado.turma;
@@ -1103,8 +1106,17 @@ let _corridaRevisaoState = {
         errosLista: [],
         abaAtiva: "resumo",
         ordemTecnica: "ordem",
-        analise: null
+        analise: null,
+        rankingLista: null
     };
+
+    function _atualizarRankingParaProjecaoCorrida(listaCompleta) {
+        if (!_corridaRevisaoState || !_corridaRevisaoState.resultado) return;
+        _corridaRevisaoState.rankingLista = Array.isArray(listaCompleta) ? listaCompleta.slice() : [];
+        if (_corridaRevisaoState.abaAtiva === "tecnica") {
+            _renderizarContainerRevisaoComAbas();
+        }
+    }
 
 function _compararComTreinoAnterior(resultado, mediaReacaoMs) {
         if (!resultado || resultado.isDeckCustomizado) return null;
@@ -1300,17 +1312,26 @@ function _compararComTreinoAnterior(resultado, mediaReacaoMs) {
         const maisLenta = ordenadosDesc[0];
         const amplitudeStr = ((maisLenta.tempoMs - maisRapida.tempoMs) / 1000).toFixed(2);
 
-        const topGargalos = ordenadosDesc.filter(i => i.ehAcimaMedia).slice(0, 3);
+const topGargalos = ordenadosDesc.filter(i => i.ehAcimaMedia).slice(0, 3);
         let simuladorTexto = null;
+        let simulacao = null;
         if (topGargalos.length > 0) {
             const economiaTotalMs = topGargalos.reduce((acc, i) => acc + (i.tempoMs - mediaReacaoMs), 0);
             if (economiaTotalMs >= 150) {
                 const ritmoAtualMs = resultado.tempoMedioMs > 0 ? resultado.tempoMedioMs : mediaReacaoMs;
                 const ritmoNovoMs = Math.max(1, ritmoAtualMs - (economiaTotalMs / total));
-                const extraTempo = (!resultado.isTreino && resultado.tipo === "tempo" && economiaTotalMs >= mediaReacaoMs)
-                    ? ` (tempo suficiente para fazer cerca de <strong>+${Math.max(1, Math.floor(economiaTotalMs / mediaReacaoMs))} conta(s)</strong>!)`
+                const contasExtras = (!resultado.isTreino && resultado.tipo === "tempo" && economiaTotalMs >= mediaReacaoMs)
+                    ? Math.max(1, Math.floor(economiaTotalMs / mediaReacaoMs))
+                    : 0;
+                const extraTempo = contasExtras > 0
+                    ? ` (tempo suficiente para fazer cerca de <strong>+${contasExtras} conta(s)</strong>!)`
                     : "";
                 simuladorTexto = `💡 <strong>Corte de gargalos:</strong> se você baixar apenas suas ${topGargalos.length} contas mais lentas até sua média (${mediaReacaoStr}s), ganha <strong>${(economiaTotalMs / 1000).toFixed(2)}s</strong> e seu ritmo cai de <strong>${(ritmoAtualMs / 1000).toFixed(2)}s</strong> para <strong>${(ritmoNovoMs / 1000).toFixed(2)}s/conta</strong>${extraTempo}`;
+                simulacao = {
+                    economiaTotalMs,
+                    ritmoNovoMs,
+                    contasExtras
+                };
             }
         }
 
@@ -1344,6 +1365,7 @@ function _compararComTreinoAnterior(resultado, mediaReacaoMs) {
             pctAcima,
             fadiga,
             simuladorTexto,
+            simulacao,
             penalidadeTexto,
             maisRapidaStr: maisRapida.tempoStr,
             maisLentaStr: maisLenta.tempoStr,
@@ -1485,9 +1507,11 @@ function _compararComTreinoAnterior(resultado, mediaReacaoMs) {
             </div>
         ` : "";
 
-        const simHtml = analise.simuladorTexto ? `
+       const projecaoHtmlTxt = _gerarTextoProjecaoRankingCorrida(resultado, analise, _corridaRevisaoState.rankingLista);
+        const simHtml = (analise.simuladorTexto || projecaoHtmlTxt) ? `
             <div style="margin-top:8px; padding-top:8px; border-top:1px solid rgba(148,163,184,0.16); font-size:12px; color:#fde68a; line-height:1.45;">
-                ${analise.simuladorTexto}
+                ${analise.simuladorTexto ? `<div>${analise.simuladorTexto}</div>` : ""}
+                ${projecaoHtmlTxt ? `<div style="margin-top:6px; color:#7dd3fc;">${projecaoHtmlTxt}</div>` : ""}
             </div>
         ` : "";
 
@@ -1620,6 +1644,121 @@ function _compararComTreinoAnterior(resultado, mediaReacaoMs) {
         iniciarCorrida(distAlvo, resultado.modalidade, true, deck);
     }
 
+    function _projecaoBateAtletaTempo(acProj, precProj, tmProjMs, atleta) {
+        const rAc = Number(atleta.acertos) || 0;
+        const rPrec = Number(atleta.precisao) || 0;
+        const rTm = Number(atleta.tempoMedioMs) || 999999;
+        if (acProj !== rAc) return acProj > rAc;
+        if (Math.abs(precProj - rPrec) > 0.0001) return precProj > rPrec;
+        return tmProjMs < rTm;
+    }
+
+    function _gerarTextoProjecaoRankingCorrida(resultado, analise, rankingLista) {
+        if (!resultado || resultado.isTreino || !analise || !analise.simulacao) return null;
+        if (!Array.isArray(rankingLista)) return null;
+
+        const { economiaTotalMs, ritmoNovoMs, contasExtras } = analise.simulacao;
+        const meuNomeNorm = normalizarNome(resultado.nome || "");
+        const minhaTurma = String(resultado.turma || "");
+
+        const meuAtualIdx = rankingLista.findIndex(r =>
+            normalizarNome(r.nome || "") === meuNomeNorm && String(r.turma || "") === minhaTurma
+        );
+        const posOficialAtual = meuAtualIdx !== -1 ? (meuAtualIdx + 1) : null;
+        const outros = rankingLista.filter(r =>
+            !(normalizarNome(r.nome || "") === meuNomeNorm && String(r.turma || "") === minhaTurma)
+        );
+
+        const prefixoCond = !resultado.elegivel ? "⚠️ Mantendo ≥ 80% de precisão: " : "";
+        const notaRecorde = (posOficialAtual !== null)
+            ? (posProj => (posOficialAtual < posProj
+                ? ` <small style="color:#94a3b8;">(seu recorde oficial atual segue em ${posOficialAtual}º lugar)</small>`
+                : ""))
+            : (() => "");
+
+        if (resultado.tipo === "distancia") {
+            const tempoTotalAtualMs = Number(resultado.tempoTotalMs) || 0;
+            const tempoTotalProjMs = Math.max(1000, Math.round(tempoTotalAtualMs - economiaTotalMs));
+            const tempoProjStr = (tempoTotalProjMs / 1000).toFixed(2);
+
+            const aFrente = outros.filter(r => (Number(r.tempoTotalMs) || 999999) <= tempoTotalProjMs);
+            const posProjetada = aFrente.length + 1;
+            const iconePos = posProjetada === 1 ? "🥇" : (posProjetada === 2 ? "🥈" : (posProjetada === 3 ? "🥉" : "🎯"));
+
+            if (posProjetada === 1) {
+                if (outros.length === 0) {
+                    return `${prefixoCond}👑 Com <strong>${tempoProjStr}s</strong>, você ficaria em <strong>1º lugar 🥇</strong> isolado!`;
+                }
+                const vice = outros[0];
+                const viceStr = ((Number(vice.tempoTotalMs) || 0) / 1000).toFixed(2);
+                if (posOficialAtual === 1) {
+                    return `${prefixoCond}👑 Você já é <strong>1º lugar 🥇</strong>! Com <strong>${tempoProjStr}s</strong>, ampliaria sua folga sobre <strong>${escaparHtml(vice.nome)}</strong> (${viceStr}s).`;
+                }
+                return `${prefixoCond}🥇 <strong>Projeção no ranking:</strong> com <strong>${tempoProjStr}s</strong>, você tomaria o <strong>1º lugar 🥇</strong> de <strong>${escaparHtml(vice.nome)}</strong> (${viceStr}s)!`;
+            }
+
+            const proximoAlvo = aFrente[aFrente.length - 1];
+            const faltamSeg = ((tempoTotalProjMs - (Number(proximoAlvo.tempoTotalMs) || 0)) / 1000).toFixed(2);
+            const ultrapassados = outros.filter(r => {
+                const t = Number(r.tempoTotalMs) || 999999;
+                return t > tempoTotalProjMs && t <= tempoTotalAtualMs;
+            });
+
+            if (ultrapassados.length === 1) {
+                const sup = ultrapassados[0];
+                return `${prefixoCond}${iconePos} <strong>Projeção no ranking:</strong> com <strong>${tempoProjStr}s</strong>, você iria para o <strong>${posProjetada}º lugar</strong>, ultrapassando <strong>${escaparHtml(sup.nome)}</strong> (${(sup.tempoTotalMs / 1000).toFixed(2)}s) — a apenas ${faltamSeg}s de <strong>${escaparHtml(proximoAlvo.nome)}</strong>!${notaRecorde(posProjetada)}`;
+            }
+            if (ultrapassados.length > 1) {
+                const sup = ultrapassados[0];
+                return `${prefixoCond}${iconePos} <strong>Projeção no ranking:</strong> com <strong>${tempoProjStr}s</strong>, você iria para o <strong>${posProjetada}º lugar</strong>, ultrapassando <strong>${escaparHtml(sup.nome)}</strong> e mais ${ultrapassados.length - 1} atleta(s) — a ${faltamSeg}s de <strong>${escaparHtml(proximoAlvo.nome)}</strong>!${notaRecorde(posProjetada)}`;
+            }
+            return `${prefixoCond}👀 <strong>Na mira:</strong> com <strong>${tempoProjStr}s</strong>, você ficaria em <strong>${posProjetada}º lugar</strong>, ameaçando <strong>${escaparHtml(proximoAlvo.nome)}</strong> (${(proximoAlvo.tempoTotalMs / 1000).toFixed(2)}s — faltariam ${faltamSeg}s)!${notaRecorde(posProjetada)}`;
+        }
+
+        // Provas por Tempo (100m, 200m, 500m)
+        const acertosAtuais = Number(resultado.acertos) || 0;
+        const acertosProj = acertosAtuais + (contasExtras || 0);
+        const precisaoProj = resultado.elegivel ? (Number(resultado.precisao) || 0.80) : 0.80;
+        const tempoMedioAtualMs = Number(resultado.tempoMedioMs) || 999999;
+        const tempoMedioProjMs = Math.round(ritmoNovoMs);
+        const ritmoProjStr = (tempoMedioProjMs / 1000).toFixed(2);
+
+        const aFrente = outros.filter(r => !_projecaoBateAtletaTempo(acertosProj, precisaoProj, tempoMedioProjMs, r));
+        const superados = outros.filter(r => _projecaoBateAtletaTempo(acertosProj, precisaoProj, tempoMedioProjMs, r));
+        const ultrapassados = superados.filter(r =>
+            !_projecaoBateAtletaTempo(acertosAtuais, precisaoProj, tempoMedioAtualMs, r)
+        );
+        const posProjetada = aFrente.length + 1;
+        const iconePos = posProjetada === 1 ? "🥇" : (posProjetada === 2 ? "🥈" : (posProjetada === 3 ? "🥉" : "🎯"));
+
+        if (posProjetada === 1) {
+            if (outros.length === 0) {
+                return `${prefixoCond}👑 Com ~<strong>${acertosProj} acertos</strong> (${ritmoProjStr}s/conta), você assumiria o <strong>1º lugar 🥇</strong> isolado!`;
+            }
+            const vice = outros[0];
+            if (posOficialAtual === 1) {
+                return `${prefixoCond}👑 Você já é <strong>1º lugar 🥇</strong>! Com ~<strong>${acertosProj} acertos</strong> (${ritmoProjStr}s/conta), abriria ainda mais folga sobre <strong>${escaparHtml(vice.nome)}</strong> (${vice.acertos} acertos).`;
+            }
+            return `${prefixoCond}🥇 <strong>Projeção no ranking:</strong> com ~<strong>${acertosProj} acertos</strong> (${ritmoProjStr}s/conta), você tomaria o <strong>1º lugar 🥇</strong> de <strong>${escaparHtml(vice.nome)}</strong> (${vice.acertos} acertos)!`;
+        }
+
+        const proximoAlvo = aFrente[aFrente.length - 1];
+        const diffAc = Math.max(0, (Number(proximoAlvo.acertos) || 0) - acertosProj);
+        const gapTxt = diffAc > 0
+            ? `faltando ${diffAc} acerto${diffAc === 1 ? "" : "s"}`
+            : "no desempate de precisão/ritmo";
+
+        if (ultrapassados.length === 1) {
+            const sup = ultrapassados[0];
+            return `${prefixoCond}${iconePos} <strong>Projeção no ranking:</strong> com ~<strong>${acertosProj} acertos</strong> (${ritmoProjStr}s/conta), você iria para o <strong>${posProjetada}º lugar</strong>, ultrapassando <strong>${escaparHtml(sup.nome)}</strong> (${sup.acertos} acertos) — e ameaçaria <strong>${escaparHtml(proximoAlvo.nome)}</strong> (${proximoAlvo.acertos} acertos, ${gapTxt})!${notaRecorde(posProjetada)}`;
+        }
+        if (ultrapassados.length > 1) {
+            const sup = ultrapassados[0];
+            return `${prefixoCond}${iconePos} <strong>Projeção no ranking:</strong> com ~<strong>${acertosProj} acertos</strong> (${ritmoProjStr}s/conta), você iria para o <strong>${posProjetada}º lugar</strong>, ultrapassando <strong>${escaparHtml(sup.nome)}</strong> e mais ${ultrapassados.length - 1} atleta(s) — colando em <strong>${escaparHtml(proximoAlvo.nome)}</strong> (${proximoAlvo.acertos} acertos, ${gapTxt})!${notaRecorde(posProjetada)}`;
+        }
+        return `${prefixoCond}👀 <strong>Na mira:</strong> com ~<strong>${acertosProj} acertos</strong> (${ritmoProjStr}s/conta), você ficaria em <strong>${posProjetada}º lugar</strong>, ameaçando <strong>${escaparHtml(proximoAlvo.nome)}</strong> (${proximoAlvo.acertos} acertos · ${((Number(proximoAlvo.tempoMedioMs) || 0) / 1000).toFixed(2)}s, ${gapTxt})!${notaRecorde(posProjetada)}`;
+    }
+
     function _renderizarRevisaoErrosCorrida(resultado) {
         const errosLista = (corridaEstado && Array.isArray(corridaEstado.errosDetalhes))
             ? corridaEstado.errosDetalhes.slice()
@@ -1634,7 +1773,8 @@ function _compararComTreinoAnterior(resultado, mediaReacaoMs) {
             errosLista,
             abaAtiva: "resumo",
             ordemTecnica: "ordem",
-            analise
+            analise,
+            rankingLista: null
         };
 
         _renderizarContainerRevisaoComAbas();
