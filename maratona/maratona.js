@@ -452,6 +452,10 @@ function _iniciarJogo(S) {
     
     S.mapStats = {}; 
     S.tempoInicioConta = 0;
+    S.somaReacaoBlocoMs = 0;
+    S.somaReacaoCorretasMs = 0;
+    S.totalAcertos = 0;
+    S.emTransicao = false;
 
     _mostrarTela(S, "jogo");
     _renderizarTelaJogo(S);
@@ -462,8 +466,9 @@ function _iniciarBloco(S) {
     if (!S.vivo) return;
     S.inicioBlocoPerf = performance.now();
     S.tempoPausadoMs = 0; S.pausadoEmPerf = null; S.pausado = false;
-    _iniciarCronometro(S);
+    S.somaReacaoBlocoMs = 0; S.emTransicao = false; S.tempoInicioConta = 0;
     _atualizarPerguntaNaTela(S);
+    _iniciarCronometro(S);
     _atualizarPista(S);
 }
 
@@ -479,13 +484,17 @@ function _pararCronometro(S) {
 }
 
 function _tempoBlocoAtual(S) {
-    if (!S.inicioBlocoPerf) return 0;
-    if (S.pausado && S.pausadoEmPerf) return Math.max(0, S.pausadoEmPerf - S.inicioBlocoPerf - S.tempoPausadoMs);
-    return Math.max(0, performance.now() - S.inicioBlocoPerf - S.tempoPausadoMs);
+    const base = Number(S.somaReacaoBlocoMs) || 0;
+    if (S.pausado || S.emTransicao || !S.tempoInicioConta) return base;
+    return Math.max(0, base + Math.max(0, performance.now() - S.tempoInicioConta));
 }
 
 function _pausarCronometro(S) {
     if (S.pausado) return;
+    if (!S.emTransicao && S.tempoInicioConta) {
+        S.somaReacaoBlocoMs = (S.somaReacaoBlocoMs || 0) + Math.max(0, performance.now() - S.tempoInicioConta);
+        S.emTransicao = true;
+    }
     S.pausado = true; S.pausadoEmPerf = performance.now();
     _pararCronometro(S); _atualizarDisplayCronometro(S);
 }
@@ -537,6 +546,7 @@ function _atualizarPerguntaNaTela(S) {
     if (!card) return;
     
     S.tempoInicioConta = performance.now();
+    S.emTransicao = false;
 
     card.innerHTML = `
         <div class="maratona-pergunta">${pergunta.fA} × ${pergunta.fB} = ?</div>
@@ -560,13 +570,19 @@ function _responder(S, valor, btn) {
 
     _desabilitarOpcoes(S);
     const acertou = valor === pergunta.resposta;
+    const tempoResposta = Math.max(0, performance.now() - S.tempoInicioConta);
+    S.emTransicao = true;
+    S.somaReacaoBlocoMs = (S.somaReacaoBlocoMs || 0) + tempoResposta;
+
     if (acertou) {
         S.sequenciaAtual++;
         S.maxSequencia = Math.max(S.maxSequencia, S.sequenciaAtual);
+        S.totalAcertos = (S.totalAcertos || 0) + 1;
+        S.somaReacaoCorretasMs = (S.somaReacaoCorretasMs || 0) + tempoResposta;
     } else {
         S.sequenciaAtual = 0;
     }
-    const tempoResposta = Math.max(0, performance.now() - S.tempoInicioConta);
+    _atualizarDisplayCronometro(S);
 
     const chaveOp = `${pergunta.fA}x${pergunta.fB}`;
     if (!S.mapStats[chaveOp]) S.mapStats[chaveOp] = { respostas: [] };
@@ -887,8 +903,12 @@ async function _renderizarResultado(S) {
     _tocarSomCopaApp(S, "somConclusao");
     if (window.maratonaDispararFogos) window.maratonaDispararFogos(5);
 
-    const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
+const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
     const tempoTotal = S.temposBlocos.reduce((s, t) => s + (Number(t) || 0), 0);
+    const mediaAcertosMs = (S.totalAcertos > 0) ? Math.round((S.somaReacaoCorretasMs || 0) / S.totalAcertos) : 0;
+    const mediaAcertosHtml = mediaAcertosMs > 0
+        ? `<div style="font-size:12.5px; color:#94a3b8; font-weight:700; margin-top:4px;">⚡ Média dos acertos: ${_formatarTempo(mediaAcertosMs)}/conta</div>`
+        : "";
     
     const btnVerRankingHtml = S.opts.onVerRanking ? `<button type="button" class="maratona-btn-ver-ranking-destaque" data-btn-ver-ranking>🏆 Ver ranking completo</button>` : "";
     const gridStyle = S.opts.onVerRanking ? "" : "grid-template-columns: 1fr;";
@@ -897,7 +917,7 @@ async function _renderizarResultado(S) {
         <div class="maratona-card maratona-card-resultado">
             <div class="maratona-kicker">🏁 MARATONA CONCLUÍDA · ${_escapeHtml(cfg.nomeCurto.toUpperCase())}</div>
             <h2 class="maratona-titulo">Você cruzou a linha!</h2>
-            <div class="maratona-resultado-total"><div class="maratona-resultado-total-rotulo">Tempo Total (${_escapeHtml(cfg.nome)})</div><div class="maratona-resultado-total-valor">${_formatarTempo(tempoTotal)}</div></div>
+            <div class="maratona-resultado-total"><div class="maratona-resultado-total-rotulo">Tempo Total (${_escapeHtml(cfg.nome)})</div><div class="maratona-resultado-total-valor">${_formatarTempo(tempoTotal)}</div>${mediaAcertosHtml}</div>
             <div class="maratona-resultado-ranking" data-resultado-ranking><div class="maratona-ranking-loading">⏳ Salvando tempo e buscando posição...</div></div>
             <div class="maratona-resultado-bloco">
                 <div class="maratona-resultado-subtitulo">Tempos e Posições por bloco</div>
