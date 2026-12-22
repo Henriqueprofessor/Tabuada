@@ -2642,6 +2642,7 @@ function abrirBuscarAlunoComMeusDados() {
 
         proximaPergunta();
     }
+let historicoContasPartida = [];
 
     function reiniciarVariaveisJogo() {
         const _ov = document.getElementById("feedback-erro-treino");
@@ -2650,6 +2651,7 @@ function abrirBuscarAlunoComMeusDados() {
         perguntaAtual = 0; pontosAcumulados = 0; acertos = 0; erros = 0; sequenciaAtual = 0; maiorSequencia = 0;
         temposCorretas = []; temposRespostas = []; desempenhoTabuadas = {};
         desempenhoOperacoes = {};
+        historicoContasPartida = [];
         perguntasGeradas = []; tabuadaAtualPergunta = null;
         acertouPrimeira = false; temposRapidos = 0;
         chutesRapidos = 0;
@@ -2718,15 +2720,16 @@ function abrirBuscarAlunoComMeusDados() {
         mostrarToast(m);
         somCombo(s);
     }
-    function verificarResposta(btn) {
+  function verificarResposta(btn) {
         if (!perguntaAberta || finalizando) return;
         clearInterval(timerInterval); clearTimeout(timerTimeout);
         const tg = (performance.now() - tempoInicio) / 1000;
-        const acertou = parseInt(btn.innerText) === respostaCorreta && tg <= 10;
+        const respDada = parseInt(btn.innerText, 10);
+        const acertou = respDada === respostaCorreta && tg <= 10;
         const pontos = (!modoTreino && acertou) ? calcularPontosResposta(tg) : 0;
-        processarResposta(pontos, acertou, tg);
+        processarResposta(pontos, acertou, tg, Number.isFinite(respDada) ? respDada : null);
     }
-    function processarResposta(pontos, acertou, tempo) {
+    function processarResposta(pontos, acertou, tempo, respostaDada = null) {
         if (finalizando) return;
         perguntaAberta = false;
         alternarBotoes(true);
@@ -2760,6 +2763,14 @@ function abrirBuscarAlunoComMeusDados() {
             const k = `${u.fA}x${u.fB}`;
             if (!desempenhoOperacoes[k]) desempenhoOperacoes[k] = { respostas: [] };
             desempenhoOperacoes[k].respostas.push({ acertou, tempo: tempo || 0 });
+            historicoContasPartida.push({
+                fA: u.fA,
+                fB: u.fB,
+                produto: u.resposta,
+                respostaDada: respostaDada !== null ? respostaDada : "⏱️",
+                acertou: !!acertou,
+                tempoMs: Math.max(1, Math.round((Number(tempo) || 0) * 1000))
+            });
         }
 
         if (acertou) {
@@ -3041,16 +3052,64 @@ if (modoTreino) {
             const ehOlimp = (typeof ehEscopoMapaOlimpiadas === "function") && ehEscopoMapaOlimpiadas();
             const opcoesMapa = { evento: ehOlimp ? "olimpiadas" : "classificatoria" };
 
-            let t = ehOlimp ? "🧠 Treino Calmo · Olimpíadas" : "🎯 Resultado do Treino";
+            if (ehOlimp && typeof exibirResultadoTreinoCalmoOlimpico === "function") {
+                const histContas = Array.isArray(historicoContasPartida) ? historicoContasPartida.slice() : [];
+                const totalResp = acertos + erros;
+                const somaTempoMs = histContas.reduce((s, c) => s + (c.tempoMs || 0), 0);
+                const tempoMedioGeralMs = totalResp > 0
+                    ? Math.round(somaTempoMs > 0 ? (somaTempoMs / totalResp) : ((Number(tempoMedio) || 0) * 1000))
+                    : 0;
+                const errosDetalhes = histContas
+                    .filter(c => !c.acertou)
+                    .map(c => ({ fA: c.fA, fB: c.fB, produto: c.produto, respostaDada: c.respostaDada }));
+                const labelSub = treinoFocoAbsoluto && treinoFocoAbsoluto.length
+                    ? `Foco absoluto (${treinoFocoAbsoluto.length})`
+                    : (treinoFocoOperacoes && treinoFocoOperacoes.length
+                        ? `Treino focado (${treinoFocoOperacoes.length})`
+                        : "Treino Calmo (Com Pistas)");
+
+                exibirResultadoTreinoCalmoOlimpico({
+                    nome: alunoAtual,
+                    turma: turmaAtual,
+                    modalidade: modalidadeAtual,
+                    acertos,
+                    erros,
+                    totalRespondidas: totalResp,
+                    tempoMedioMs: tempoMedioGeralMs,
+                    tempoTotalMs: somaTempoMs,
+                    historicoContas: histContas,
+                    errosDetalhes,
+                    subtituloTipo: labelSub,
+                    data: new Date().toISOString()
+                });
+
+                (async () => {
+                    try {
+                        await incrementarMapaAluno(alunoAtual, turmaAtual, modalidadeAtual, resultado.desempenhoOperacoes, opcoesMapa);
+                        mapaFonteUltima = resultado.desempenhoOperacoes;
+                        mapaFonteAgregada = await obterDesempenhoOperacoesGlobal(alunoAtual, turmaAtual, opcoesMapa);
+                        if (!Object.keys(mapaFonteAgregada).length) mapaFonteAgregada = mapaFonteUltima;
+                        promocoesRecentes = await verificarPromocoes(alunoAtual, turmaAtual, modalidadeAtual, mapaFonteAgregada, opcoesMapa);
+                        if (promocoesRecentes.length > 0 && typeof _exibirPromocoesNoResultadoOlimpico === "function") {
+                            _exibirPromocoesNoResultadoOlimpico(promocoesRecentes);
+                            dispararConfetes();
+                            setTimeout(() => { promocoesRecentes = []; }, 6000);
+                        }
+                    } catch(e) { console.warn("Falha no processamento do treino olímpico:", e); }
+                })();
+
+                treinoFocoOperacoes = null; treinoListaInteligente = null; treinoFocoAbsoluto = null;
+                return;
+            }
+
+            let t = "🎯 Resultado do Treino";
             if (treinoFocoAbsoluto && treinoFocoAbsoluto.length) t = `🎯 Foco absoluto — ${treinoFocoAbsoluto.length} ${treinoFocoAbsoluto.length === 1 ? "operação" : "operações"}`;
             else if (treinoFocoOperacoes && treinoFocoOperacoes.length === 1) t = `🎯 Treino focado — ${treinoFocoOperacoes[0].fA}×${treinoFocoOperacoes[0].fB}`;
             else if (treinoFocoOperacoes && treinoFocoOperacoes.length > 1) t = `🎯 Treino focado — ${treinoFocoOperacoes.length} operações`;
-            else if (treinoListaInteligente && treinoListaInteligente.length) t = `${ehOlimp ? "🧠 Treino Calmo" : "🎯 Treino inteligente"} — ${treinoListaInteligente.length} operações`;
+            else if (treinoListaInteligente && treinoListaInteligente.length) t = `🎯 Treino inteligente — ${treinoListaInteligente.length} operações`;
             
             document.getElementById("resultado-titulo").innerHTML = t;
-            document.getElementById("feedback-pontos").innerHTML = ehOlimp
-                ? `${escaparHtml(alunoAtual)}, treino salvo apenas no Mapa das Olimpíadas!`
-                : `${escaparHtml(alunoAtual)}, treino concluído!`;
+            document.getElementById("feedback-pontos").innerHTML = `${escaparHtml(alunoAtual)}, treino concluído!`;
             document.getElementById("cards-comparacao-resultado").innerHTML = "";
             document.getElementById("card-classificacao-container").innerHTML = "";
             document.getElementById("resumo-acertos").innerText = `${acertos}/20`;
@@ -3059,8 +3118,7 @@ if (modoTreino) {
             document.getElementById("resumo-sequencia").innerText = maiorSequencia;
             document.getElementById("resumo-turma").innerText = turmaAtual;
             document.getElementById("resumo-modalidade").innerHTML = MODALIDADES[modalidadeAtual].nome;
-            const statusBase = treinoFocoAbsoluto ? "Foco Absoluto" : (treinoFocoOperacoes ? "Treino Focado" : (treinoListaInteligente ? (ehOlimp ? "Treino Calmo" : "Treino Inteligente") : "Modo Treino"));
-            document.getElementById("resumo-status").innerHTML = ehOlimp ? `${statusBase} (Olimpíadas)` : statusBase;
+            document.getElementById("resumo-status").innerHTML = treinoFocoAbsoluto ? "Foco Absoluto" : (treinoFocoOperacoes ? "Treino Focado" : (treinoListaInteligente ? "Treino Inteligente" : "Modo Treino"));
 
             mostrarTela("tela-resultado");
             somConclusao();
@@ -3069,7 +3127,7 @@ if (modoTreino) {
                 try {
                     await incrementarMapaAluno(alunoAtual, turmaAtual, modalidadeAtual, resultado.desempenhoOperacoes, opcoesMapa);
                     const treinoCompleto = (acertos + erros) === TOTAL_PERGUNTAS;
-                    if (!ehOlimp && treinoCompleto) {
+                    if (treinoCompleto) {
                         const chaveTreino = chaveAlbum(alunoAtual, turmaAtual);
                         await database.ref(`${CAMINHO_TREINOS_FOCADOS}/${chaveTreino}`).transaction(n => (n || 0) + 1).catch(()=>{});
                         await database.ref(`${CAMINHO_TREINOS_POR_MOD}/${chaveTreino}/${modalidadeAtual}`).transaction(n => (n || 0) + 1).catch(()=>{});
@@ -3084,14 +3142,9 @@ if (modoTreino) {
                     if (promocoesRecentes.length > 0) { mostrarBannerPromocao(promocoesRecentes); dispararConfetes(); setTimeout(() => { promocoesRecentes = []; }, 6000); }
                     document.getElementById("feedback-ranking-container").innerHTML = gerarPlanoTreinoResultado();
                     
-                    if (!ehOlimp) {
-                        verificarCertificadosPosPartida(alunoAtual, turmaAtual, modalidadeAtual);
-                        const novas = await verificarAlbumPosPartida(alunoAtual, turmaAtual, true);
-                        if (novas && novas.length > 0) iniciarFluxoRevelacao(novas);
-                    } else {
-                        const ctnProx = document.getElementById("alerta-proximidade-container");
-                        if (ctnProx) ctnProx.innerHTML = "";
-                    }
+                    verificarCertificadosPosPartida(alunoAtual, turmaAtual, modalidadeAtual);
+                    const novas = await verificarAlbumPosPartida(alunoAtual, turmaAtual, true);
+                    if (novas && novas.length > 0) iniciarFluxoRevelacao(novas);
                 } catch(e) { console.warn("Falha no processamento do treino:", e); }
             })();
             
