@@ -2763,16 +2763,16 @@ let historicoContasPartida = [];
             const k = `${u.fA}x${u.fB}`;
             if (!desempenhoOperacoes[k]) desempenhoOperacoes[k] = { respostas: [] };
             desempenhoOperacoes[k].respostas.push({ acertou, tempo: tempo || 0 });
+            const produtoVal = Number(u.produto ?? u.resposta ?? respostaCorreta ?? (u.fA * u.fB));
             historicoContasPartida.push({
                 fA: u.fA,
                 fB: u.fB,
-                produto: u.resposta,
+                produto: produtoVal,
                 respostaDada: respostaDada !== null ? respostaDada : "⏱️",
                 acertou: !!acertou,
                 tempoMs: Math.max(1, Math.round((Number(tempo) || 0) * 1000))
             });
         }
-
         if (acertou) {
             acertos++; sequenciaAtual++; maiorSequencia = Math.max(maiorSequencia, sequenciaAtual);
             if (tempo) temposCorretas.push(tempo);
