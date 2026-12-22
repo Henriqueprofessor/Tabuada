@@ -263,6 +263,7 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
             nome,
             turma,
             isTreino: ehTreinoOlimpico,
+            isDeckCustomizado: Boolean(Array.isArray(deckCustomizado) && deckCustomizado.length > 0),
             deck: deckBase,
             deckIndex: 0,
             perguntaAtual: null,
@@ -613,6 +614,7 @@ async function finalizarCorrida(motivo) {
         };
 
       resultado.isTreino = !!corridaEstado.isTreino;
+      resultado.isDeckCustomizado = !!corridaEstado.isDeckCustomizado;
 
         _persistirMapaCorrida(resultado).catch(err => { console.warn("[Corrida] Falha mapa:", err); });
         _renderizarResultadoCorrida(resultado);
@@ -1087,24 +1089,198 @@ function _renderizarResultadoCorrida(resultado) {
         }
     }
 
-function _renderizarRevisaoErrosCorrida(resultado) {
-        const container = document.getElementById("corrida-revisao-container");
-        if (!container) return;
+let _corridaRevisaoState = {
+        resultado: null,
+        errosLista: [],
+        abaAtiva: "resumo",
+        ordemTecnica: "ordem",
+        analise: null
+    };
 
+    function _compararComTreinoAnterior(resultado, mediaReacaoMs) {
+        if (!resultado || !resultado.isTreino || resultado.isDeckCustomizado) return null;
+        if (!resultado.totalRespondidas || resultado.totalRespondidas < 10 || !resultado.tempoMedioMs) return null;
+
+        const chaveStorage = `copa_corrida_ult_treino_${resultado.distanciaId}__${resultado.modalidade}`;
+        let anterior = null;
+        try {
+            const raw = localStorage.getItem(chaveStorage);
+            if (raw) anterior = JSON.parse(raw);
+        } catch(e) {}
+
+        try {
+            localStorage.setItem(chaveStorage, JSON.stringify({
+                tempoMedioMs: resultado.tempoMedioMs,
+                mediaReacaoMs: Math.round(mediaReacaoMs),
+                precisao: resultado.precisao,
+                data: resultado.data
+            }));
+        } catch(e) {}
+
+        if (!anterior || !anterior.tempoMedioMs || anterior.tempoMedioMs <= 0) return null;
+
+        const deltaMs = resultado.tempoMedioMs - anterior.tempoMedioMs;
+        const deltaAbsStr = (Math.abs(deltaMs) / 1000).toFixed(2);
+        const prevStr = (anterior.tempoMedioMs / 1000).toFixed(2);
+        const atualStr = (resultado.tempoMedioMs / 1000).toFixed(2);
+
+        if (deltaAbsStr === "0.00") {
+            return {
+                tipo: "igual",
+                texto: `🎯 Consistência: você repetiu exatamente o ritmo do treino anterior (${atualStr}s/conta).`
+            };
+        }
+        if (deltaMs < 0) {
+            return {
+                tipo: "melhor",
+                texto: `📈 Evolução na pista: você foi <strong>${deltaAbsStr}s/conta mais rápido</strong> que no treino anterior (${prevStr}s → ${atualStr}s)!`
+            };
+        }
+        return {
+            tipo: "pior",
+            texto: `📊 Oscilação na pista: <strong>${deltaAbsStr}s/conta mais lento</strong> que no treino anterior (${prevStr}s → ${atualStr}s). Veja os gargalos abaixo!`
+        };
+    }
+
+    function _calcularAnaliseTecnicaCorrida(resultado) {
+        const hist = Array.isArray(resultado?.historicoContas) ? resultado.historicoContas : [];
+        if (!hist.length) return null;
+
+        const total = hist.length;
+        const somaMs = hist.reduce((acc, c) => acc + Math.max(1, Number(c.tempoMs) || 0), 0);
+        const mediaReacaoMs = somaMs / total;
+        const mediaReacaoStr = (mediaReacaoMs / 1000).toFixed(2);
+
+        const itens = hist.map((c, idx) => {
+            const tempoMs = Math.max(1, Number(c.tempoMs) || 0);
+            const tempoStr = (tempoMs / 1000).toFixed(2);
+            const diffMs = tempoMs - mediaReacaoMs;
+            const diffAbsStr = (Math.abs(diffMs) / 1000).toFixed(2);
+            const ehAcimaMedia = tempoMs > mediaReacaoMs;
+            const naMediaExata = diffAbsStr === "0.00";
+            const diffLabel = naMediaExata
+                ? "na média"
+                : (ehAcimaMedia ? `+${diffAbsStr}s` : `-${diffAbsStr}s`);
+
+            return {
+                numero: idx + 1,
+                fA: c.fA,
+                fB: c.fB,
+                produto: c.produto,
+                respostaDada: c.respostaDada,
+                acertou: !!c.acertou,
+                tempoMs,
+                tempoStr,
+                ehAcimaMedia,
+                naMediaExata,
+                diffLabel,
+                ehGargalo: ehAcimaMedia || !c.acertou
+            };
+        });
+
+        const qtdAcima = itens.filter(i => i.ehAcimaMedia).length;
+        const qtdAbaixo = total - qtdAcima;
+        const pctAcima = Math.round((qtdAcima / total) * 100);
+        const pctAbaixo = 100 - pctAcima;
+
+        // Fadiga / Ritmo por blocos (Início · Meio · Fim)
+        let fadiga = null;
+        if (total >= 6) {
+            const terco = Math.floor(total / 3);
+            const b1 = itens.slice(0, terco);
+            const b2 = itens.slice(terco, terco * 2);
+            const b3 = itens.slice(terco * 2);
+
+            const mediaLista = (arr) => arr.reduce((s, i) => s + i.tempoMs, 0) / arr.length;
+            const m1 = mediaLista(b1);
+            const m2 = mediaLista(b2);
+            const m3 = mediaLista(b3);
+            const varPct = m1 > 0 ? Math.round(((m3 - m1) / m1) * 100) : 0;
+
+            let leitura = "⚖️ <strong>Ritmo constante</strong> do início ao fim! Boa estabilidade de foco.";
+            if (varPct <= -8) {
+                leitura = `🔥 <strong>Aquecimento turbo:</strong> você terminou <strong>${Math.abs(varPct)}% mais rápido</strong> do que começou!`;
+            } else if (varPct >= 10) {
+                leitura = `😮‍💨 <strong>Queda de fôlego no final:</strong> as últimas contas ficaram <strong>${varPct}% mais lentas</strong> que o início.`;
+            }
+
+            fadiga = {
+                r1: `#1–#${b1[b1.length - 1].numero}`,
+                r2: `#${b2[0].numero}–#${b2[b2.length - 1].numero}`,
+                r3: `#${b3[0].numero}–#${b3[b3.length - 1].numero}`,
+                m1Str: (m1 / 1000).toFixed(2),
+                m2Str: (m2 / 1000).toFixed(2),
+                m3Str: (m3 / 1000).toFixed(2),
+                leitura
+            };
+        }
+
+        // Simulador de Corte de Gargalos (Top 3 mais lentas)
+        const ordenadosDesc = itens.slice().sort((a, b) => b.tempoMs - a.tempoMs);
+        const maisRapida = itens.slice().sort((a, b) => a.tempoMs - b.tempoMs)[0];
+        const maisLenta = ordenadosDesc[0];
+        const amplitudeStr = ((maisLenta.tempoMs - maisRapida.tempoMs) / 1000).toFixed(2);
+
+        const topGargalos = ordenadosDesc.filter(i => i.ehAcimaMedia).slice(0, 3);
+        let simuladorTexto = null;
+        if (topGargalos.length > 0) {
+            const economiaTotalMs = topGargalos.reduce((acc, i) => acc + (i.tempoMs - mediaReacaoMs), 0);
+            if (economiaTotalMs >= 150) {
+                const ritmoAtualMs = resultado.tempoMedioMs > 0 ? resultado.tempoMedioMs : mediaReacaoMs;
+                const ritmoNovoMs = Math.max(1, ritmoAtualMs - (economiaTotalMs / total));
+                simuladorTexto = `💡 <strong>Corte de gargalos:</strong> se você baixar apenas suas ${topGargalos.length} contas mais lentas até sua média (${mediaReacaoStr}s), ganha <strong>${(economiaTotalMs / 1000).toFixed(2)}s</strong> e seu ritmo cai de <strong>${(ritmoAtualMs / 1000).toFixed(2)}s</strong> para <strong>${(ritmoNovoMs / 1000).toFixed(2)}s/conta</strong>!`;
+            }
+        }
+
+        // Deck único de gargalos (acima da média ou erradas)
+        const vistos = new Set();
+        const gargalosDeck = [];
+        itens.forEach(item => {
+            if (item.ehGargalo) {
+                const k = `${item.fA}x${item.fB}`;
+                if (!vistos.has(k)) {
+                    vistos.add(k);
+                    gargalosDeck.push({ fA: item.fA, fB: item.fB, produto: item.produto });
+                }
+            }
+        });
+
+        const comparacaoAnterior = _compararComTreinoAnterior(resultado, mediaReacaoMs);
+
+        return {
+            total,
+            mediaReacaoMs,
+            mediaReacaoStr,
+            itens,
+            qtdAbaixo,
+            qtdAcima,
+            pctAbaixo,
+            pctAcima,
+            fadiga,
+            simuladorTexto,
+            maisRapidaStr: maisRapida.tempoStr,
+            maisLentaStr: maisLenta.tempoStr,
+            amplitudeStr,
+            gargalosDeck,
+            comparacaoAnterior
+        };
+    }
+
+    function _renderizarResumoPadraoHtml(resultado, errosLista) {
         let errosHtml = "";
-        if (!corridaEstado || !corridaEstado.errosDetalhes || corridaEstado.errosDetalhes.length === 0) {
+        if (!errosLista || errosLista.length === 0) {
             errosHtml = `
                 <div class="corrida-revisao-titulo">🔁 Revisão de erros</div>
                 <div class="corrida-revisao-vazio">✨ Nenhum erro nesta corrida!</div>`;
         } else {
-            const itens = corridaEstado.errosDetalhes.slice(0, 12).map(e => `
+            const itens = errosLista.slice(0, 12).map(e => `
                 <div class="corrida-revisao-item">
                     <span class="corrida-revisao-op">${e.fA} × ${e.fB}</span>
                     <span class="corrida-revisao-sua">${e.respostaDada}</span>
                     <span class="corrida-revisao-certa">${e.produto}</span>
                 </div>
             `).join("");
-            const extra = corridaEstado.errosDetalhes.length > 12 ? `<div class="corrida-revisao-vazio" style="padding-top:6px;">…e mais ${corridaEstado.errosDetalhes.length - 12} erro(s).</div>` : "";
+            const extra = errosLista.length > 12 ? `<div class="corrida-revisao-vazio" style="padding-top:6px;">…e mais ${errosLista.length - 12} erro(s).</div>` : "";
             errosHtml = `
                 <div class="corrida-revisao-titulo">🔁 Revisão de erros <small style="font-weight:700;color:var(--text-muted);text-transform:none;font-size:10.5px;letter-spacing:0;">sua resposta · resposta certa</small></div>
                 <div class="corrida-revisao-lista">${itens}</div>
@@ -1163,7 +1339,199 @@ function _renderizarRevisaoErrosCorrida(resultado) {
                 </div>`;
         }
 
-        container.innerHTML = errosHtml + rapidasHtml + lentasHtml;
+        return errosHtml + rapidasHtml + lentasHtml;
+    }
+
+    function _renderizarAbaTecnicaHtml(resultado, analise, ordemTecnica) {
+        if (!analise) return "";
+
+        const ritmoPistaStr = resultado.tempoMedioMs > 0 ? (resultado.tempoMedioMs / 1000).toFixed(2) : analise.mediaReacaoStr;
+        const listaOrdenada = ordemTecnica === "lentas"
+            ? analise.itens.slice().sort((a, b) => b.tempoMs - a.tempoMs)
+            : analise.itens;
+
+        const linhasHtml = listaOrdenada.map(item => {
+            const iconeVel = item.tempoMs < 1200 ? "🚀" : (item.ehAcimaMedia ? "🐢" : "⚡");
+            const corBorda = !item.acertou ? "#ef4444" : (item.ehAcimaMedia ? "#f59e0b" : "#10b981");
+            const corTempo = !item.acertou ? "#fca5a5" : (item.ehAcimaMedia ? "#fcd34d" : "#6ee7b7");
+            const badgeBg = !item.acertou
+                ? "rgba(239,68,68,0.16)"
+                : (item.ehAcimaMedia ? "rgba(245,158,11,0.15)" : "rgba(16,185,129,0.15)");
+            const badgeTxt = !item.acertou
+                ? "❌ Errou"
+                : (item.ehAcimaMedia ? "Acima da média" : "Abaixo da média");
+            const erroTag = !item.acertou
+                ? `<span style="font-size:11px; color:#fca5a5; margin-left:6px; font-weight:700;">(deu ${item.respostaDada})</span>`
+                : "";
+
+            return `
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:rgba(15,23,42,0.62); border:1px solid rgba(148,163,184,0.14); border-left:3px solid ${corBorda}; border-radius:8px; padding:8px 10px;">
+                    <div style="display:flex; align-items:center; gap:8px; min-width:135px;">
+                        <span style="font-size:11px; font-weight:800; color:#94a3b8; min-width:24px;">#${item.numero}</span>
+                        <span style="font-size:13.5px; font-weight:800; color:#f8fafc;">${item.fA} × ${item.fB} = ${item.produto}${erroTag}</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-left:auto;">
+                        <span style="font-size:13px; font-weight:800; color:${corTempo};">${iconeVel} ${item.tempoStr}s</span>
+                        <span style="font-size:11px; color:#94a3b8; font-weight:700;">(${item.diffLabel})</span>
+                        <span style="font-size:11px; font-weight:800; color:${corTempo}; background:${badgeBg}; padding:3px 8px; border-radius:999px; border:1px solid ${corBorda};">${badgeTxt}</span>
+                    </div>
+                </div>
+            `;
+        }).join("");
+
+        const fadigaHtml = analise.fadiga ? `
+            <div style="margin-top:8px; padding-top:8px; border-top:1px solid rgba(148,163,184,0.16); font-size:12px; color:#cbd5e1; line-height:1.45;">
+                <div>${analise.fadiga.leitura}</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; font-size:11.5px; color:#94a3b8;">
+                    <span style="background:rgba(30,41,59,0.85); padding:3px 8px; border-radius:6px;">Início (${analise.fadiga.r1}): <strong style="color:#e2e8f0;">${analise.fadiga.m1Str}s</strong></span>
+                    <span style="background:rgba(30,41,59,0.85); padding:3px 8px; border-radius:6px;">Meio (${analise.fadiga.r2}): <strong style="color:#e2e8f0;">${analise.fadiga.m2Str}s</strong></span>
+                    <span style="background:rgba(30,41,59,0.85); padding:3px 8px; border-radius:6px;">Fim (${analise.fadiga.r3}): <strong style="color:#e2e8f0;">${analise.fadiga.m3Str}s</strong></span>
+                </div>
+            </div>
+        ` : "";
+
+        const compHtml = analise.comparacaoAnterior ? `
+            <div style="margin-bottom:8px; font-size:12px; color:#e2e8f0; line-height:1.45;">
+                ${analise.comparacaoAnterior.texto}
+            </div>
+        ` : "";
+
+        const simHtml = analise.simuladorTexto ? `
+            <div style="margin-top:8px; padding-top:8px; border-top:1px solid rgba(148,163,184,0.16); font-size:12px; color:#fde68a; line-height:1.45;">
+                ${analise.simuladorTexto}
+            </div>
+        ` : "";
+
+        const btnGargalosHtml = analise.gargalosDeck.length > 0 ? `
+            <button type="button" onclick="treinarGargalosAnaliseCorrida()" style="width:100%; margin-top:12px; padding:11px 14px; border-radius:10px; border:1px solid rgba(251,191,36,0.55); background:linear-gradient(135deg, rgba(245,158,11,0.22), rgba(234,88,12,0.22)); color:#fde047; font-size:13px; font-weight:900; cursor:pointer;">
+                🔁 Treinar agora as ${analise.gargalosDeck.length} conta(s) acima da média / com erro
+            </button>
+        ` : "";
+
+        const labelOrdemBtn = ordemTecnica === "lentas"
+            ? "🐢 Ordenado: Mais demoradas · Ver #1 → #" + analise.total
+            : "🔢 Ordenado: #1 → #" + analise.total + " · Ver mais demoradas";
+
+        return `
+            <div style="background:rgba(15,23,42,0.55); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:12px; margin-bottom:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+                    <span style="font-size:13px; font-weight:900; color:#7dd3fc;">📊 Média de reação (${analise.total} contas): ${analise.mediaReacaoStr}s</span>
+                    <small style="font-size:11px; color:#94a3b8;">Ritmo total na pista: ${ritmoPistaStr}s/conta</small>
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:8px; margin-bottom:10px;">
+                    <div style="background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); border-radius:8px; padding:8px 10px;">
+                        <div style="font-size:11px; font-weight:800; color:#6ee7b7;">🟢 Abaixo da média (rápidas)</div>
+                        <div style="font-size:16px; font-weight:900; color:#ecfdf5; margin-top:2px;">${analise.pctAbaixo}% <small style="font-size:11.5px; font-weight:700; color:#a7f3d0;">(${analise.qtdAbaixo} de ${analise.total})</small></div>
+                    </div>
+                    <div style="background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); border-radius:8px; padding:8px 10px;">
+                        <div style="font-size:11px; font-weight:800; color:#fcd34d;">🟠 Acima da média (lentas)</div>
+                        <div style="font-size:16px; font-weight:900; color:#fffbeb; margin-top:2px;">${analise.pctAcima}% <small style="font-size:11.5px; font-weight:700; color:#fde68a;">(${analise.qtdAcima} de ${analise.total})</small></div>
+                    </div>
+                </div>
+
+                <div style="height:10px; border-radius:999px; overflow:hidden; display:flex; background:#1e293b; border:1px solid rgba(148,163,184,0.2);" aria-label="Distribuição percentual entre respostas abaixo e acima da média">
+                    <div style="width:${analise.pctAbaixo}%; background:#10b981; transition:width .3s;"></div>
+                    <div style="width:${analise.pctAcima}%; background:#f59e0b; transition:width .3s;"></div>
+                </div>
+            </div>
+
+            <div style="background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.22); border-radius:10px; padding:12px; margin-bottom:12px;">
+                <div style="font-size:12.5px; font-weight:900; color:#f8fafc; margin-bottom:8px;">🎙️ Parecer do Técnico</div>
+                ${compHtml}
+                <div style="font-size:12px; color:#cbd5e1;">
+                    📏 Amplitude do treino: mais rápida <strong style="color:#6ee7b7;">${analise.maisRapidaStr}s</strong> · mais lenta <strong style="color:#fcd34d;">${analise.maisLentaStr}s</strong> <small style="color:#94a3b8;">(variação de ${analise.amplitudeStr}s)</small>
+                </div>
+                ${fadigaHtml}
+                ${simHtml}
+                ${btnGargalosHtml}
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <span style="font-size:12px; font-weight:900; color:#e2e8f0; text-transform:uppercase; letter-spacing:0.04em;">📋 Todas as ${analise.total} perguntas</span>
+                <button type="button" onclick="alternarOrdemAnaliseCorrida()" style="padding:5px 10px; border-radius:8px; border:1px solid rgba(148,163,184,0.3); background:rgba(30,41,59,0.85); color:#cbd5e1; font-size:11.5px; font-weight:700; cursor:pointer;">
+                    ${labelOrdemBtn}
+                </button>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:6px;">
+                ${linhasHtml}
+            </div>
+        `;
+    }
+
+    function _renderizarContainerRevisaoComAbas() {
+        const container = document.getElementById("corrida-revisao-container");
+        const { resultado, errosLista, abaAtiva, ordemTecnica, analise } = _corridaRevisaoState;
+        if (!container || !resultado) return;
+
+        if (!resultado.isTreino || !analise) {
+            container.innerHTML = _renderizarResumoPadraoHtml(resultado, errosLista);
+            return;
+        }
+
+        const isResumo = abaAtiva !== "tecnica";
+        const estiloAtivo = "background:linear-gradient(135deg, rgba(56,189,248,0.22), rgba(16,185,129,0.22)); border:1px solid #38bdf8; color:#f8fafc;";
+        const estiloInativo = "background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.25); color:#94a3b8;";
+
+        const tabsHtml = `
+            <div role="tablist" aria-label="Abas do diagnóstico do treino" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+                <button type="button" role="tab" aria-selected="${isResumo}" onclick="mudarAbaRevisaoCorrida('resumo')" style="flex:1; min-width:135px; padding:9px 12px; border-radius:9px; font-size:12.5px; font-weight:900; cursor:pointer; ${isResumo ? estiloAtivo : estiloInativo}">
+                    📋 Resumo do Treino
+                </button>
+                <button type="button" role="tab" aria-selected="${!isResumo}" onclick="mudarAbaRevisaoCorrida('tecnica')" style="flex:1; min-width:135px; padding:9px 12px; border-radius:9px; font-size:12.5px; font-weight:900; cursor:pointer; ${!isResumo ? estiloAtivo : estiloInativo}">
+                    📊 Análise Técnica (${analise.total})
+                </button>
+            </div>
+        `;
+
+        const conteudoHtml = isResumo
+            ? _renderizarResumoPadraoHtml(resultado, errosLista)
+            : _renderizarAbaTecnicaHtml(resultado, analise, ordemTecnica);
+
+        container.innerHTML = tabsHtml + conteudoHtml;
+    }
+
+    function mudarAbaRevisaoCorrida(aba) {
+        _corridaRevisaoState.abaAtiva = (aba === "tecnica") ? "tecnica" : "resumo";
+        _renderizarContainerRevisaoComAbas();
+    }
+
+    function alternarOrdemAnaliseCorrida() {
+        _corridaRevisaoState.ordemTecnica = _corridaRevisaoState.ordemTecnica === "lentas" ? "ordem" : "lentas";
+        _renderizarContainerRevisaoComAbas();
+    }
+
+    function treinarGargalosAnaliseCorrida() {
+        const { resultado, analise } = _corridaRevisaoState;
+        if (!resultado || !analise || !analise.gargalosDeck || analise.gargalosDeck.length === 0) return;
+
+        const deck = analise.gargalosDeck.slice();
+        for (let i = deck.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [deck[i], deck[j]] = [deck[j], deck[i]];
+        }
+        iniciarCorrida(resultado.distanciaId, resultado.modalidade, true, deck);
+    }
+
+    function _renderizarRevisaoErrosCorrida(resultado) {
+        const errosLista = (corridaEstado && Array.isArray(corridaEstado.errosDetalhes))
+            ? corridaEstado.errosDetalhes.slice()
+            : [];
+
+        const analise = (resultado && resultado.isTreino && Array.isArray(resultado.historicoContas) && resultado.historicoContas.length > 0)
+            ? _calcularAnaliseTecnicaCorrida(resultado)
+            : null;
+
+        _corridaRevisaoState = {
+            resultado,
+            errosLista,
+            abaAtiva: "resumo",
+            ordemTecnica: "ordem",
+            analise
+        };
+
+        _renderizarContainerRevisaoComAbas();
     }
     function novaCorridaResultado() {
         if (corridaEstado && corridaEstado.timerIntervalId) clearInterval(corridaEstado.timerIntervalId);
