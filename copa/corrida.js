@@ -494,7 +494,7 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
         }, 220);
     }
 
-    function _atualizarDotsErrosCorrida() {
+   function _atualizarDotsErrosCorrida() {
         const dots = document.getElementById("corrida-erros-dots");
         if (!dots || !corridaEstado) return;
         const max = corridaEstado.tipo === "tempo" ? corridaEstado.distancia.errosMax : corridaEstado.distancia.targetPerguntas;
@@ -503,6 +503,71 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
             html += `<span class="corrida-erro-dot ${i < corridaEstado.erros ? "usado" : ""}"></span>`;
         }
         dots.innerHTML = html;
+    }
+
+    function _obterMarcoRitmoCorrida(tempoMedioMs) {
+        if (!tempoMedioMs || tempoMedioMs <= 0) return null;
+        const ritmoStr = (tempoMedioMs / 1000).toFixed(2);
+        const ritmoNum = Number(ritmoStr);
+
+        if (ritmoNum < 1.20) {
+            return {
+                id: "elite",
+                emoji: "🚀",
+                titulo: "Ritmo de Campeão / Elite",
+                ritmoStr,
+                ritmoNum,
+                diffMeta: "0.00",
+                corBorda: "#a855f7",
+                corFundo: "rgba(168, 85, 247, 0.14)",
+                corTexto: "#e9d5ff",
+                subtexto: `Ritmo de Campeão / Elite (${ritmoStr}s/conta)! Reflexo absurdo, cotado diretamente para o Ouro 🥇.`
+            };
+        }
+
+        if (ritmoNum <= 1.49) {
+            return {
+                id: "ouro",
+                emoji: "⚡",
+                titulo: "Ritmo de Ouro",
+                ritmoStr,
+                ritmoNum,
+                diffMeta: "0.00",
+                corBorda: "#fbbf24",
+                corFundo: "rgba(251, 191, 36, 0.12)",
+                corTexto: "#fde047",
+                subtexto: `Ritmo de Ouro (${ritmoStr}s/conta)! Reflexo extraordinário para disputar e vencer medalhas no pódio olímpico.`
+            };
+        }
+
+        if (ritmoNum <= 2.00) {
+            return {
+                id: "pronto",
+                emoji: "🥇",
+                titulo: "Pronto para as Olimpíadas",
+                ritmoStr,
+                ritmoNum,
+                diffMeta: "0.00",
+                corBorda: "#10b981",
+                corFundo: "rgba(16, 185, 129, 0.12)",
+                corTexto: "#6ee7b7",
+                subtexto: `Pronto para as Olimpíadas (${ritmoStr}s/conta)! Reflexo calibrado e aprovado para as provas oficiais.`
+            };
+        }
+
+        const diff = (ritmoNum - 2.00).toFixed(2);
+        return {
+            id: "quase",
+            emoji: "🥈",
+            titulo: "Quase Lá",
+            ritmoStr,
+            ritmoNum,
+            diffMeta: diff,
+            corBorda: "#f59e0b",
+            corFundo: "rgba(245, 158, 11, 0.10)",
+            corTexto: "#fcd34d",
+            subtexto: `Quase lá (${ritmoStr}s/conta)! Faltam apenas +${diff}s para quebrar a barreira dos 2,00s.`
+        };
     }
 
 async function finalizarCorrida(motivo) {
@@ -560,23 +625,32 @@ async function finalizarCorrida(motivo) {
                 console.warn("[Corrida] Falha persist ranking:", err);
                 _persistirHistoricoCorrida(resultado).catch(e2 => { console.warn("[Corrida] Falha histórico olímpico:", e2); });
             });
-        } else {
+       } else {
             const containerRank = document.getElementById("corrida-rank-container");
             if (containerRank) {
-                const ritmoSeg = resultado.tempoMedioMs > 0 ? (resultado.tempoMedioMs / 1000).toFixed(2) : "—";
+                const marco = _obterMarcoRitmoCorrida(resultado.tempoMedioMs);
+                const precisaoOk = (resultado.precisao || 0) >= 0.80;
+                const precisaoPct = Math.round((resultado.precisao || 0) * 100);
+                const corBorda = (marco && precisaoOk) ? marco.corBorda : "rgba(16,185,129,0.35)";
+                const corFundo = (marco && precisaoOk) ? marco.corFundo : "rgba(16,185,129,0.12)";
+                const corTexto = (marco && precisaoOk) ? marco.corTexto : "#6ee7b7";
+                const linhaRitmo = marco
+                    ? (precisaoOk
+                        ? `${marco.emoji} ${marco.titulo} · ${marco.ritmoStr}s por conta`
+                        : `🎯 Ritmo médio: ${marco.ritmoStr}s por conta (${precisaoPct}% de precisão)`)
+                    : "⚡ Ritmo médio: — por conta";
                 containerRank.innerHTML = `
                     <div class="corrida-rank-titulo">
                         <span>🎯 Treino de Pista Finalizado</span>
                         <small>Sem alteração no ranking</small>
                     </div>
-                    <div style="background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); border-radius:10px; padding:14px; text-align:center; margin-top:8px;">
-                        <div style="font-size:16px; font-weight:900; color:#6ee7b7; margin-bottom:4px;">⚡ Ritmo médio: ${ritmoSeg}s por conta</div>
+                    <div style="background:${corFundo}; border:1px solid ${corBorda}; border-radius:10px; padding:14px; text-align:center; margin-top:8px;">
+                        <div style="font-size:16px; font-weight:900; color:${corTexto}; margin-bottom:4px;">${linhaRitmo}</div>
                         <div style="font-size:12.5px; color:#cbd5e1; line-height:1.45;">Suas respostas foram salvas no <strong>Mapa de Tabuadas</strong> e contaram para sua <strong>Ofensiva diária</strong> 🔥! Quando se sentir confiante, dispute a prova oficial valendo medalhas no ranking!</div>
                     </div>
                 `;
             }
         }
-
         _renderizarRevisaoErrosCorrida(resultado);
 
        setTimeout(async () => {
@@ -867,7 +941,7 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
     // Alias de compatibilidade caso outro trecho do código chame pelo nome alternativo
     window._renderizarRankingCorrida = _renderRankingCorrida;
 
- function _renderizarResultadoCorrida(resultado) {
+function _renderizarResultadoCorrida(resultado) {
         const emojiEl   = document.getElementById("corrida-resultado-emoji");
         const tituloEl  = document.getElementById("corrida-resultado-titulo");
         const subEl     = document.getElementById("corrida-resultado-sub");
@@ -878,25 +952,26 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
         const elegEl    = document.getElementById("corrida-resultado-eleg");
 
         const precisaoPct = Math.round((resultado.precisao || 0) * 100);
+        const precisaoOk = (resultado.precisao || 0) >= 0.80;
         const tempoMedioSeg = resultado.tempoMedioMs ? (resultado.tempoMedioMs / 1000) : 0;
         const tempoTotalSeg = resultado.tempoTotalMs ? (resultado.tempoTotalMs / 1000) : 0;
         const ehTreino = !!resultado.isTreino;
+        const marco = _obterMarcoRitmoCorrida(resultado.tempoMedioMs);
 
         let emoji = "💪";
         let titulo = ehTreino ? "🎯 Treino de Pista Concluído!" : "Corrida encerrada";
         let sub = "";
 
- if (ehTreino) {
-            if (tempoMedioSeg < 1.50) {
-                emoji = "⚡";
-                sub = `Ritmo de Ouro (${tempoMedioSeg.toFixed(2)}s/conta)! Reflexo extraordinário para o pódio.`;
-            } else if (tempoMedioSeg <= 2.00) {
-                emoji = "🥇";
-                sub = `Meta Batida (${tempoMedioSeg.toFixed(2)}s/conta)! Seu reflexo está calibrado para as corridas.`;
+        if (ehTreino) {
+            if (!marco) {
+                emoji = "🎯";
+                sub = "Treino finalizado! Continue praticando na pista.";
+            } else if (!precisaoOk) {
+                emoji = "🎯";
+                sub = `Ritmo de ${marco.ritmoStr}s/conta, mas precisão de ${precisaoPct}% — mire em pelo menos 80% de acertos!`;
             } else {
-                emoji = "🥈";
-                const diff = (tempoMedioSeg - 2.00).toFixed(2);
-                sub = `Quase lá (${tempoMedioSeg.toFixed(2)}s/conta)! Faltam apenas +${diff}s para a meta < 2,00s.`;
+                emoji = marco.emoji;
+                sub = marco.subtexto;
             }
         } else {
             sub = resultado.elegivel
@@ -934,45 +1009,67 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
             }
         }
 
- if (elegEl) {
+        if (elegEl) {
             if (ehTreino) {
-                if (tempoMedioSeg <= 2.00 && precisaoPct >= 80) {
-                    elegEl.innerHTML = `
-                        <div class="corrida-eleg-card eleg">
-                            <span class="corrida-eleg-icone" aria-hidden="true">🎯</span>
-                            <div>
-                                <div class="corrida-eleg-titulo">Meta de Reflexo Atingida! (${tempoMedioSeg.toFixed(2)}s/conta)</div>
-                                <p class="corrida-eleg-desc">Sua velocidade média ficou abaixo de 2,00s com <strong>${precisaoPct}% de precisão</strong>. Você está pronto(a) para disputar o ranking oficial!</p>
-                            </div>
-                        </div>`;
-                } else if (precisaoPct < 80) {
+                if (!precisaoOk) {
+                    const ritmoTxt = marco ? `${marco.ritmoStr}s/conta` : "—";
                     elegEl.innerHTML = `
                         <div class="corrida-eleg-card ineleg">
                             <span class="corrida-eleg-icone" aria-hidden="true">🎯</span>
                             <div>
                                 <div class="corrida-eleg-titulo">Atenção à Precisão (${precisaoPct}%)</div>
-                                <p class="corrida-eleg-desc">Nas provas oficiais é exigido no mínimo <strong>80% de precisão</strong> para entrar no ranking. Diminua um pouco o ritmo para garantir os acertos!</p>
+                                <p class="corrida-eleg-desc">Seu ritmo foi de <strong>${ritmoTxt}</strong>, mas nas provas oficiais é exigido no mínimo <strong>80% de precisão</strong> para entrar no ranking. Diminua um pouco a velocidade para garantir os acertos!</p>
                             </div>
                         </div>`;
-                } else {
-                    const diff = (tempoMedioSeg - 2.00).toFixed(2);
+                } else if (marco && marco.id === "elite") {
                     elegEl.innerHTML = `
-                        <div class="corrida-eleg-card ineleg" style="border-color:#fbbf24; background:rgba(251,191,36,0.1);">
-                            <span class="corrida-eleg-icone" aria-hidden="true">⚡</span>
+                        <div class="corrida-eleg-card eleg" style="border-color:${marco.corBorda}; background:${marco.corFundo};">
+                            <span class="corrida-eleg-icone" aria-hidden="true">${marco.emoji}</span>
                             <div>
-                                <div class="corrida-eleg-titulo" style="color:#fde047;">Calibragem de Reflexo: Quase lá!</div>
-                                <p class="corrida-eleg-desc">Seu ritmo médio foi de <strong>${tempoMedioSeg.toFixed(2)}s</strong>. Faltam apenas <strong>+${diff}s</strong> para romper os 2,00s. Veja abaixo as contas que te atrasaram!</p>
+                                <div class="corrida-eleg-titulo" style="color:${marco.corTexto};">Ritmo de Campeão / Elite! (${marco.ritmoStr}s/conta)</div>
+                                <p class="corrida-eleg-desc">Reflexo absurdo com <strong>${precisaoPct}% de precisão</strong>! Você está em nível de elite, cotado(a) diretamente para disputar o <strong>Ouro 🥇</strong> nas provas oficiais.</p>
+                            </div>
+                        </div>`;
+                } else if (marco && marco.id === "ouro") {
+                    elegEl.innerHTML = `
+                        <div class="corrida-eleg-card eleg" style="border-color:${marco.corBorda}; background:${marco.corFundo};">
+                            <span class="corrida-eleg-icone" aria-hidden="true">${marco.emoji}</span>
+                            <div>
+                                <div class="corrida-eleg-titulo" style="color:${marco.corTexto};">Ritmo de Ouro! (${marco.ritmoStr}s/conta)</div>
+                                <p class="corrida-eleg-desc">Reflexo extraordinário com <strong>${precisaoPct}% de precisão</strong>! Você está pronto(a) para disputar e vencer medalhas no pódio olímpico. <em>Próximo desafio: baixar de 1,20s para o Ritmo de Elite 🚀!</em></p>
+                            </div>
+                        </div>`;
+                } else if (marco && marco.id === "pronto") {
+                    elegEl.innerHTML = `
+                        <div class="corrida-eleg-card eleg" style="border-color:${marco.corBorda}; background:${marco.corFundo};">
+                            <span class="corrida-eleg-icone" aria-hidden="true">${marco.emoji}</span>
+                            <div>
+                                <div class="corrida-eleg-titulo" style="color:${marco.corTexto};">Pronto para as Olimpíadas! (${marco.ritmoStr}s/conta)</div>
+                                <p class="corrida-eleg-desc">Reflexo calibrado e aprovado com <strong>${precisaoPct}% de precisão</strong>! Participe com segurança das provas oficiais. <em>Próximo desafio: baixar de 1,50s para o Ritmo de Ouro ⚡!</em></p>
+                            </div>
+                        </div>`;
+                } else if (marco) {
+                    elegEl.innerHTML = `
+                        <div class="corrida-eleg-card ineleg" style="border-color:${marco.corBorda}; background:${marco.corFundo};">
+                            <span class="corrida-eleg-icone" aria-hidden="true">${marco.emoji}</span>
+                            <div>
+                                <div class="corrida-eleg-titulo" style="color:${marco.corTexto};">Quase Lá! Faltam +${marco.diffMeta}s para os 2,00s</div>
+                                <p class="corrida-eleg-desc">Seu ritmo médio foi de <strong>${marco.ritmoStr}s</strong> com <strong>${precisaoPct}% de precisão</strong>. Veja abaixo as <strong>3 contas mais demoradas</strong> e treine para quebrar a barreira dos 2,00s!</p>
                             </div>
                         </div>`;
                 }
             } else {
                 if (resultado.elegivel) {
+                    const badgeRitmo = marco
+                        ? `<div style="margin-top:6px; font-size:12.5px; font-weight:800; color:${marco.corTexto};">${marco.emoji} ${marco.titulo} (${marco.ritmoStr}s/conta)</div>`
+                        : "";
                     elegEl.innerHTML = `
                         <div class="corrida-eleg-card eleg">
                             <span class="corrida-eleg-icone" aria-hidden="true">🏅</span>
                             <div>
                                 <div class="corrida-eleg-titulo">Elegível para o ranking!</div>
                                 <p class="corrida-eleg-desc">Sua precisão (${precisaoPct}%) atingiu o mínimo de 80%. Sua corrida foi registrada.</p>
+                                ${badgeRitmo}
                             </div>
                         </div>`;
                 } else {
@@ -990,7 +1087,7 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
         }
     }
 
-  function _renderizarRevisaoErrosCorrida(resultado) {
+function _renderizarRevisaoErrosCorrida(resultado) {
         const container = document.getElementById("corrida-revisao-container");
         if (!container) return;
 
@@ -1024,10 +1121,11 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
             if (topRapidas.length > 0) {
                 const itensRapidas = topRapidas.map(c => {
                     const seg = (c.tempoMs / 1000).toFixed(2);
+                    const iconeVel = Number(seg) < 1.20 ? "🚀" : "⚡";
                     return `
                         <div class="corrida-revisao-item" style="border-left: 3px solid #10b981;">
                             <span class="corrida-revisao-op">${c.fA} × ${c.fB} = ${c.produto}</span>
-                            <span class="corrida-revisao-sua" style="color:#6ee7b7; font-weight:800;">⚡ ${seg}s</span>
+                            <span class="corrida-revisao-sua" style="color:#6ee7b7; font-weight:800;">${iconeVel} ${seg}s</span>
                             <span class="corrida-revisao-certa" style="color:#6ee7b7; font-size:11px;">✅ Ganhou tempo</span>
                         </div>`;
                 }).join("");
@@ -1046,7 +1144,7 @@ async function _renderRankingCorrida(resultado, recordeAtual) {
             const topLentas = ordenadasDesc.slice(0, 3);
             const itensLentas = topLentas.map(c => {
                 const seg = (c.tempoMs / 1000).toFixed(2);
-                const lenta = c.tempoMs >= 2000;
+                const lenta = Number(seg) > 2.00;
                 return `
                     <div class="corrida-revisao-item" style="border-left: 3px solid ${lenta ? '#ef4444' : '#fbbf24'};">
                         <span class="corrida-revisao-op">${c.fA} × ${c.fB} = ${c.produto}</span>
