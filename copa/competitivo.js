@@ -3002,7 +3002,8 @@ let historicoContasPartida = [];
         // ainda não foi aplicado.
         if (!modoTreino && !treinoAnonimo) jaTocouFanfarraLider = false;
         
-        _homeMapaCache = null;
+       _homeMapaCache = null;
+        document.getElementById("classif-recordes-ops-banner")?.remove();
 
         const _ov = document.getElementById("feedback-erro-treino");
         if (_ov) _ov.classList.add("hidden");
@@ -3207,6 +3208,17 @@ if (modoTreino) {
             if (novo && posicaoAntes !== null) somNovoRecorde(); else somConclusao();
             
             posicaoFinal = await preencherResultado(melhor, resultado, posicaoAntes);
+
+            const precisaoOficial = respondidas > 0 ? (acertos / respondidas) : 0;
+            if (partidaCompleta && precisaoOficial >= 0.80 && typeof _processarRecordesOperacoesClassificatoria === "function") {
+                _processarRecordesOperacoesClassificatoria({
+                    nome: resultado.nome,
+                    turma: resultado.turma,
+                    modalidade: resultado.modalidade,
+                    data: resultado.data,
+                    historicoContas: Array.isArray(historicoContasPartida) ? historicoContasPartida.slice() : []
+                }).catch(err => { console.warn("[Classificatória] Falha recordes por operação:", err); });
+            }
             
             // Atualiza a tela de splash com a posição
             atualizarSplashPosicao(posicaoFinal || "—");
@@ -3252,6 +3264,138 @@ if (modoTreino) {
                 if (novas && novas.length > 0) iniciarFluxoRevelacao(novas);
             });
         }
+    }
+
+    async function _processarRecordesOperacoesClassificatoria(dados) {
+        if (!dados || !dados.nome || !dados.turma || !Array.isArray(dados.historicoContas) || !dados.historicoContas.length) return [];
+        if (typeof database === "undefined" || !database) return [];
+
+        const melhores = {};
+        dados.historicoContas.forEach(c => {
+            if (!c || !c.acertou || !c.fA || !c.fB) return;
+            const tempoMs = Math.round(Number(c.tempoMs) || 0);
+            if (tempoMs < 300) return;
+            const fA = Number(c.fA);
+            const fB = Number(c.fB);
+            if (fA < 1 || fA > 10 || fB < 1 || fB > 10) return;
+            const opKey = `${fA}x${fB}`;
+            if (!melhores[opKey] || tempoMs < melhores[opKey].tempoMs) {
+                melhores[opKey] = {
+                    op: opKey,
+                    fA,
+                    fB,
+                    tempoMs,
+                    nome: dados.nome,
+                    turma: dados.turma,
+                    modalidade: dados.modalidade || "0-10",
+                    data: dados.data || new Date().toISOString()
+                };
+            }
+        });
+
+        const chaves = Object.keys(melhores);
+        if (!chaves.length) return [];
+
+        const caminho = (typeof CAMINHO_CLASSIFICATORIA_RECORDES_OPS !== "undefined")
+            ? CAMINHO_CLASSIFICATORIA_RECORDES_OPS
+            : "copaV2/recordes_operacoes";
+        const refBase = database.ref(caminho);
+        const snapAtual = await refBase.once("value");
+        const mapaAtual = snapAtual.val() || {};
+
+        const batidos = [];
+        chaves.forEach(opKey => {
+            const cand = melhores[opKey];
+            const atual = mapaAtual[opKey];
+            const atualMs = atual && Number(atual.tempoMs) > 0 ? Number(atual.tempoMs) : null;
+            if (atualMs === null || cand.tempoMs < atualMs) {
+                batidos.push({ opKey, cand, atual });
+            }
+        });
+
+        if (!batidos.length) return [];
+
+        const conquistados = [];
+        await Promise.all(batidos.map(async ({ opKey, cand, atual }) => {
+            try {
+                const txRes = await refBase.child(opKey).transaction(cur => {
+                    const curMs = cur && Number(cur.tempoMs) > 0 ? Number(cur.tempoMs) : null;
+                    if (curMs !== null && curMs <= cand.tempoMs) return;
+                    return cand;
+                });
+                if (txRes && txRes.committed) {
+                    mapaAtual[opKey] = txRes.snapshot.val() || cand;
+                    const mesmoDono = atual && atual.nome &&
+                        normalizarNome(atual.nome) === normalizarNome(cand.nome) &&
+                        String(atual.turma || "") === String(cand.turma || "");
+                    conquistados.push({
+                        ...cand,
+                        anteriorNome: atual?.nome || null,
+                        anteriorTempoMs: atual?.tempoMs || null,
+                        mesmoDono: !!mesmoDono
+                    });
+                }
+            } catch(e) {
+                console.warn(`[Classificatória] Falha na transação de ${opKey}:`, e);
+            }
+        }));
+
+        if (conquistados.length > 0) {
+            if (typeof hallFamaCache !== "undefined") hallFamaCache = null;
+            _exibirBannerRecordesOperacoesClassificatoria(conquistados, mapaAtual, dados.nome, dados.turma);
+        }
+
+        return conquistados;
+    }
+
+    function _exibirBannerRecordesOperacoesClassificatoria(conquistados, mapaAtual, nomeAluno, turmaAluno) {
+        if (!Array.isArray(conquistados) || !conquistados.length) return;
+        const anchor = document.getElementById("card-classificacao-container") || document.getElementById("cards-comparacao-resultado");
+        if (!anchor || !anchor.parentNode) return;
+
+        document.getElementById("classif-recordes-ops-banner")?.remove();
+
+        const normNome = normalizarNome(nomeAluno || "");
+        const turmaStr = String(turmaAluno || "").trim();
+        let totalMeuDominio = 0;
+        Object.values(mapaAtual || {}).forEach(reg => {
+            if (reg && reg.nome && normalizarNome(reg.nome) === normNome && String(reg.turma || "").trim() === turmaStr) {
+                totalMeuDominio++;
+            }
+        });
+
+        const itensHtml = conquistados.slice(0, 5).map(rec => {
+            const tempoStr = (rec.tempoMs / 1000).toFixed(2);
+            let detalheAnt = "primeiro recorde da Copa!";
+            if (rec.anteriorTempoMs) {
+                const antStr = (rec.anteriorTempoMs / 1000).toFixed(2);
+                if (rec.mesmoDono) {
+                    detalheAnt = `melhorou seu próprio recorde (${antStr}s → ${tempoStr}s)`;
+                } else if (rec.anteriorNome) {
+                    const antPub = (typeof obterNomePublico === "function") ? obterNomePublico(rec.anteriorNome) : rec.anteriorNome;
+                    detalheAnt = `superou ${escaparHtml(antPub)} (${antStr}s)`;
+                }
+            }
+            return `<div style="font-size:12.5px; color:#fef3c7; margin-top:4px;">⚡ <strong>${rec.fA} × ${rec.fB} = ${rec.fA * rec.fB}</strong> em <strong>${tempoStr}s</strong> <small style="color:#fde68a;">(${detalheAnt})</small></div>`;
+        }).join("");
+
+        const extraTxt = conquistados.length > 5
+            ? `<div style="font-size:11.5px; color:#fde68a; margin-top:4px;">…e mais ${conquistados.length - 5} recorde(s) batido(s) nesta partida!</div>`
+            : "";
+
+        const banner = document.createElement("div");
+        banner.id = "classif-recordes-ops-banner";
+        banner.style.cssText = "margin:12px 0; padding:14px; border-radius:12px; border:1px solid rgba(251,191,36,0.55); background:linear-gradient(135deg, rgba(245,158,11,0.16), rgba(168,85,247,0.14)); text-align:left;";
+        banner.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                <span style="font-size:13.5px; font-weight:900; color:#fde047;">👑 ${conquistados.length === 1 ? "Novo Recorde no Mapa de Velocidade da Copa!" : `${conquistados.length} Novos Recordes no Mapa de Velocidade da Copa!`}</span>
+                <span style="font-size:11.5px; font-weight:900; color:#e9d5ff; background:rgba(168,85,247,0.28); border:1px solid rgba(168,85,247,0.5); padding:3px 9px; border-radius:999px;">Você domina ${totalMeuDominio}% (${totalMeuDominio}/100)</span>
+            </div>
+            ${itensHtml}
+            ${extraTxt}
+        `;
+
+        anchor.insertAdjacentElement("afterend", banner);
     }
     // ▲▲▲ FIM [14.09]
 
