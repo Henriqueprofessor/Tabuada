@@ -3056,9 +3056,11 @@ if (modoTreino) {
                 const histContas = Array.isArray(historicoContasPartida) ? historicoContasPartida.slice() : [];
                 const totalResp = acertos + erros;
                 const somaTempoMs = histContas.reduce((s, c) => s + (c.tempoMs || 0), 0);
-                const tempoMedioGeralMs = totalResp > 0
-                    ? Math.round(somaTempoMs > 0 ? (somaTempoMs / totalResp) : ((Number(tempoMedio) || 0) * 1000))
-                    : 0;
+                const corretasContas = histContas.filter(c => c.acertou);
+                const somaCorretasMs = corretasContas.reduce((s, c) => s + (c.tempoMs || 0), 0);
+                const tempoMedioAcertosMs = corretasContas.length > 0
+                    ? Math.round(somaCorretasMs / corretasContas.length)
+                    : (acertos > 0 && Number(tempoMedio) > 0 ? Math.round(Number(tempoMedio) * 1000) : 0);
                 const errosDetalhes = histContas
                     .filter(c => !c.acertou)
                     .map(c => ({ fA: c.fA, fB: c.fB, produto: c.produto, respostaDada: c.respostaDada }));
@@ -3075,7 +3077,7 @@ if (modoTreino) {
                     acertos,
                     erros,
                     totalRespondidas: totalResp,
-                    tempoMedioMs: tempoMedioGeralMs,
+                    tempoMedioMs: tempoMedioAcertosMs,
                     tempoTotalMs: somaTempoMs,
                     historicoContas: histContas,
                     errosDetalhes,
