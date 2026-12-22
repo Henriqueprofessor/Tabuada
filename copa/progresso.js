@@ -142,36 +142,48 @@
     // ▲▲▲ FIM [09.02]
 
 // ▼▼▼ [09.03] Leitura/escrita do mapa (novo formato) ────────────────
-    async function obterMapaFirebase(nome, turma, mod) {
+    function _obterCaminhoMapaEvento(opcoes = {}) {
+        const ehOlimp = (typeof ehEscopoMapaOlimpiadas === "function") && ehEscopoMapaOlimpiadas(opcoes);
+        return ehOlimp ? CAMINHO_OLIMPIADAS_MAPA : CAMINHO_MAPA_TABUADAS;
+    }
+
+    function _obterCaminhoCoresEvento(opcoes = {}) {
+        const ehOlimp = (typeof ehEscopoMapaOlimpiadas === "function") && ehEscopoMapaOlimpiadas(opcoes);
+        return ehOlimp ? CAMINHO_OLIMPIADAS_CORES : CAMINHO_ULTIMAS_CORES;
+    }
+
+    async function obterMapaFirebase(nome, turma, mod, opcoes = {}) {
         try {
             const chave = chaveAlunoCopa(nome, turma);
-            const snap = await database.ref(`${CAMINHO_MAPA_TABUADAS}/${chave}/${mod}`).once("value");
+            const caminhoMapa = _obterCaminhoMapaEvento(opcoes);
+            const snap = await database.ref(`${caminhoMapa}/${chave}/${mod}`).once("value");
             const dados = snap.val();
             
             if (dados) { 
-                localStorage.setItem(chaveLocalMapa(nome, turma, mod), JSON.stringify(dados)); 
+                localStorage.setItem(chaveLocalMapa(nome, turma, mod, opcoes), JSON.stringify(dados)); 
                 return dados; 
             }
             
-            localStorage.removeItem(chaveLocalMapa(nome, turma, mod));
+            localStorage.removeItem(chaveLocalMapa(nome, turma, mod, opcoes));
             return null;
             
         } catch(e) { 
             console.warn("Falha ao ler mapa do Firebase, usando fallback local (offline):", e); 
-            return obterMapaLocal(nome, turma, mod); 
+            return obterMapaLocal(nome, turma, mod, opcoes); 
         }
     }
     
-    function obterMapaLocal(nome, turma, mod) {
-        try { const raw = localStorage.getItem(chaveLocalMapa(nome, turma, mod)); return raw ? JSON.parse(raw) : null; }
+    function obterMapaLocal(nome, turma, mod, opcoes = {}) {
+        try { const raw = localStorage.getItem(chaveLocalMapa(nome, turma, mod, opcoes)); return raw ? JSON.parse(raw) : null; }
         catch(e) { return null; }
     }
     
-    async function salvarMapaFirebase(nome, turma, mod, dados) {
-        localStorage.setItem(chaveLocalMapa(nome, turma, mod), JSON.stringify(dados));
+    async function salvarMapaFirebase(nome, turma, mod, dados, opcoes = {}) {
+        localStorage.setItem(chaveLocalMapa(nome, turma, mod, opcoes), JSON.stringify(dados));
         try {
             const chave = chaveAlunoCopa(nome, turma);
-            await database.ref(`${CAMINHO_MAPA_TABUADAS}/${chave}/${mod}`).set(dados);
+            const caminhoMapa = _obterCaminhoMapaEvento(opcoes);
+            await database.ref(`${caminhoMapa}/${chave}/${mod}`).set(dados);
             // ⚠️ OTIMIZAÇÃO: Limpa o cache da Home pois os dados mudaram
             if (typeof _homeMapaCache !== "undefined") _homeMapaCache = null;
         } catch(e) { console.warn("Mapa salvo apenas localmente:", e); }
@@ -179,7 +191,7 @@
 
     async function incrementarMapaAluno(nome, turma, mod, deltas, opcoes = {}) {
         if (!deltas || Object.keys(deltas).length === 0) return;
-        let atual = await obterMapaFirebase(nome, turma, mod) || obterMapaLocal(nome, turma, mod) || {};
+        let atual = await obterMapaFirebase(nome, turma, mod, opcoes) || obterMapaLocal(nome, turma, mod, opcoes) || {};
         const agora = Date.now();
         Object.entries(deltas).forEach(([k, d]) => {
             if (!atual[k]) atual[k] = { historico: [] };
@@ -200,7 +212,7 @@
             if (hist.length > MAPA_JANELA_MAX) hist = hist.slice(-MAPA_JANELA_MAX);
             atual[k] = { historico: hist };
         });
-        await salvarMapaFirebase(nome, turma, mod, atual);
+        await salvarMapaFirebase(nome, turma, mod, atual, opcoes);
         // ⚠️ OTIMIZAÇÃO: Garante limpeza do cache após salvar
         if (typeof _homeMapaCache !== "undefined") _homeMapaCache = null;
 
@@ -210,16 +222,16 @@
         return atual;
     }
 
-    async function obterDesempenhoOperacoesAgregado(nome, turma, mod) {
-        let dados = await obterMapaFirebase(nome, turma, mod);
-        if (!dados || !Object.keys(dados).length) dados = obterMapaLocal(nome, turma, mod);
+    async function obterDesempenhoOperacoesAgregado(nome, turma, mod, opcoes = {}) {
+        let dados = await obterMapaFirebase(nome, turma, mod, opcoes);
+        if (!dados || !Object.keys(dados).length) dados = obterMapaLocal(nome, turma, mod, opcoes);
         return dados || {};
     }
 
-    async function obterDesempenhoOperacoesGlobal(nome, turma) {
+    async function obterDesempenhoOperacoesGlobal(nome, turma, opcoes = {}) {
         const mods = Object.keys(MODALIDADES);
         const resultados = await Promise.all(
-            mods.map(m => obterMapaFirebase(nome, turma, m).catch(() => null))
+            mods.map(m => obterMapaFirebase(nome, turma, m, opcoes).catch(() => null))
         );
         const combinado = {};
         mods.forEach((m, i) => {
@@ -421,31 +433,33 @@
         }
     }
     // ▲▲▲ FIM [09.03]
-    // ▼▼▼ [09.04] Últimas cores + promoções ────────────────────────────
-    async function obterUltimasCoresFirebase(nome, turma, mod) {
+// ▼▼▼ [09.04] Últimas cores + promoções ────────────────────────────
+    async function obterUltimasCoresFirebase(nome, turma, mod, opcoes = {}) {
         try {
             const chave = chaveAlunoCopa(nome, turma);
-            const snap = await database.ref(`${CAMINHO_ULTIMAS_CORES}/${chave}/${mod}`).once("value");
+            const caminhoCores = _obterCaminhoCoresEvento(opcoes);
+            const snap = await database.ref(`${caminhoCores}/${chave}/${mod}`).once("value");
             const dados = snap.val() || {};
-            localStorage.setItem(chaveLocalCores(nome, turma, mod), JSON.stringify(dados));
+            localStorage.setItem(chaveLocalCores(nome, turma, mod, opcoes), JSON.stringify(dados));
             return dados;
         } catch(e) {
-            try { return JSON.parse(localStorage.getItem(chaveLocalCores(nome, turma, mod)) || "{}"); }
+            try { return JSON.parse(localStorage.getItem(chaveLocalCores(nome, turma, mod, opcoes)) || "{}"); }
             catch(_) { return {}; }
         }
     }
-    async function salvarUltimasCoresFirebase(nome, turma, mod, cores) {
-        localStorage.setItem(chaveLocalCores(nome, turma, mod), JSON.stringify(cores));
+    async function salvarUltimasCoresFirebase(nome, turma, mod, cores, opcoes = {}) {
+        localStorage.setItem(chaveLocalCores(nome, turma, mod, opcoes), JSON.stringify(cores));
         try {
             const chave = chaveAlunoCopa(nome, turma);
-            await database.ref(`${CAMINHO_ULTIMAS_CORES}/${chave}/${mod}`).set(cores);
+            const caminhoCores = _obterCaminhoCoresEvento(opcoes);
+            await database.ref(`${caminhoCores}/${chave}/${mod}`).set(cores);
         } catch(e) { console.warn("Cores salvas apenas localmente:", e); }
     }
-    async function verificarPromocoes(nome, turma, mod, fonteAtual) {
-        const chave = chaveLocalCores(nome, turma, mod);
+    async function verificarPromocoes(nome, turma, mod, fonteAtual, opcoes = {}) {
+        const chave = chaveLocalCores(nome, turma, mod, opcoes);
         let anterior;
         try { anterior = JSON.parse(localStorage.getItem(chave) || "null"); } catch(_) { anterior = null; }
-        if (!anterior) anterior = await obterUltimasCoresFirebase(nome, turma, mod) || {};
+        if (!anterior) anterior = await obterUltimasCoresFirebase(nome, turma, mod, opcoes) || {};
         const promocoes = [], novasCores = {};
         let temDados = false;
         Object.entries(fonteAtual).forEach(([op, d]) => {
@@ -457,7 +471,7 @@
             const corAnt = anterior[op];
             if (corAnt && corAnt !== "verde" && cor === "verde") promocoes.push(op);
         });
-        if (temDados) await salvarUltimasCoresFirebase(nome, turma, mod, novasCores);
+        if (temDados) await salvarUltimasCoresFirebase(nome, turma, mod, novasCores, opcoes);
         return promocoes;
     }
     // ▲▲▲ FIM [09.04]
@@ -503,8 +517,8 @@
         return lista.sort((a, b) => b.peso - a.peso);
     }
 
-    async function contarPendentesTreino(nome, turma, mod, minTent = MAPA_MIN_TENT_PADRAO) {
-        const mapaMod = await obterMapaFirebase(nome, turma, mod) || obterMapaLocal(nome, turma, mod) || {};
+    async function contarPendentesTreino(nome, turma, mod, minTent = MAPA_MIN_TENT_PADRAO, opcoes = {}) {
+        const mapaMod = await obterMapaFirebase(nome, turma, mod, opcoes) || obterMapaLocal(nome, turma, mod, opcoes) || {};
         const ops = obterOperacoesDaModalidade(mod);
         const cont = { cinza: 0, vermelho: 0, amarelo: 0, azul: 0, parcial: 0, verde: 0 };
         ops.forEach(op => {
@@ -553,7 +567,10 @@
                 </div>
               </div>`;
 
-        h += renderizarResumoCertificados(fonte, modalidadeAtual);
+        const ehMapaOlimp = (typeof ehEscopoMapaOlimpiadas === "function") && ehEscopoMapaOlimpiadas();
+        if (!ehMapaOlimp) {
+            h += renderizarResumoCertificados(fonte, modalidadeAtual);
+        }
 
         const qFracos = cont.vermelho + cont.amarelo + cont.azul + cont.cinza + cont.parcial;
         if (qFracos >= 3) {
