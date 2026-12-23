@@ -3157,10 +3157,13 @@ if (modoTreino) {
         }
 
         let foraDoPrazo = false;
-        try {
-            const etapaAtual = await obterDadosEtapa(true);
-            if (etapaAtual.fimPrevistoEm && Date.now() > etapaAtual.fimPrevistoEm) foraDoPrazo = true;
-        } catch(e) { console.warn("Falha ao validar prazo da etapa:", e); }
+        const ehArenaLivreFinalizacao = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre");
+        if (!ehArenaLivreFinalizacao) {
+            try {
+                const etapaAtual = await obterDadosEtapa(true);
+                if (etapaAtual.fimPrevistoEm && Date.now() > etapaAtual.fimPrevistoEm) foraDoPrazo = true;
+            } catch(e) { console.warn("Falha ao validar prazo da etapa:", e); }
+        }
 
         // Chama a tela de splash
         mostrarSplashPosicao();
@@ -3988,10 +3991,13 @@ if (modoTreino) {
             notificar("Dados da partida não disponíveis.", "aviso");
             return;
         }
-        const fase = await resolverFaseAtual();
-        if (!etapaPermiteClassificatoria(fase.tipo)) {
-            notificar("A Etapa Classificatória não está mais disponível no momento.", "aviso", 6000);
-            return;
+        const ehArenaLivre = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre");
+        if (!ehArenaLivre) {
+            const fase = await resolverFaseAtual();
+            if (!etapaPermiteClassificatoria(fase.tipo)) {
+                notificar("A Etapa Classificatória não está mais disponível no momento.", "aviso", 6000);
+                return;
+            }
         }
 
         // ⚠️ v10.13.0 · P-B4 (Pacote 2) — Verificar Modo Classificatória Única
