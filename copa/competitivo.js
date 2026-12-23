@@ -2255,11 +2255,12 @@ function abrirBuscarAlunoComMeusDados() {
 // ▼▼▼ [14.04] Navegação e registro ─────────────────────────────────
     const TELAS_COM_NAV_GLOBAL = new Set([
         "tela-inicial", "tela-mais", "tela-ranking",
-        "tela-desempenho", "tela-album", "tela-hall-fama", "tela-perfil",
-        "tela-meu-progresso"
+        "tela-desempenho", "tela-album", "tela-hall-fama", "tela-hall-livre",
+        "tela-perfil", "tela-meu-progresso"
     ]);
     const MAPA_NAV_ATIVA = {
         "tela-hall-fama":    "hall",
+        "tela-hall-livre":   "hall",
         "tela-ranking":      "ranking",
         "tela-desempenho":   "desempenho",
         "tela-album":        "album",
@@ -2285,9 +2286,9 @@ function abrirBuscarAlunoComMeusDados() {
             "tela-inicial", "tela-single", "tela-jogo", "tela-resultado", 
             "tela-ranking", "tela-perfil", "tela-desempenho", "tela-painel", 
             "tela-preparacao", "tela-album", "tela-mais", "tela-hall-fama", 
-            "tela-meu-progresso", "tela-aprender", "tela-corrida", 
+           "tela-meu-progresso", "tela-aprender", "tela-corrida", 
             "tela-maratona", "tela-ranking-maratona", "tela-hall-maratona",
-            "tela-hall-olimpiadas", "tela-quadro-medalhas"
+            "tela-hall-olimpiadas", "tela-quadro-medalhas", "tela-hall-livre"
         ];
         
         telas.forEach(t => { document.getElementById(t)?.classList.add("hidden"); });
