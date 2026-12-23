@@ -4797,6 +4797,45 @@ async function iniciarTreinoInteligenteParaMod(mod) {
     let _jaAvisouDesatualizado = false;
 
     function _aplicarEstadoBadgeVersao(publicada) {
+    const badge = document.getElementById("header-versao-atual");
+    if (!badge) return;
+
+    const textoVisivel = badge.textContent.trim() || `v${APP_VERSION}`;
+
+    if (!publicada) {
+        badge.classList.remove("versao-ok", "versao-desatualizada");
+        badge.title = "Versão atual · Clique para ver o histórico de versões";
+        badge.setAttribute(
+            "aria-label",
+            `${textoVisivel}. Ver a versão atual e o histórico de versões.`
+        );
+        _ultimoEstadoVersao = "neutro";
+        return;
+    }
+
+    const local = normalizarVersao(APP_VERSION);
+    const cmp = compararVersoes(local, publicada);
+
+    if (cmp < 0) {
+        badge.classList.remove("versao-ok");
+        badge.classList.add("versao-desatualizada");
+        badge.title = `Nova versão disponível (v${publicada}) — clique para recarregar`;
+        badge.setAttribute(
+            "aria-label",
+            `${textoVisivel}. Nova versão disponível: v${publicada}. Clique para recarregar.`
+        );
+        _ultimoEstadoVersao = "desatualizada";
+    } else {
+        badge.classList.remove("versao-desatualizada");
+        badge.classList.add("versao-ok");
+        badge.title = "Você está na última versão · Clique para ver o histórico de versões";
+        badge.setAttribute(
+            "aria-label",
+            `${textoVisivel}. Você está na última versão. Clique para ver o histórico de versões.`
+        );
+        _ultimoEstadoVersao = "ok";
+    }
+}
         const badge = document.getElementById("header-versao-atual");
         if (!badge) return;
 
