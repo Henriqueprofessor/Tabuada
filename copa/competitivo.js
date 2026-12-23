@@ -3005,6 +3005,10 @@ let historicoContasPartida = [];
         
        _homeMapaCache = null;
         document.getElementById("classif-recordes-ops-banner")?.remove();
+        const _elRitmo = document.getElementById("classif-ritmo-card-container"); if (_elRitmo) _elRitmo.innerHTML = "";
+        const _elTop5  = document.getElementById("classif-top5-turma-container"); if (_elTop5) _elTop5.innerHTML = "";
+        const _elRev   = document.getElementById("classif-revisao-container"); if (_elRev) _elRev.innerHTML = "";
+        const _elEmoji = document.getElementById("classif-resultado-emoji"); if (_elEmoji) _elEmoji.textContent = "🏆";
 
         const _ov = document.getElementById("feedback-erro-treino");
         if (_ov) _ov.classList.add("hidden");
@@ -3013,8 +3017,9 @@ let historicoContasPartida = [];
         const tempoMedio = temposCorretas.length ? temposCorretas.reduce((a, b) => a + b, 0) / temposCorretas.length : 10;
 
         if (treinoAnonimo) {
-            document.getElementById("resultado-titulo").innerHTML = "🎯 Treino Livre concluído!";
-            document.getElementById("feedback-pontos").innerHTML = `Você acertou <strong>${acertos}/20</strong>.<br><small style="color:#6c757d;">Tempo médio dos acertos: <strong>${tempoMedio.toFixed(2)}s</strong>.</small>`;
+            if (_elEmoji) _elEmoji.textContent = "🎯";
+            document.getElementById("resultado-titulo").innerHTML = "Treino Livre concluído!";
+            document.getElementById("feedback-pontos").innerHTML = `Você acertou <strong>${acertos}/20</strong> · Média dos acertos: <strong>${tempoMedio.toFixed(2)}s</strong>.`;
             document.getElementById("cards-comparacao-resultado").innerHTML = "";
             document.getElementById("card-classificacao-container").innerHTML = "";
             document.getElementById("resumo-turma").innerText = "—";
@@ -3026,10 +3031,24 @@ let historicoContasPartida = [];
             document.getElementById("resumo-melhor-media").innerText = "--";
             document.getElementById("resumo-media-turma").innerText = "--";
             document.getElementById("resumo-status").innerHTML = `<span class="tag tag-participante">Treino Livre</span>`;
-            document.getElementById("feedback-ranking-container").innerHTML = `<div class="feedback-ranking"><strong>💡 Treino Livre</strong><br>Nenhuma informação foi salva. Quando a etapa oficial começar, suas partidas valerão para a classificação!</div>`;
+            document.getElementById("feedback-ranking-container").innerHTML = `<div class="feedback-ranking"><strong>💡 Treino Livre</strong><br>Nenhuma informação foi salva. Quando quiser competir, faça seu cadastro ou jogue na sua conta!</div>`;
             document.getElementById("mapa-tabuadas-container").innerHTML = "";
+            document.getElementById("ranking-turmas-resultado-container").innerHTML = "";
             document.getElementById("btn-treinar-novamente")?.classList.add("hidden");
             document.getElementById("btn-compartilhar")?.classList.add("hidden");
+            if (typeof _renderizarDiagnosticoClassificatoria === "function") {
+                _renderizarDiagnosticoClassificatoria({
+                    nome: "Visitante",
+                    turma: "—",
+                    modalidade: modalidadeAtual,
+                    pontos: 0,
+                    acertos,
+                    erros,
+                    tempoMedio,
+                    isTreino: true,
+                    historicoContas: Array.isArray(historicoContasPartida) ? historicoContasPartida.slice() : []
+                }, null);
+            }
             somConclusao();
             treinoAnonimo = false; modoTreino = false; treinoListaInteligente = null; treinoFocoAbsoluto = null;
             mostrarTela("tela-resultado");
@@ -3106,23 +3125,47 @@ if (modoTreino) {
                 return;
             }
 
-            let t = "🎯 Resultado do Treino";
-            if (treinoFocoAbsoluto && treinoFocoAbsoluto.length) t = `🎯 Foco absoluto — ${treinoFocoAbsoluto.length} ${treinoFocoAbsoluto.length === 1 ? "operação" : "operações"}`;
-            else if (treinoFocoOperacoes && treinoFocoOperacoes.length === 1) t = `🎯 Treino focado — ${treinoFocoOperacoes[0].fA}×${treinoFocoOperacoes[0].fB}`;
-            else if (treinoFocoOperacoes && treinoFocoOperacoes.length > 1) t = `🎯 Treino focado — ${treinoFocoOperacoes.length} operações`;
-            else if (treinoListaInteligente && treinoListaInteligente.length) t = `🎯 Treino inteligente — ${treinoListaInteligente.length} operações`;
+
+let t = "Treino concluído!";
+            if (treinoFocoAbsoluto && treinoFocoAbsoluto.length) t = `Foco absoluto — ${treinoFocoAbsoluto.length} ${treinoFocoAbsoluto.length === 1 ? "operação" : "operações"}`;
+            else if (treinoFocoOperacoes && treinoFocoOperacoes.length === 1) t = `Treino focado — ${treinoFocoOperacoes[0].fA}×${treinoFocoOperacoes[0].fB}`;
+            else if (treinoFocoOperacoes && treinoFocoOperacoes.length > 1) t = `Treino focado — ${treinoFocoOperacoes.length} operações`;
+            else if (treinoListaInteligente && treinoListaInteligente.length) t = `Treino inteligente — ${treinoListaInteligente.length} operações`;
             
+            const elEmojiTreino = document.getElementById("classif-resultado-emoji");
+            if (elEmojiTreino) elEmojiTreino.textContent = (acertos === 20) ? "🏆" : (acertos >= 16 ? "⚡" : "🎯");
             document.getElementById("resultado-titulo").innerHTML = t;
-            document.getElementById("feedback-pontos").innerHTML = `${escaparHtml(alunoAtual)}, treino concluído!`;
+            document.getElementById("feedback-pontos").innerHTML = `${escaparHtml(alunoAtual)}, treino salvo no seu Mapa de Tabuadas!`;
             document.getElementById("cards-comparacao-resultado").innerHTML = "";
             document.getElementById("card-classificacao-container").innerHTML = "";
+            document.getElementById("ranking-turmas-resultado-container").innerHTML = "";
+            document.getElementById("mapa-tabuadas-container").innerHTML = "";
             document.getElementById("resumo-acertos").innerText = `${acertos}/20`;
             document.getElementById("resumo-erros").innerText = erros;
             document.getElementById("resumo-tempo").innerText = `${tempoMedio.toFixed(2)}s`;
             document.getElementById("resumo-sequencia").innerText = maiorSequencia;
             document.getElementById("resumo-turma").innerText = turmaAtual;
             document.getElementById("resumo-modalidade").innerHTML = MODALIDADES[modalidadeAtual].nome;
+            document.getElementById("resumo-melhor-media").innerText = "--";
+            document.getElementById("resumo-media-turma").innerText = "--";
             document.getElementById("resumo-status").innerHTML = treinoFocoAbsoluto ? "Foco Absoluto" : (treinoFocoOperacoes ? "Treino Focado" : (treinoListaInteligente ? "Treino Inteligente" : "Modo Treino"));
+
+            if (typeof _renderizarCardRitmoClassificatoria === "function") {
+                _renderizarCardRitmoClassificatoria(tempoMedio, acertos, erros, true);
+            }
+            if (typeof _renderizarDiagnosticoClassificatoria === "function") {
+                _renderizarDiagnosticoClassificatoria({
+                    nome: alunoAtual,
+                    turma: turmaAtual,
+                    modalidade: modalidadeAtual,
+                    pontos: 0,
+                    acertos,
+                    erros,
+                    tempoMedio,
+                    isTreino: true,
+                    historicoContas: Array.isArray(historicoContasPartida) ? historicoContasPartida.slice() : []
+                }, null);
+            }
 
             mostrarTela("tela-resultado");
             somConclusao();
@@ -3142,7 +3185,7 @@ if (modoTreino) {
                     mapaFonteAgregada = await obterDesempenhoOperacoesGlobal(alunoAtual, turmaAtual, opcoesMapa);
                     if (!Object.keys(mapaFonteAgregada).length) mapaFonteAgregada = mapaFonteUltima;
                     promocoesRecentes = await verificarPromocoes(alunoAtual, turmaAtual, modalidadeAtual, mapaFonteAgregada, opcoesMapa);
-                    document.getElementById("mapa-tabuadas-container").innerHTML = renderizarMapa();
+                    document.getElementById("mapa-tabuadas-container").innerHTML = "";
                     if (promocoesRecentes.length > 0) { mostrarBannerPromocao(promocoesRecentes); dispararConfetes(); setTimeout(() => { promocoesRecentes = []; }, 6000); }
                     document.getElementById("feedback-ranking-container").innerHTML = gerarPlanoTreinoResultado();
                     
@@ -3679,6 +3722,538 @@ if (modoTreino) {
         document.getElementById("feedback-ranking-container").innerHTML = f;
     }
 
+    let _classifRevisaoState = {
+        dados: null,
+        rankingTurma: null,
+        abaAtiva: "resumo",
+        ordemTecnica: "ordem",
+        analise: null
+    };
+
+    function _obterMarcoRitmoClassificatoria(tempoSeg) {
+        if (!tempoSeg || tempoSeg <= 0) return null;
+        const ritmoStr = Number(tempoSeg).toFixed(2);
+        const ritmoNum = Number(ritmoStr);
+        if (ritmoNum < 1.20) {
+            return {
+                id: "elite", emoji: "🚀", titulo: "Ritmo de Campeão / Elite", ritmoStr, diffMeta: "0.00",
+                corBorda: "#a855f7", corFundo: "rgba(168,85,247,0.14)", corTexto: "#e9d5ff",
+                subtexto: `Reflexo absurdo (${ritmoStr}s/conta)! Pontuação máxima em velocidade para liderar a turma.`
+            };
+        }
+        if (ritmoNum <= 1.49) {
+            return {
+                id: "ouro", emoji: "⚡", titulo: "Ritmo de Ouro", ritmoStr, diffMeta: "0.00",
+                corBorda: "#fbbf24", corFundo: "rgba(251,191,36,0.12)", corTexto: "#fde047",
+                subtexto: `Reflexo extraordinário (${ritmoStr}s/conta)! Próximo desafio: baixar de 1,20s para o Ritmo de Elite 🚀.`
+            };
+        }
+        if (ritmoNum <= 2.00) {
+            return {
+                id: "pronto", emoji: "🥇", titulo: "Ritmo Competitivo", ritmoStr, diffMeta: "0.00",
+                corBorda: "#10b981", corFundo: "rgba(16,185,129,0.12)", corTexto: "#6ee7b7",
+                subtexto: `Ritmo sólido (${ritmoStr}s/conta)! Próximo desafio: baixar de 1,50s para ganhar ainda mais pontos ⚡.`
+            };
+        }
+        const diff = (ritmoNum - 2.00).toFixed(2);
+        return {
+            id: "quase", emoji: "🥈", titulo: "Quase Lá", ritmoStr, diffMeta: diff,
+            corBorda: "#f59e0b", corFundo: "rgba(245,158,11,0.10)", corTexto: "#fcd34d",
+            subtexto: `Seu ritmo médio foi ${ritmoStr}s (faltam +${diff}s para baixar dos 2,00s). Treine os gargalos abaixo!`
+        };
+    }
+
+    function _renderizarCardRitmoClassificatoria(tempoMedioSeg, acertosNum, errosNum, ehTreino) {
+        const ctn = document.getElementById("classif-ritmo-card-container");
+        if (!ctn) return;
+        const total = (Number(acertosNum) || 0) + (Number(errosNum) || 0);
+        const precisaoPct = total > 0 ? Math.round((acertosNum / total) * 100) : 0;
+        const precisaoOk = total > 0 && (acertosNum / total) >= 0.80;
+        const marco = _obterMarcoRitmoClassificatoria(acertosNum > 0 ? tempoMedioSeg : 0);
+
+        if (!marco) { ctn.innerHTML = ""; return; }
+
+        if (!precisaoOk) {
+            ctn.innerHTML = `
+                <div style="background:rgba(239,68,68,0.10); border:1px solid rgba(239,68,68,0.45); border-radius:12px; padding:12px 14px; display:flex; align-items:center; gap:12px; text-align:left;">
+                    <span style="font-size:24px;">🎯</span>
+                    <div>
+                        <div style="font-size:13.5px; font-weight:900; color:#fca5a5;">Atenção à Precisão (${precisaoPct}%) · Ritmo: ${marco.ritmoStr}s/conta</div>
+                        <div style="font-size:12px; color:#cbd5e1; margin-top:2px;">Para conquistar recordes no Mural de Velocidade e maximizar seus pontos, mire em pelo menos <strong>80% de acerto</strong> (16/20)!</div>
+                    </div>
+                </div>`;
+            return;
+        }
+
+        ctn.innerHTML = `
+            <div style="background:${marco.corFundo}; border:1px solid ${marco.corBorda}; border-radius:12px; padding:12px 14px; display:flex; align-items:center; gap:12px; text-align:left;">
+                <span style="font-size:24px;">${marco.emoji}</span>
+                <div>
+                    <div style="font-size:13.5px; font-weight:900; color:${marco.corTexto};">${marco.titulo} (${marco.ritmoStr}s/conta) · ${precisaoPct}% de precisão</div>
+                    <div style="font-size:12px; color:#cbd5e1; margin-top:2px;">${marco.subtexto}</div>
+                </div>
+            </div>`;
+    }
+
+    function _renderizarTop5TurmaClassificatoria(rt, melhor, tent) {
+        const ctn = document.getElementById("classif-top5-turma-container");
+        if (!ctn) return;
+        if (!Array.isArray(rt) || rt.length === 0) { ctn.innerHTML = ""; return; }
+
+        const modNome = MODALIDADES[tent.modalidade]?.nome || tent.modalidade;
+        const meuNomeNorm = normalizarNome(tent.nome || "");
+        const minhaTurma = String(tent.turma || "");
+        const top5 = rt.slice(0, 5);
+        const minhaIdx = rt.findIndex(r => normalizarNome(r.nome) === meuNomeNorm && String(r.turma) === minhaTurma);
+
+        const gerarLinha = (r, posIdx) => {
+            const pos = posIdx + 1;
+            const ehVoce = normalizarNome(r.nome) === meuNomeNorm && String(r.turma) === minhaTurma;
+            const posTxt = pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : `${pos}º`;
+            const ptsStr = Number(r.pontos || 0).toLocaleString("pt-BR");
+            const tmStr = Number(r.tempoMedio) > 0 ? `${Number(r.tempoMedio).toFixed(2)}s` : "—";
+            return `
+                <div class="corrida-rank-linha ${ehVoce ? "voce" : ""}">
+                    <span class="corrida-rank-pos">${posTxt}</span>
+                    <span class="corrida-rank-nome">${escaparHtml(obterNomePublico(r.nome))}<small>${r.acertos || 0}/20 acertos${ehVoce ? " · você" : ""}</small></span>
+                    <span class="corrida-rank-metric"><strong>${ptsStr}</strong> pts</span>
+                    <span class="corrida-rank-metric">${tmStr}</span>
+                </div>`;
+        };
+
+        let linhasHtml = top5.map((r, i) => gerarLinha(r, i)).join("");
+        if (minhaIdx >= 5) {
+            linhasHtml += `<div style="text-align:center; font-size:11px; color:#94a3b8; padding:2px 0;">· · ·</div>` + gerarLinha(rt[minhaIdx], minhaIdx);
+        }
+
+        ctn.innerHTML = `
+            <div class="corrida-rank-card">
+                <div class="corrida-rank-titulo">
+                    <span>🏆 Top ${Math.min(5, rt.length)} da Turma ${escaparHtml(minhaTurma)} · ${escaparHtml(modNome)}</span>
+                    <small>${rt.length} ${rt.length === 1 ? "atleta" : "atletas"}</small>
+                </div>
+                ${linhasHtml}
+            </div>`;
+    }
+
+    function _compararPartidaAnteriorClassificatoria(dados, mediaReacaoMs) {
+        if (!dados || dados.isTreino || !dados.modalidade) return null;
+        const chave = `copa_classif_ult_${dados.modalidade}`;
+        let anterior = null;
+        try { const raw = localStorage.getItem(chave); if (raw) anterior = JSON.parse(raw); } catch(e) {}
+
+        try {
+            localStorage.setItem(chave, JSON.stringify({
+                pontos: Number(dados.pontos) || 0,
+                acertos: Number(dados.acertos) || 0,
+                tempoMedioMs: Math.round(mediaReacaoMs),
+                data: new Date().toISOString()
+            }));
+        } catch(e) {}
+
+        if (!anterior || !anterior.tempoMedioMs) return null;
+
+        const diffPts = (Number(dados.pontos) || 0) - (Number(anterior.pontos) || 0);
+        const prevTm = (Number(anterior.tempoMedioMs) / 1000).toFixed(2);
+        const atualTm = (mediaReacaoMs / 1000).toFixed(2);
+
+        if (diffPts > 0) {
+            return `📈 <strong>Evolução na Copa:</strong> <strong>+${diffPts.toLocaleString("pt-BR")} pts</strong> em relação à sua partida anterior (${Number(anterior.pontos).toLocaleString("pt-BR")} → ${Number(dados.pontos).toLocaleString("pt-BR")} · ritmo ${prevTm}s → ${atualTm}s)!`;
+        }
+        if (diffPts === 0) {
+            return `🎯 <strong>Consistência:</strong> repetiu os <strong>${Number(dados.pontos).toLocaleString("pt-BR")} pts</strong> da partida anterior (ritmo ${prevTm}s → ${atualTm}s).`;
+        }
+        return `📊 <strong>Oscilação na Copa:</strong> ${diffPts.toLocaleString("pt-BR")} pts em relação à partida anterior (${Number(anterior.pontos).toLocaleString("pt-BR")} → ${Number(dados.pontos).toLocaleString("pt-BR")} · ritmo ${prevTm}s → ${atualTm}s).`;
+    }
+
+    function _calcularAnaliseTecnicaClassificatoria(dados, rankingTurma) {
+        const hist = Array.isArray(dados?.historicoContas) ? dados.historicoContas : [];
+        if (!hist.length) return null;
+
+        const total = hist.length;
+        const corretasHist = hist.filter(c => !!c.acertou);
+        const somaTodasMs = hist.reduce((acc, c) => acc + Math.max(1, Number(c.tempoMs) || 0), 0);
+        const somaCorretasMs = corretasHist.reduce((acc, c) => acc + Math.max(1, Number(c.tempoMs) || 0), 0);
+        const mediaReacaoMs = corretasHist.length > 0 ? (somaCorretasMs / corretasHist.length) : (somaTodasMs / total);
+        const mediaReacaoStr = (mediaReacaoMs / 1000).toFixed(2);
+
+        const itens = hist.map((c, idx) => {
+            const tempoMs = Math.max(1, Number(c.tempoMs) || 0);
+            const tempoStr = (tempoMs / 1000).toFixed(2);
+            const diffMs = tempoMs - mediaReacaoMs;
+            const diffAbsStr = (Math.abs(diffMs) / 1000).toFixed(2);
+            const ehAcimaMedia = tempoMs > mediaReacaoMs;
+            const naMediaExata = diffAbsStr === "0.00";
+            const diffLabel = naMediaExata ? "na média" : (ehAcimaMedia ? `+${diffAbsStr}s` : `-${diffAbsStr}s`);
+            const produtoVal = Number(c.produto ?? (c.fA * c.fB));
+
+            return {
+                numero: idx + 1,
+                fA: c.fA,
+                fB: c.fB,
+                produto: produtoVal,
+                respostaDada: c.respostaDada,
+                acertou: !!c.acertou,
+                tempoMs,
+                tempoStr,
+                ehAcimaMedia,
+                diffLabel,
+                ehGargalo: ehAcimaMedia || !c.acertou
+            };
+        });
+
+        const qtdAcima = itens.filter(i => i.ehAcimaMedia).length;
+        const qtdAbaixo = total - qtdAcima;
+        const pctAcima = Math.round((qtdAcima / total) * 100);
+        const pctAbaixo = 100 - pctAcima;
+
+        let fadiga = null;
+        if (total >= 6) {
+            const terco = Math.floor(total / 3);
+            const b1 = itens.slice(0, terco);
+            const b2 = itens.slice(terco, terco * 2);
+            const b3 = itens.slice(terco * 2);
+            const mediaL = arr => arr.reduce((s, i) => s + i.tempoMs, 0) / arr.length;
+            const m1 = mediaL(b1), m2 = mediaL(b2), m3 = mediaL(b3);
+            const varPct = m1 > 0 ? Math.round(((m3 - m1) / m1) * 100) : 0;
+            let leitura = "⚖️ <strong>Ritmo constante</strong> do início ao fim!";
+            if (varPct <= -8) leitura = `🔥 <strong>Aquecimento turbo:</strong> você terminou <strong>${Math.abs(varPct)}% mais rápido</strong> do que começou!`;
+            else if (varPct >= 10) leitura = `😮‍💨 <strong>Queda de fôlego no final:</strong> as últimas contas ficaram <strong>${varPct}% mais lentas</strong> que o início.`;
+            fadiga = {
+                r1: `#1–#${b1[b1.length - 1].numero}`,
+                r2: `#${b2[0].numero}–#${b2[b2.length - 1].numero}`,
+                r3: `#${b3[0].numero}–#${b3[b3.length - 1].numero}`,
+                m1Str: (m1 / 1000).toFixed(2),
+                m2Str: (m2 / 1000).toFixed(2),
+                m3Str: (m3 / 1000).toFixed(2),
+                leitura
+            };
+        }
+
+        const ordenadosDesc = itens.slice().sort((a, b) => b.tempoMs - a.tempoMs);
+        const maisRapida = itens.slice().sort((a, b) => a.tempoMs - b.tempoMs)[0];
+        const maisLenta = ordenadosDesc[0];
+        const amplitudeStr = ((maisLenta.tempoMs - maisRapida.tempoMs) / 1000).toFixed(2);
+
+        const topGargalos = ordenadosDesc.filter(i => i.ehAcimaMedia).slice(0, 3);
+        let simuladorTexto = null;
+        let projecaoTurmaTxt = null;
+        if (topGargalos.length > 0) {
+            const economiaTotalMs = topGargalos.reduce((acc, i) => acc + (i.tempoMs - mediaReacaoMs), 0);
+            if (economiaTotalMs >= 150) {
+                const economiaCorretasMs = topGargalos.filter(i => i.acertou).reduce((acc, i) => acc + (i.tempoMs - mediaReacaoMs), 0);
+                const ritmoNovoMs = corretasHist.length > 0
+                    ? Math.max(1, mediaReacaoMs - (economiaCorretasMs / corretasHist.length))
+                    : Math.max(1, mediaReacaoMs - (economiaTotalMs / total));
+
+                let ganhoPts = 0;
+                if (!dados.isTreino && typeof calcularPontosResposta === "function") {
+                    const ptsMedia = calcularPontosResposta(mediaReacaoMs / 1000);
+                    topGargalos.forEach(g => {
+                        if (g.acertou) {
+                            const ptsG = calcularPontosResposta(g.tempoMs / 1000);
+                            ganhoPts += Math.max(0, ptsMedia - ptsG);
+                        }
+                    });
+                }
+
+                const ptsTxt = ganhoPts > 0 ? ` (rendendo cerca de <strong>+${ganhoPts.toLocaleString("pt-BR")} pts</strong>)` : "";
+                simuladorTexto = `💡 <strong>Corte de gargalos:</strong> se você baixar apenas suas ${topGargalos.length} contas mais lentas até sua média (${mediaReacaoStr}s), ganha <strong>${(economiaTotalMs / 1000).toFixed(2)}s</strong> e seu ritmo dos acertos cai de <strong>${mediaReacaoStr}s</strong> para <strong>${(ritmoNovoMs / 1000).toFixed(2)}s/conta</strong>${ptsTxt}!`;
+
+                if (!dados.isTreino && ganhoPts > 0 && Array.isArray(rankingTurma)) {
+                    const ptsProj = (Number(dados.pontos) || 0) + ganhoPts;
+                    const meuNorm = normalizarNome(dados.nome || "");
+                    const minhaT = String(dados.turma || "");
+                    const outros = rankingTurma.filter(r => !(normalizarNome(r.nome) === meuNorm && String(r.turma) === minhaT));
+                    const aFrente = outros.filter(r => (Number(r.pontos) || 0) >= ptsProj);
+                    const posProj = aFrente.length + 1;
+                    const ultrapassados = outros.filter(r => {
+                        const rp = Number(r.pontos) || 0;
+                        return rp < ptsProj && rp >= (Number(dados.pontos) || 0);
+                    });
+
+                    if (posProj === 1) {
+                        if (outros.length === 0) {
+                            projecaoTurmaTxt = `👑 Com ~<strong>${ptsProj.toLocaleString("pt-BR")} pts</strong>, você seguiria em <strong>1º lugar 🥇</strong> na turma!`;
+                        } else {
+                            projecaoTurmaTxt = `🥇 <strong>Projeção na turma:</strong> com ~<strong>${ptsProj.toLocaleString("pt-BR")} pts</strong>, você assumiria o <strong>1º lugar 🥇</strong> superando <strong>${escaparHtml(outros[0].nome)}</strong>!`;
+                        }
+                    } else if (ultrapassados.length > 0) {
+                        const prox = aFrente[aFrente.length - 1];
+                        projecaoTurmaTxt = `🎯 <strong>Projeção na turma:</strong> com ~<strong>${ptsProj.toLocaleString("pt-BR")} pts</strong>, você iria para <strong>${posProj}º lugar</strong>, ultrapassando <strong>${escaparHtml(ultrapassados[0].nome)}</strong>${ultrapassados.length > 1 ? ` e mais ${ultrapassados.length - 1}` : ""} (atrás de ${escaparHtml(prox.nome)})!`;
+                    } else {
+                        const prox = aFrente[aFrente.length - 1];
+                        const faltam = Math.max(1, (Number(prox.pontos) || 0) - ptsProj);
+                        projecaoTurmaTxt = `👀 <strong>Na mira da turma:</strong> com ~<strong>${ptsProj.toLocaleString("pt-BR")} pts</strong>, ficaria em <strong>${posProj}º lugar</strong> a <strong>${faltam.toLocaleString("pt-BR")} pts</strong> de <strong>${escaparHtml(prox.nome)}</strong>!`;
+                    }
+                }
+            }
+        }
+
+        const vistos = new Set();
+        const gargalosDeck = [];
+        itens.forEach(item => {
+            if (item.ehGargalo) {
+                const k = `${item.fA}x${item.fB}`;
+                if (!vistos.has(k)) {
+                    vistos.add(k);
+                    gargalosDeck.push({ fA: item.fA, fB: item.fB, produto: item.produto });
+                }
+            }
+        });
+
+        const comparacaoAnterior = _compararPartidaAnteriorClassificatoria(dados, mediaReacaoMs);
+
+        return {
+            total,
+            qtdCorretas: corretasHist.length,
+            mediaReacaoMs,
+            mediaReacaoStr,
+            itens,
+            qtdAbaixo,
+            qtdAcima,
+            pctAbaixo,
+            pctAcima,
+            fadiga,
+            simuladorTexto,
+            projecaoTurmaTxt,
+            maisRapidaStr: maisRapida.tempoStr,
+            maisLentaStr: maisLenta.tempoStr,
+            amplitudeStr,
+            gargalosDeck,
+            comparacaoAnterior
+        };
+    }
+
+    function _renderizarResumoClassificatoriaHtml(analise) {
+        if (!analise) return "";
+        const errosItens = analise.itens.filter(i => !i.acertou);
+        let errosHtml = "";
+        if (errosItens.length === 0) {
+            errosHtml = `
+                <div class="corrida-revisao-titulo">🔁 Revisão de erros</div>
+                <div class="corrida-revisao-vazio">✨ Nenhum erro nesta partida!</div>`;
+        } else {
+            const itens = errosItens.slice(0, 12).map(e => `
+                <div class="corrida-revisao-item">
+                    <span class="corrida-revisao-op">${e.fA} × ${e.fB}</span>
+                    <span class="corrida-revisao-sua">${e.respostaDada}</span>
+                    <span class="corrida-revisao-certa">${e.produto}</span>
+                </div>`).join("");
+            errosHtml = `
+                <div class="corrida-revisao-titulo">🔁 Revisão de erros <small style="font-weight:700;color:var(--text-muted);text-transform:none;font-size:10.5px;letter-spacing:0;">sua resposta · resposta certa</small></div>
+                <div class="corrida-revisao-lista">${itens}</div>`;
+        }
+
+        const validas = analise.itens.filter(i => i.acertou);
+        const topRapidas = validas.slice().sort((a, b) => a.tempoMs - b.tempoMs).slice(0, 3);
+        let rapidasHtml = "";
+        if (topRapidas.length > 0) {
+            const itensRapidas = topRapidas.map(c => {
+                const iconeVel = c.tempoMs < 1200 ? "🚀" : "⚡";
+                return `
+                    <div class="corrida-revisao-item" style="border-left: 3px solid #10b981;">
+                        <span class="corrida-revisao-op">${c.fA} × ${c.fB} = ${c.produto}</span>
+                        <span class="corrida-revisao-sua" style="color:#6ee7b7; font-weight:800;">${iconeVel} ${c.tempoStr}s</span>
+                        <span class="corrida-revisao-certa" style="color:#6ee7b7; font-size:11px;">✅ Ganhou pontos</span>
+                    </div>`;
+            }).join("");
+            rapidasHtml = `
+                <div style="margin-top:16px;">
+                    <div class="corrida-revisao-titulo" style="color:var(--neon-green);">
+                        <span>⚡ Onde você voou (As 3 contas mais rápidas)</span>
+                        <small style="font-weight:700;color:var(--text-muted);text-transform:none;font-size:10.5px;">reflexo nota 10</small>
+                    </div>
+                    <div class="corrida-revisao-lista">${itensRapidas}</div>
+                </div>`;
+        }
+
+        const topLentas = analise.itens.slice().sort((a, b) => b.tempoMs - a.tempoMs).slice(0, 3);
+        const itensLentas = topLentas.map(c => {
+            const lenta = Number(c.tempoStr) > 2.00;
+            return `
+                <div class="corrida-revisao-item" style="border-left: 3px solid ${lenta ? '#ef4444' : '#fbbf24'};">
+                    <span class="corrida-revisao-op">${c.fA} × ${c.fB} = ${c.produto}</span>
+                    <span class="corrida-revisao-sua" style="color:${lenta ? '#fca5a5' : '#fde047'}; font-weight:800;">⏱️ ${c.tempoStr}s</span>
+                    <span class="corrida-revisao-certa" style="color:${c.acertou ? '#6ee7b7' : '#ef4444'}; font-size:11px;">${c.acertou ? '✅ Acertou' : '❌ Errou'}</span>
+                </div>`;
+        }).join("");
+        const lentasHtml = `
+            <div style="margin-top:16px;">
+                <div class="corrida-revisao-titulo" style="color:var(--neon-gold);">
+                    <span>⏳ Onde você perdeu tempo (As 3 contas mais demoradas)</span>
+                    <small style="font-weight:700;color:var(--text-muted);text-transform:none;font-size:10.5px;">foco para a próxima tentativa</small>
+                </div>
+                <div class="corrida-revisao-lista">${itensLentas}</div>
+            </div>`;
+
+        return errosHtml + rapidasHtml + lentasHtml;
+    }
+
+    function _renderizarAbaTecnicaClassificatoriaHtml(dados, analise, ordemTecnica) {
+        if (!analise) return "";
+        const listaOrdenada = ordemTecnica === "lentas"
+            ? analise.itens.slice().sort((a, b) => b.tempoMs - a.tempoMs)
+            : analise.itens;
+
+        const linhasHtml = listaOrdenada.map(item => {
+            const iconeVel = item.tempoMs < 1200 ? "🚀" : (item.ehAcimaMedia ? "🐢" : "⚡");
+            const corBorda = !item.acertou ? "#ef4444" : (item.ehAcimaMedia ? "#f59e0b" : "#10b981");
+            const corTempo = !item.acertou ? "#fca5a5" : (item.ehAcimaMedia ? "#fcd34d" : "#6ee7b7");
+            const badgeBg = !item.acertou ? "rgba(239,68,68,0.16)" : (item.ehAcimaMedia ? "rgba(245,158,11,0.15)" : "rgba(16,185,129,0.15)");
+            const badgeTxt = !item.acertou ? "❌ Errou" : (item.ehAcimaMedia ? "Acima da média" : "Abaixo da média");
+            const erroTag = !item.acertou ? `<span style="font-size:11px; color:#fca5a5; margin-left:6px; font-weight:700;">(deu ${item.respostaDada})</span>` : "";
+
+            return `
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:rgba(15,23,42,0.62); border:1px solid rgba(148,163,184,0.14); border-left:3px solid ${corBorda}; border-radius:8px; padding:8px 10px;">
+                    <div style="display:flex; align-items:center; gap:8px; min-width:135px;">
+                        <span style="font-size:11px; font-weight:800; color:#94a3b8; min-width:24px;">#${item.numero}</span>
+                        <span style="font-size:13.5px; font-weight:800; color:#f8fafc;">${item.fA} × ${item.fB} = ${item.produto}${erroTag}</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-left:auto;">
+                        <span style="font-size:13px; font-weight:800; color:${corTempo};">${iconeVel} ${item.tempoStr}s</span>
+                        <span style="font-size:11px; color:#94a3b8; font-weight:700;">(${item.diffLabel})</span>
+                        <span style="font-size:11px; font-weight:800; color:${corTempo}; background:${badgeBg}; padding:3px 8px; border-radius:999px; border:1px solid ${corBorda};">${badgeTxt}</span>
+                    </div>
+                </div>`;
+        }).join("");
+
+        const fadigaHtml = analise.fadiga ? `
+            <div style="margin-top:8px; padding-top:8px; border-top:1px solid rgba(148,163,184,0.16); font-size:12px; color:#cbd5e1; line-height:1.45;">
+                <div>${analise.fadiga.leitura}</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; font-size:11.5px; color:#94a3b8;">
+                    <span style="background:rgba(30,41,59,0.85); padding:3px 8px; border-radius:6px;">Início (${analise.fadiga.r1}): <strong style="color:#e2e8f0;">${analise.fadiga.m1Str}s</strong></span>
+                    <span style="background:rgba(30,41,59,0.85); padding:3px 8px; border-radius:6px;">Meio (${analise.fadiga.r2}): <strong style="color:#e2e8f0;">${analise.fadiga.m2Str}s</strong></span>
+                    <span style="background:rgba(30,41,59,0.85); padding:3px 8px; border-radius:6px;">Fim (${analise.fadiga.r3}): <strong style="color:#e2e8f0;">${analise.fadiga.m3Str}s</strong></span>
+                </div>
+            </div>` : "";
+
+        const compHtml = analise.comparacaoAnterior ? `<div style="margin-bottom:8px; font-size:12px; color:#e2e8f0; line-height:1.45;">${analise.comparacaoAnterior}</div>` : "";
+        const simHtml = (analise.simuladorTexto || analise.projecaoTurmaTxt) ? `
+            <div style="margin-top:8px; padding-top:8px; border-top:1px solid rgba(148,163,184,0.16); font-size:12px; color:#fde68a; line-height:1.45;">
+                ${analise.simuladorTexto ? `<div>${analise.simuladorTexto}</div>` : ""}
+                ${analise.projecaoTurmaTxt ? `<div style="margin-top:6px; color:#7dd3fc;">${analise.projecaoTurmaTxt}</div>` : ""}
+            </div>` : "";
+
+        const podeTreinarFoco = dados.nome && dados.nome !== "Visitante" && dados.turma && dados.turma !== "—";
+        const btnGargalosHtml = (podeTreinarFoco && analise.gargalosDeck.length > 0) ? `
+            <button type="button" onclick="treinarGargalosClassificatoria()" style="width:100%; margin-top:12px; padding:11px 14px; border-radius:10px; border:1px solid rgba(251,191,36,0.55); background:linear-gradient(135deg, rgba(245,158,11,0.22), rgba(234,88,12,0.22)); color:#fde047; font-size:13px; font-weight:900; cursor:pointer;">
+                🔁 Treinar agora as ${analise.gargalosDeck.length} conta(s) acima da média / com erro
+            </button>` : "";
+
+        const labelOrdemBtn = ordemTecnica === "lentas"
+            ? `🐢 Ordenado: Mais demoradas · Ver #1 → #${analise.total}`
+            : `🔢 Ordenado: #1 → #${analise.total} · Ver mais demoradas`;
+
+        return `
+            <div style="background:rgba(15,23,42,0.55); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:12px; margin-bottom:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+                    <span style="font-size:13px; font-weight:900; color:#7dd3fc;">📊 Média dos acertos (${analise.qtdCorretas}/${analise.total}): ${analise.mediaReacaoStr}s</span>
+                    <small style="font-size:11px; color:#94a3b8;">Classificatória · reação pura</small>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:8px; margin-bottom:10px;">
+                    <div style="background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); border-radius:8px; padding:8px 10px;">
+                        <div style="font-size:11px; font-weight:800; color:#6ee7b7;">🟢 Abaixo da média (rápidas)</div>
+                        <div style="font-size:16px; font-weight:900; color:#ecfdf5; margin-top:2px;">${analise.pctAbaixo}% <small style="font-size:11.5px; font-weight:700; color:#a7f3d0;">(${analise.qtdAbaixo} de ${analise.total})</small></div>
+                    </div>
+                    <div style="background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); border-radius:8px; padding:8px 10px;">
+                        <div style="font-size:11px; font-weight:800; color:#fcd34d;">🟠 Acima da média (lentas)</div>
+                        <div style="font-size:16px; font-weight:900; color:#fffbeb; margin-top:2px;">${analise.pctAcima}% <small style="font-size:11.5px; font-weight:700; color:#fde68a;">(${analise.qtdAcima} de ${analise.total})</small></div>
+                    </div>
+                </div>
+                <div style="height:10px; border-radius:999px; overflow:hidden; display:flex; background:#1e293b; border:1px solid rgba(148,163,184,0.2);">
+                    <div style="width:${analise.pctAbaixo}%; background:#10b981; transition:width .3s;"></div>
+                    <div style="width:${analise.pctAcima}%; background:#f59e0b; transition:width .3s;"></div>
+                </div>
+            </div>
+
+            <div style="background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.22); border-radius:10px; padding:12px; margin-bottom:12px;">
+                <div style="font-size:12.5px; font-weight:900; color:#f8fafc; margin-bottom:8px;">🎙️ Parecer do Técnico</div>
+                ${compHtml}
+                <div style="font-size:12px; color:#cbd5e1;">
+                    📏 Amplitude da partida: mais rápida <strong style="color:#6ee7b7;">${analise.maisRapidaStr}s</strong> · mais lenta <strong style="color:#fcd34d;">${analise.maisLentaStr}s</strong> <small style="color:#94a3b8;">(variação de ${analise.amplitudeStr}s)</small>
+                </div>
+                ${fadigaHtml}
+                ${simHtml}
+                ${btnGargalosHtml}
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <span style="font-size:12px; font-weight:900; color:#e2e8f0; text-transform:uppercase; letter-spacing:0.04em;">📋 Todas as ${analise.total} perguntas</span>
+                <button type="button" onclick="alternarOrdemAnaliseClassificatoria()" style="padding:5px 10px; border-radius:8px; border:1px solid rgba(148,163,184,0.3); background:rgba(30,41,59,0.85); color:#cbd5e1; font-size:11.5px; font-weight:700; cursor:pointer;">
+                    ${labelOrdemBtn}
+                </button>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px;">${linhasHtml}</div>`;
+    }
+
+    function _renderizarContainerRevisaoClassificatoria() {
+        const ctn = document.getElementById("classif-revisao-container");
+        const { dados, abaAtiva, ordemTecnica, analise } = _classifRevisaoState;
+        if (!ctn || !dados || !analise) { if (ctn) ctn.innerHTML = ""; return; }
+
+        const isResumo = abaAtiva !== "tecnica";
+        const labelResumo = dados.isTreino ? "📋 Resumo do Treino" : "📋 Resumo da Partida";
+        const estiloAtivo = "background:linear-gradient(135deg, rgba(56,189,248,0.22), rgba(16,185,129,0.22)); border:1px solid #38bdf8; color:#f8fafc;";
+        const estiloInativo = "background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.25); color:#94a3b8;";
+
+        const tabsHtml = `
+            <div role="tablist" aria-label="Abas do diagnóstico da partida" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+                <button type="button" role="tab" aria-selected="${isResumo}" onclick="mudarAbaRevisaoClassificatoria('resumo')" style="flex:1; min-width:135px; padding:9px 12px; border-radius:9px; font-size:12.5px; font-weight:900; cursor:pointer; ${isResumo ? estiloAtivo : estiloInativo}">
+                    ${labelResumo}
+                </button>
+                <button type="button" role="tab" aria-selected="${!isResumo}" onclick="mudarAbaRevisaoClassificatoria('tecnica')" style="flex:1; min-width:135px; padding:9px 12px; border-radius:9px; font-size:12.5px; font-weight:900; cursor:pointer; ${!isResumo ? estiloAtivo : estiloInativo}">
+                    📊 Análise Técnica (${analise.total})
+                </button>
+            </div>`;
+
+        const conteudoHtml = isResumo
+            ? _renderizarResumoClassificatoriaHtml(analise)
+            : _renderizarAbaTecnicaClassificatoriaHtml(dados, analise, ordemTecnica);
+
+        ctn.innerHTML = tabsHtml + conteudoHtml;
+    }
+
+    function mudarAbaRevisaoClassificatoria(aba) {
+        _classifRevisaoState.abaAtiva = (aba === "tecnica") ? "tecnica" : "resumo";
+        _renderizarContainerRevisaoClassificatoria();
+    }
+
+    function alternarOrdemAnaliseClassificatoria() {
+        _classifRevisaoState.ordemTecnica = _classifRevisaoState.ordemTecnica === "lentas" ? "ordem" : "lentas";
+        _renderizarContainerRevisaoClassificatoria();
+    }
+
+    function treinarGargalosClassificatoria() {
+        const { dados, analise } = _classifRevisaoState;
+        if (!dados || !analise || !analise.gargalosDeck || !analise.gargalosDeck.length) return;
+        alunoAtual = dados.nome;
+        turmaAtual = dados.turma;
+        modalidadeAtual = dados.modalidade || "0-10";
+        modoTreino = true;
+        treinoAnonimo = false;
+        treinoListaInteligente = null;
+        treinoFocoAbsoluto = null;
+        treinoFocoOperacoes = analise.gargalosDeck.map(o => ({ fA: o.fA, fB: o.fB }));
+        window._contextoTreinoEvento = "classificatoria";
+        if (typeof notificar === "function") {
+            notificar(`🔁 Treinando ${treinoFocoOperacoes.length} conta(s) gargalo desta partida!`, "info", 4000);
+        }
+        iniciarPartidaTreino();
+    }
+
+    function _renderizarDiagnosticoClassificatoria(dados, rankingTurma) {
+        const analise = _calcularAnaliseTecnicaClassificatoria(dados, rankingTurma);
+        _classifRevisaoState = {
+            dados,
+            rankingTurma: Array.isArray(rankingTurma) ? rankingTurma : null,
+            abaAtiva: "resumo",
+            ordemTecnica: "ordem",
+            analise
+        };
+        _renderizarContainerRevisaoClassificatoria();
+    }
+
     async function preencherResultado(melhor, tent, posAntes) {
         ultimoMelhorOficial = melhor; ultimaTentativa = tent;
         document.getElementById("card-classificacao-container").innerHTML = await renderizarCardClassificacao(melhor);
@@ -3687,10 +4262,17 @@ if (modoTreino) {
         const ia = rt.findIndex(x => normalizarNome(x.nome) === normalizarNome(melhor.nome) && x.turma === melhor.turma);
         const pT = ia === -1 ? rt.length + 1 : ia + 1;
         const status = pT <= VAGAS_CLASSIFICACAO ? "Classificado" : (pT <= 6 ? "Reserva" : "Participante");
-        let fb = `${escaparHtml(tent.nome)}, você concluiu!`;
-        if (ehMelhorResultado(tent, melhor) && tent.pontos === melhor.pontos && tent.data === melhor.data) fb += `<br><small style="color:#198754;font-weight:bold;">✨ Novo recorde pessoal!</small>`;
-        else if (melhor.pontos > tent.pontos) fb += `<br><small style="color:#6c757d;">Não superou o recorde — o melhor continua valendo.</small>`;
+
+        const elEmoji = document.getElementById("classif-resultado-emoji");
+        const elTitulo = document.getElementById("resultado-titulo");
+        if (elEmoji) elEmoji.textContent = (tent.acertos === 20 || pT === 1) ? "🏆" : (tent.acertos >= 16 ? "🌟" : "💪");
+        if (elTitulo) elTitulo.textContent = (tent.acertos === 20) ? "Partida perfeita!" : (tent.acertos >= 16 ? "Excelente partida!" : "Partida concluída!");
+
+        let fb = `${escaparHtml(tent.nome)} · ${pT}º lugar na Turma ${escaparHtml(tent.turma)}!`;
+        if (ehMelhorResultado(tent, melhor) && tent.pontos === melhor.pontos && tent.data === melhor.data) fb += `<br><small style="color:#6ee7b7;font-weight:bold;">✨ Novo recorde pessoal!</small>`;
+        else if (melhor.pontos > tent.pontos) fb += `<br><small style="color:#94a3b8;">Não superou seu recorde — o melhor continua valendo.</small>`;
         document.getElementById("feedback-pontos").innerHTML = fb;
+
         document.getElementById("resumo-turma").innerText = tent.turma;
         document.getElementById("resumo-modalidade").innerHTML = MODALIDADES[tent.modalidade]?.nome || tent.modalidade;
         document.getElementById("resumo-acertos").innerText = `${tent.acertos}/20`;
@@ -3698,16 +4280,33 @@ if (modoTreino) {
         document.getElementById("resumo-tempo").innerText = `${tent.tempoMedio.toFixed(2)}s`;
         document.getElementById("resumo-sequencia").innerText = tent.maiorSequencia;
         document.getElementById("resumo-status").innerHTML = `<span class="tag ${status === 'Classificado' ? 'tag-classificado' : status === 'Reserva' ? 'tag-reserva' : 'tag-participante'}">${status}</span>`;
+
         const medias = await carregarMediasReferencia(tent.nome, tent.turma, tent.modalidade);
         document.getElementById("resumo-melhor-media").innerText = medias.melhorMediaAluno ? `${medias.melhorMediaAluno.toFixed(2)} s` : "---";
         document.getElementById("resumo-media-turma").innerText = medias.mediaTurma ? `${medias.mediaTurma.toFixed(2)} s` : "---";
+
+        _renderizarCardRitmoClassificatoria(tent.tempoMedio, tent.acertos, tent.erros, false);
+        _renderizarTop5TurmaClassificatoria(rt, melhor, tent);
+        _renderizarDiagnosticoClassificatoria({
+            nome: tent.nome,
+            turma: tent.turma,
+            modalidade: tent.modalidade,
+            pontos: tent.pontos,
+            acertos: tent.acertos,
+            erros: tent.erros,
+            tempoMedio: tent.tempoMedio,
+            isTreino: false,
+            historicoContas: Array.isArray(historicoContasPartida) ? historicoContasPartida.slice() : []
+        }, rt);
+
         if (tent.desempenhoTabuadas) desempenhoTabuadas = tent.desempenhoTabuadas;
         mapaFonteUltima = tent.desempenhoOperacoes || {};
         mapaFonteAgregada = await obterDesempenhoOperacoesGlobal(tent.nome, tent.turma);
         if (Object.keys(mapaFonteAgregada).length === 0) mapaFonteAgregada = mapaFonteUltima;
         promocoesRecentes = await verificarPromocoes(tent.nome, tent.turma, tent.modalidade, mapaFonteAgregada);
-        document.getElementById("mapa-tabuadas-container").innerHTML = renderizarMapa();
+        document.getElementById("mapa-tabuadas-container").innerHTML = "";
         if (promocoesRecentes.length > 0) { mostrarBannerPromocao(promocoesRecentes); dispararConfetes(); setTimeout(() => { promocoesRecentes = []; }, 6000); }
+
         const btnT = document.getElementById("btn-treinar-novamente");
         if (btnT) { if (pT > VAGAS_CLASSIFICACAO) btnT.classList.remove("hidden"); else btnT.classList.add("hidden"); }
         const btnS = document.getElementById("btn-compartilhar"); if (btnS) btnS.classList.remove("hidden");
@@ -3728,7 +4327,9 @@ if (modoTreino) {
     }
 
     async function preencherResultadoForaDoPrazo(tent) {
-        document.getElementById("resultado-titulo").innerHTML = "⏱️ Partida fora do prazo";
+        const elEmoji = document.getElementById("classif-resultado-emoji");
+        if (elEmoji) elEmoji.textContent = "⏱️";
+        document.getElementById("resultado-titulo").innerHTML = "Partida fora do prazo";
         document.getElementById("feedback-pontos").innerHTML = `<strong>${escaparHtml(tent.nome)}</strong>, sua partida terminou após o encerramento da etapa.`;
         document.getElementById("cards-comparacao-resultado").innerHTML = "";
         document.getElementById("card-classificacao-container").innerHTML = `
@@ -3750,6 +4351,13 @@ if (modoTreino) {
         document.getElementById("feedback-ranking-container").innerHTML = `<div class="feedback-ranking"><strong>⏱️ Partida fora do prazo</strong><br>Não contou para a classificação oficial. Ficou no seu histórico para acompanhamento.</div>`;
         document.getElementById("mapa-tabuadas-container").innerHTML = "";
         document.getElementById("ranking-turmas-resultado-container").innerHTML = "";
+        document.getElementById("classif-ritmo-card-container").innerHTML = "";
+        document.getElementById("classif-top5-turma-container").innerHTML = "";
+        _renderizarDiagnosticoClassificatoria({
+            nome: tent.nome, turma: tent.turma, modalidade: tent.modalidade,
+            pontos: tent.pontos, acertos: tent.acertos, erros: tent.erros, tempoMedio: tent.tempoMedio,
+            isTreino: true, historicoContas: Array.isArray(historicoContasPartida) ? historicoContasPartida.slice() : []
+        }, null);
         document.getElementById("btn-treinar-novamente")?.classList.add("hidden");
         document.getElementById("btn-compartilhar")?.classList.add("hidden");
         document.getElementById("btn-jogar-novamente")?.classList.add("hidden");
@@ -3762,7 +4370,9 @@ if (modoTreino) {
         ultimoMelhorOficial = null;
         ultimaTentativa = tent;
 
-        document.getElementById("resultado-titulo").innerHTML = "✕ Tentativa parcial";
+        const elEmoji = document.getElementById("classif-resultado-emoji");
+        if (elEmoji) elEmoji.textContent = "✕";
+        document.getElementById("resultado-titulo").innerHTML = "Tentativa parcial";
         document.getElementById("feedback-pontos").innerHTML =
             `<strong>${escaparHtml(tent.nome)}</strong>, você encerrou antes das 20 perguntas.`;
 
@@ -3796,6 +4406,13 @@ if (modoTreino) {
             </div>`;
 
         document.getElementById("ranking-turmas-resultado-container").innerHTML = "";
+        document.getElementById("classif-ritmo-card-container").innerHTML = "";
+        document.getElementById("classif-top5-turma-container").innerHTML = "";
+        _renderizarDiagnosticoClassificatoria({
+            nome: tent.nome, turma: tent.turma, modalidade: tent.modalidade,
+            pontos: tent.pontos, acertos: tent.acertos, erros: tent.erros, tempoMedio: tent.tempoMedio,
+            isTreino: true, historicoContas: Array.isArray(historicoContasPartida) ? historicoContasPartida.slice() : []
+        }, null);
         document.getElementById("btn-treinar-novamente")?.classList.add("hidden");
         document.getElementById("btn-compartilhar")?.classList.add("hidden");
         document.getElementById("btn-jogar-novamente")?.classList.remove("hidden");
@@ -3806,7 +4423,7 @@ if (modoTreino) {
         mapaFonteAgregada = await obterDesempenhoOperacoesGlobal(tent.nome, tent.turma);
         if (Object.keys(mapaFonteAgregada).length === 0) mapaFonteAgregada = mapaFonteUltima;
         promocoesRecentes = await verificarPromocoes(tent.nome, tent.turma, tent.modalidade, mapaFonteAgregada);
-        document.getElementById("mapa-tabuadas-container").innerHTML = renderizarMapa();
+        document.getElementById("mapa-tabuadas-container").innerHTML = "";
         if (promocoesRecentes.length > 0) {
             mostrarBannerPromocao(promocoesRecentes);
             dispararConfetes();
