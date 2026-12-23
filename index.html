@@ -320,6 +320,20 @@
     </div>
     <!-- ▲▲▲ FIM [03.05] -->
 
+    <!-- ▼▼▼ [03.05-B] TELA HALL DA FAMA ARENA LIVRE ─────────────── -->
+    <div id="tela-hall-livre" class="card hidden">
+        <h2 class="card-titulo-com-ajuda">
+            <span>🌍 Hall da Fama · Arena Livre</span>
+        </h2>
+        <p class="subtitulo" style="text-align:left;">Domínio unificado somando os mapas e recordes de velocidade da <strong>Classificatória</strong>, <strong>Olimpíadas</strong> e <strong>Maratona</strong>.</p>
+        <div id="hall-livre-conteudo" class="hall-fama-grid">
+            <div class="desempenho-loading">⏳ Unificando os mapas dos 3 eventos…</div>
+        </div>
+
+        <button type="button" onclick="mostrarTela('tela-inicial')" class="botao-verde" style="margin-top:14px;">🏠 Voltar à Arena Livre</button>
+    </div>
+    <!-- ▲▲▲ FIM [03.05-B] -->
+
 <!-- ▼▼▼ [03.06] CADASTRO ─────────────────────────────────── -->
     <div id="tela-single" class="card hidden">
         <h2 id="titulo-tela-single">🪪 Identificação</h2>
@@ -3542,7 +3556,10 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
             FATORES_MAPA.forEach(a => FATORES_MAPA.forEach(b => todasChaves.push(`${a}x${b}`)));
             const totalOps = todasChaves.length;
            const alunoKey = chaveAlbum(nome, turma);
-            const escopoMapa = (typeof ehEscopoMapaOlimpiadas === "function" && ehEscopoMapaOlimpiadas()) ? "olimp" : "classif";
+            const ehLivreHome = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre" && !window._contextoTreinoEvento);
+            const escopoMapa = (typeof ehEscopoMapaOlimpiadas === "function" && ehEscopoMapaOlimpiadas())
+                ? "olimp"
+                : (ehLivreHome ? "livre" : "classif");
             const cacheKey = `${alunoKey}|${escopoMapa}`;
 
             // ⚠️ OTIMIZAÇÃO: Verifica se o cache é do aluno e do evento atuais
@@ -3662,9 +3679,11 @@ const PERFIL_SYNC_CACHE_MS = 2 * 60 * 1000;   // 2 minutos
         localStorage.setItem(STORAGE_FOCO_MOD, mod);
         renderizarMapaHome();
     }
-
-    async function iniciarTreinoInteligenteParaMod(mod) {
+async function iniciarTreinoInteligenteParaMod(mod) {
         if (!MODALIDADES[mod]) return;
+        if (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre") {
+            window._contextoTreinoEvento = "classificatoria";
+        }
         const nome = obterNomeSalvoAluno();
         const turma = obterTurmaSalvaAluno();
         if (!nome || !turma) { notificar("Você precisa se identificar.", "aviso"); return; }
