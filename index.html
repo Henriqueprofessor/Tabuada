@@ -4759,44 +4759,44 @@ async function iniciarTreinoInteligenteParaMod(mod) {
         setInterval(() => { hallFamaCache = null; }, HALL_FAMA_CACHE_MS);
     });
     // ▲▲▲ FIM [19.03]
-    // ▼▼▼ [19.04] Verificação de versão publicada + clique no badge ────
-    const CAMINHO_ULTIMA_VERSAO = "config/ultimaVersao";
+   // ▼▼▼ [19.04] Verificação de versão publicada + clique no badge ────
+const CAMINHO_ULTIMA_VERSAO = "config/ultimaVersao";
 
-    function normalizarVersao(v) {
-        let s = String(v == null ? "" : v).trim();
-        let anterior;
-        do {
-            anterior = s;
-            if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) s = s.slice(1, -1);
-            if (s.length >= 2 && s.startsWith("'") && s.endsWith("'")) s = s.slice(1, -1);
-            s = s.replace(/\\"/g, '"').replace(/\\'/g, "'");
-            s = s.trim();
-        } while (s !== anterior);
-        s = s.split(/[\s\-;·]/)[0].trim();
-        return s;
+function normalizarVersao(v) {
+    let s = String(v == null ? "" : v).trim();
+    let anterior;
+    do {
+        anterior = s;
+        if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) s = s.slice(1, -1);
+        if (s.length >= 2 && s.startsWith("'") && s.endsWith("'")) s = s.slice(1, -1);
+        s = s.replace(/\\"/g, '"').replace(/\\'/g, "'");
+        s = s.trim();
+    } while (s !== anterior);
+    s = s.split(/[\s\-;·]/)[0].trim();
+    return s;
+}
+
+function compararVersoes(a, b) {
+    const parse = (v) => normalizarVersao(v)
+        .split(".")
+        .map(n => parseInt(n, 10) || 0);
+    const pa = parse(a);
+    const pb = parse(b);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+        const x = pa[i] || 0;
+        const y = pb[i] || 0;
+        if (x < y) return -1;
+        if (x > y) return 1;
     }
+    return 0;
+}
 
-    function compararVersoes(a, b) {
-        const parse = (v) => normalizarVersao(v)
-            .split(".")
-            .map(n => parseInt(n, 10) || 0);
-        const pa = parse(a);
-        const pb = parse(b);
-        const len = Math.max(pa.length, pb.length);
-        for (let i = 0; i < len; i++) {
-            const x = pa[i] || 0;
-            const y = pb[i] || 0;
-            if (x < y) return -1;
-            if (x > y) return 1;
-        }
-        return 0;
-    }
+let _listenerVersaoRef = null;
+let _ultimoEstadoVersao = null;
+let _jaAvisouDesatualizado = false;
 
-    let _listenerVersaoRef = null;
-    let _ultimoEstadoVersao = null;
-    let _jaAvisouDesatualizado = false;
-
-    function _aplicarEstadoBadgeVersao(publicada) {
+function _aplicarEstadoBadgeVersao(publicada) {
     const badge = document.getElementById("header-versao-atual");
     if (!badge) return;
 
@@ -4836,82 +4836,66 @@ async function iniciarTreinoInteligenteParaMod(mod) {
         _ultimoEstadoVersao = "ok";
     }
 }
-        const badge = document.getElementById("header-versao-atual");
-        if (!badge) return;
 
-        if (!publicada) {
-            badge.classList.remove("versao-ok", "versao-desatualizada");
-            badge.title = "Versão atual · Clique para ver o histórico de versões";
-            badge.setAttribute("aria-label", "Ver versão atual. Clique para ver o histórico.");
-            _ultimoEstadoVersao = "neutro";
-            return;
-        }
-
-        const local = normalizarVersao(APP_VERSION);
-        const cmp = compararVersoes(local, publicada);
-
-        if (cmp < 0) {
-            badge.classList.remove("versao-ok");
-            badge.classList.add("versao-desatualizada");
-            badge.title = `Nova versão disponível (v${publicada}) — clique para recarregar`;
-            badge.setAttribute("aria-label", `Nova versão disponível (v${publicada}). Clique para recarregar.`);
-            _ultimoEstadoVersao = "desatualizada";
-        } else {
-            badge.classList.remove("versao-desatualizada");
-            badge.classList.add("versao-ok");
-            badge.title = "Você está na última versão · Clique para ver o histórico de versões";
-            badge.setAttribute("aria-label", "Você está na última versão. Clique para ver o histórico.");
-            _ultimoEstadoVersao = "ok";
-        }
+async function verificarVersaoPublicada() {
+    try {
+        const snap = await database.ref(CAMINHO_ULTIMA_VERSAO).once("value");
+        const publicada = normalizarVersao(snap.val());
+        _aplicarEstadoBadgeVersao(publicada);
+    } catch (e) {
+        console.info("[Versão] Não foi possível verificar a versão publicada:", e && e.message);
     }
+}
 
-    async function verificarVersaoPublicada() {
-        try {
-            const snap = await database.ref(CAMINHO_ULTIMA_VERSAO).once("value");
+function iniciarListenerVersao() {
+    if (_listenerVersaoRef) return;
+    try {
+        const ref = database.ref(CAMINHO_ULTIMA_VERSAO);
+        const handler = (snap) => {
             const publicada = normalizarVersao(snap.val());
+            const estadoAntes = _ultimoEstadoVersao;
             _aplicarEstadoBadgeVersao(publicada);
-        } catch (e) {
-            console.info("[Versão] Não foi possível verificar a versão publicada:", e && e.message);
-        }
-    }
 
-    function iniciarListenerVersao() {
-        if (_listenerVersaoRef) return;
-        try {
-            const ref = database.ref(CAMINHO_ULTIMA_VERSAO);
-            const handler = (snap) => {
-                const publicada = normalizarVersao(snap.val());
-                const estadoAntes = _ultimoEstadoVersao;
-                _aplicarEstadoBadgeVersao(publicada);
-
-                if (_ultimoEstadoVersao === "desatualizada" && estadoAntes !== "desatualizada") {
-                    if (!_jaAvisouDesatualizado) {
-                        _jaAvisouDesatualizado = true;
-                        try { notificar(`🚀 Nova versão disponível (v${publicada})! Clique no badge do topo para atualizar.`, "info", 6000); } catch(e) {}
-                    }
+            if (_ultimoEstadoVersao === "desatualizada" && estadoAntes !== "desatualizada") {
+                if (!_jaAvisouDesatualizado) {
+                    _jaAvisouDesatualizado = true;
+                    try {
+                        notificar(
+                            `🚀 Nova versão disponível (v${publicada})! Clique no badge do topo para atualizar.`,
+                            "info",
+                            6000
+                        );
+                    } catch (e) {}
                 }
-                if (_ultimoEstadoVersao !== "desatualizada") {
-                    _jaAvisouDesatualizado = false;
-                }
-            };
-            ref.on("value", handler, (err) => { console.info("[Versão] Listener indisponível:", err && err.message); });
-            _listenerVersaoRef = { ref, handler };
-        } catch (e) {
-            console.info("[Versão] Não foi possível iniciar listener:", e && e.message);
-        }
+            }
+
+            if (_ultimoEstadoVersao !== "desatualizada") {
+                _jaAvisouDesatualizado = false;
+            }
+        };
+
+        ref.on("value", handler, (err) => {
+            console.info("[Versão] Listener indisponível:", err && err.message);
+        });
+
+        _listenerVersaoRef = { ref, handler };
+    } catch (e) {
+        console.info("[Versão] Não foi possível iniciar listener:", e && e.message);
+    }
+}
+
+function aoClicarBadgeVersao() {
+    const badge = document.getElementById("header-versao-atual");
+    if (badge && badge.classList.contains("versao-desatualizada")) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("v", Date.now().toString(36));
+        window.location.replace(url.toString());
+        return;
     }
 
-    function aoClicarBadgeVersao() {
-        const badge = document.getElementById("header-versao-atual");
-        if (badge && badge.classList.contains("versao-desatualizada")) {
-            const url = new URL(window.location.href);
-            url.searchParams.set("v", Date.now().toString(36));
-            window.location.replace(url.toString());
-            return;
-        }
-        if (typeof abrirChangelog === "function") abrirChangelog();
-    }
-    // ▲▲▲ FIM [19.04]
+    if (typeof abrirChangelog === "function") abrirChangelog();
+}
+// ▲▲▲ FIM [19.04]
 
 // ▼▼▼ [19.05] Listener de Atualização Forçada ────────────────────
     function iniciarListenerAtualizacaoForcada() {
