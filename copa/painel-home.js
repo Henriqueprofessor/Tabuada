@@ -3614,6 +3614,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
             // 2) Fusão do Mural de Velocidade (1x1..10x10 — menor tempo absoluto)
             const recordesUnificados = {};
             const porAtletaVel = new Map();
+            const eventosTotais = { classif: 0, olimp: 0, maratona: 0 };
             let totalOcupadas = 0;
 
             for (let a = 1; a <= 10; a++) {
@@ -3621,13 +3622,13 @@ function modalidadeClassificatoriaUnicaAtiva() {
                     const opKey = `${a}x${b}`;
                     const candidatos = [];
                     if (recClassif[opKey] && Number(recClassif[opKey].tempoMs) >= 300) {
-                        candidatos.push({ ...recClassif[opKey], _eventoIcone: "🏆", _eventoLabel: "Classificatória" });
+                        candidatos.push({ ...recClassif[opKey], _eventoId: "classif", _eventoIcone: "🏆", _eventoLabel: "Classificatória" });
                     }
                     if (recOlimp[opKey] && Number(recOlimp[opKey].tempoMs) >= 300) {
-                        candidatos.push({ ...recOlimp[opKey], _eventoIcone: "🏟️", _eventoLabel: "Olimpíadas" });
+                        candidatos.push({ ...recOlimp[opKey], _eventoId: "olimp", _eventoIcone: "🏟️", _eventoLabel: "Olimpíadas" });
                     }
                     if (a >= 2 && a <= 9 && recMaratona[opKey] && Number(recMaratona[opKey].tempoMs) >= 300) {
-                        candidatos.push({ ...recMaratona[opKey], _eventoIcone: "🚧", _eventoLabel: "Maratona" });
+                        candidatos.push({ ...recMaratona[opKey], _eventoId: "maratona", _eventoIcone: "🚧", _eventoLabel: "Maratona" });
                     }
                     if (!candidatos.length) continue;
 
@@ -3635,14 +3636,28 @@ function modalidadeClassificatoriaUnicaAtiva() {
                     const vencedor = candidatos[0];
                     recordesUnificados[opKey] = vencedor;
                     totalOcupadas++;
+                    if (vencedor._eventoId && eventosTotais[vencedor._eventoId] !== undefined) {
+                        eventosTotais[vencedor._eventoId]++;
+                    }
 
                     const turma = String(vencedor.turma || "").trim();
                     const keyAt = `${normalizarNome(vencedor.nome)}__${turma}`;
                     if (!porAtletaVel.has(keyAt)) {
-                        porAtletaVel.set(keyAt, { nome: vencedor.nome, turma, qtd: 0, somaTempoMs: 0 });
+                        porAtletaVel.set(keyAt, {
+                            nome: vencedor.nome,
+                            turma,
+                            qtd: 0,
+                            qtdClassif: 0,
+                            qtdOlimp: 0,
+                            qtdMaratona: 0,
+                            somaTempoMs: 0
+                        });
                     }
                     const entry = porAtletaVel.get(keyAt);
                     entry.qtd++;
+                    if (vencedor._eventoId === "classif") entry.qtdClassif++;
+                    else if (vencedor._eventoId === "olimp") entry.qtdOlimp++;
+                    else if (vencedor._eventoId === "maratona") entry.qtdMaratona++;
                     entry.somaTempoMs += Number(vencedor.tempoMs) || 0;
                 }
             }
@@ -3661,6 +3676,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
                 rankingMapaVerde,
                 rankingVelocidade,
                 recordesUnificados,
+                eventosTotais,
                 totalOcupadas
             };
             _hallLivreCacheEm = Date.now();
@@ -3713,7 +3729,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
             </div>
         `;
 
-        // Card 2: Donos do Mapa em Velocidade (%)
+// Card 2: Donos do Mapa em Velocidade (%)
         let listaVelHtml = `<div class="hall-vazio">Nenhum recorde de velocidade registrado ainda.<br>Complete partidas oficiais com ≥ 80% de precisão!</div>`;
         let posVelHtml = "";
         if (dados.rankingVelocidade.length > 0) {
@@ -3721,9 +3737,12 @@ function modalidadeClassificatoriaUnicaAtiva() {
                 const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
                 const ehVoce = normNomeAluno && turmaStrAluno && normalizarNome(item.nome) === normNomeAluno && item.turma === turmaStrAluno;
                 const medStr = (item.mediaTempoMs / 1000).toFixed(2);
+                const qC = item.qtdClassif || 0;
+                const qO = item.qtdOlimp || 0;
+                const qM = item.qtdMaratona || 0;
                 return `<li class="hall-item" ${ehVoce ? `style="${ehVoceStyle}"` : ""}>
                     <span class="hall-item-pos">${medal}</span>
-                    <span class="hall-item-nome">${escaparHtml(obterNomePublico(item.nome))}${ehVoce ? ' <span style="color:var(--neon-green);font-weight:800;">← Você</span>' : ''}<small>Turma ${escaparHtml(item.turma)} · ${item.qtd}/100 operações · média ${medStr}s</small></span>
+                    <span class="hall-item-nome">${escaparHtml(obterNomePublico(item.nome))}${ehVoce ? ' <span style="color:var(--neon-green);font-weight:800;">← Você</span>' : ''}<small>Turma ${escaparHtml(item.turma)} · 🏆 ${qC}% · 🏟️ ${qO}% · 🚧 ${qM}% · ${medStr}s</small></span>
                     <span class="hall-item-valor" style="color:var(--neon-gold);">${item.pct}%</span>
                 </li>`;
             }).join("")}</ul>`;
@@ -3731,9 +3750,11 @@ function modalidadeClassificatoriaUnicaAtiva() {
             if (normNomeAluno && turmaStrAluno) {
                 const idx = dados.rankingVelocidade.findIndex(item => normalizarNome(item.nome) === normNomeAluno && item.turma === turmaStrAluno);
                 if (idx === 0) {
-                    posVelHtml = `<div class="hall-card-posicao lider"><span class="icone">👑</span><span>Você é o <strong>1º Dono do Mapa!</strong> Domina <strong>${dados.rankingVelocidade[0].pct}%</strong></span></div>`;
+                    const meu = dados.rankingVelocidade[0];
+                    posVelHtml = `<div class="hall-card-posicao lider"><span class="icone">👑</span><span>Você é o <strong>1º Dono do Mapa!</strong> <strong>${meu.pct}%</strong> (🏆 ${meu.qtdClassif || 0}% · 🏟️ ${meu.qtdOlimp || 0}% · 🚧 ${meu.qtdMaratona || 0}%)</span></div>`;
                 } else if (idx > 0) {
-                    posVelHtml = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua posição: <strong>${idx + 1}º</strong> de ${dados.rankingVelocidade.length} · <strong>${dados.rankingVelocidade[idx].pct}%</strong></span></div>`;
+                    const meu = dados.rankingVelocidade[idx];
+                    posVelHtml = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua posição: <strong>${idx + 1}º</strong> de ${dados.rankingVelocidade.length} · <strong>${meu.pct}%</strong> (🏆 ${meu.qtdClassif || 0}% · 🏟️ ${meu.qtdOlimp || 0}% · 🚧 ${meu.qtdMaratona || 0}%)</span></div>`;
                 } else {
                     posVelHtml = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Você ainda não detém recordes de velocidade (0%).</span></div>`;
                 }
@@ -3750,6 +3771,31 @@ function modalidadeClassificatoriaUnicaAtiva() {
         `;
 
         // Card 3: Mural 10x10 Unificado
+        const evTot = dados.eventosTotais || { classif: 0, olimp: 0, maratona: 0 };
+        const pctC = Number(evTot.classif) || 0;
+        const pctO = Number(evTot.olimp) || 0;
+        const pctM = Number(evTot.maratona) || 0;
+        const pctLivres = Math.max(0, 100 - (pctC + pctO + pctM));
+
+        const placarEventosHtml = `
+            <div style="background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.2); border-radius:10px; padding:10px 12px; margin:8px 0 10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <span style="font-size:11.5px; font-weight:800; color:#e2e8f0;">📊 Domínio no Mural por Evento:</span>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; font-size:11.5px;">
+                        <span style="background:rgba(34,211,238,0.14); border:1px solid rgba(34,211,238,0.45); color:#67e8f9; padding:2px 9px; border-radius:999px; font-weight:800;" title="Classificatória: ${pctC} de 100 operações">🏆 ${pctC}%</span>
+                        <span style="background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.45); color:#6ee7b7; padding:2px 9px; border-radius:999px; font-weight:800;" title="Olimpíadas: ${pctO} de 100 operações">🏟️ ${pctO}%</span>
+                        <span style="background:rgba(251,191,36,0.14); border:1px solid rgba(251,191,36,0.45); color:#fde047; padding:2px 9px; border-radius:999px; font-weight:800;" title="Maratona: ${pctM} de 100 operações">🚧 ${pctM}%</span>
+                        ${pctLivres > 0 ? `<span style="background:rgba(148,163,184,0.12); border:1px solid rgba(148,163,184,0.3); color:#cbd5e1; padding:2px 9px; border-radius:999px; font-weight:700;" title="Operações ainda sem recorde">${pctLivres}% livre</span>` : ""}
+                    </div>
+                </div>
+                <div style="height:9px; border-radius:999px; overflow:hidden; display:flex; background:#1e293b; border:1px solid rgba(148,163,184,0.22); margin-top:8px;" aria-label="Domínio por evento no mural: 🏆 ${pctC}%, 🏟️ ${pctO}%, 🚧 ${pctM}%">
+                    ${pctC > 0 ? `<div style="width:${pctC}%; background:#22d3ee; transition:width .3s;" title="🏆 ${pctC}%"></div>` : ""}
+                    ${pctO > 0 ? `<div style="width:${pctO}%; background:#10b981; transition:width .3s;" title="🏟️ ${pctO}%"></div>` : ""}
+                    ${pctM > 0 ? `<div style="width:${pctM}%; background:#fbbf24; transition:width .3s;" title="🚧 ${pctM}%"></div>` : ""}
+                </div>
+            </div>
+        `;
+
         let tabela = `<table id="mural-ops-livre-grid" class="mapa-grid" style="min-width:640px;"><thead><tr><th></th>`;
         for (let b = 1; b <= 10; b++) tabela += `<th>${b}</th>`;
         tabela += `</tr></thead><tbody>`;
@@ -3799,11 +3845,12 @@ function modalidadeClassificatoriaUnicaAtiva() {
             <div class="hall-card" style="grid-column: 1 / -1;">
                 <div class="hall-card-titulo"><span class="icone">⚡</span> Mural de Velocidade 10×10 · Arena Livre</div>
                 <div class="hall-card-sub">Menor tempo absoluto entre 🏆 Classificatória, 🏟️ Olimpíadas e 🚧 Maratona. Toque em uma conta para ver de qual evento veio!</div>
-                <div style="display:flex; gap:10px; flex-wrap:wrap; margin:8px 0 10px; font-size:11px; color:#cbd5e1;">
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin:8px 0 6px; font-size:11px; color:#cbd5e1;">
                     <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(251,191,36,0.45);border:1px solid #fbbf24;margin-right:4px;"></span>Seu recorde</span>
                     <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(168,85,247,0.32);border:1px solid #a855f7;margin-right:4px;"></span>Recorde de colega</span>
                     <span>🏆 Copa · 🏟️ Olimpíadas · 🚧 Maratona</span>
                 </div>
+                ${placarEventosHtml}
                 <div id="mural-op-livre-detalhe-box" style="background:rgba(15,23,42,0.65); border:1px solid rgba(168,85,247,0.35); border-radius:10px; padding:10px 12px; margin-bottom:10px;">
                     ${_renderizarDetalheCelulaMuralLivreHtml(_muralLivreOpSelecionada, dados.recordesUnificados)}
                 </div>
