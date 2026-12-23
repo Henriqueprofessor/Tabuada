@@ -2308,6 +2308,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
             notificar(`Modo alterado para: ${novoModo === "livre" ? "MODO LIVRE (3 EVENTOS)" : novoModo.toUpperCase()}`, "sucesso");
 
             hallFamaCache = null;
+            if (typeof _hallLivreCache !== "undefined") _hallLivreCache = null;
             if (typeof _hallOlimpicoDadosCache !== "undefined") _hallOlimpicoDadosCache = null;
             albumSessaoCache = { chave: null, ts: 0, resultado: null };
             comparativoTurmaCache = null;
@@ -3443,6 +3444,375 @@ function modalidadeClassificatoriaUnicaAtiva() {
 
         return cardDominio + cardMural;
     }
+
+    let _hallLivreCache = null;
+    let _hallLivreCacheEm = 0;
+    const HALL_LIVRE_CACHE_MS = 45000;
+    let _muralLivreOpSelecionada = null;
+
+    async function abrirHallDaFamaArenaLivre(forcarReload = false) {
+        if (typeof mostrarTela === "function") mostrarTela("tela-hall-livre");
+        await renderizarHallDaFamaArenaLivre(forcarReload);
+    }
+
+    function _formatarNomeDeChaveLivre(chave) {
+        const [nRaw, tRaw] = String(chave || "").split("|");
+        const nomeBonito = (nRaw || "Atleta").trim().replace(/\b\w/g, c => c.toUpperCase());
+        return { nome: nomeBonito, turma: (tRaw || "—").trim() };
+    }
+
+    function _extrairVerdesPorAlunoDeMapaMod(mapaAlunos, verdesPorChave, tentPorChave) {
+        Object.entries(mapaAlunos || {}).forEach(([chaveAluno, modsObj]) => {
+            if (!modsObj || typeof modsObj !== "object") return;
+            if (!verdesPorChave[chaveAluno]) verdesPorChave[chaveAluno] = new Set();
+            if (!tentPorChave[chaveAluno]) tentPorChave[chaveAluno] = 0;
+
+            Object.values(modsObj).forEach(opsObj => {
+                if (!opsObj || typeof opsObj !== "object") return;
+                Object.entries(opsObj).forEach(([opKey, val]) => {
+                    const h = normalizarHistoricoOperacao(val);
+                    if (!h.length) return;
+                    tentPorChave[chaveAluno] += h.length;
+                    if (estadoDaOperacao(h) === "verde") {
+                        verdesPorChave[chaveAluno].add(opKey);
+                    }
+                });
+            });
+        });
+    }
+
+    function _extrairVerdesPorAlunoDeMapaSimples(mapaAlunos, verdesPorChave, tentPorChave) {
+        Object.entries(mapaAlunos || {}).forEach(([chaveAluno, opsObj]) => {
+            if (!opsObj || typeof opsObj !== "object") return;
+            if (!verdesPorChave[chaveAluno]) verdesPorChave[chaveAluno] = new Set();
+            if (!tentPorChave[chaveAluno]) tentPorChave[chaveAluno] = 0;
+
+            Object.entries(opsObj).forEach(([opKey, val]) => {
+                const h = normalizarHistoricoOperacao(val);
+                if (!h.length) return;
+                tentPorChave[chaveAluno] += h.length;
+                if (estadoDaOperacao(h) === "verde") {
+                    verdesPorChave[chaveAluno].add(opKey);
+                }
+            });
+        });
+    }
+
+    function _renderizarDetalheCelulaMuralLivreHtml(opKey, recordesObj) {
+        if (!opKey) {
+            return `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">👆 Toque em qualquer quadradinho da grade para ver de qual evento veio o recorde absoluto!</div>`;
+        }
+        const [a, b] = opKey.split("x").map(Number);
+        const reg = recordesObj ? recordesObj[opKey] : null;
+        if (!reg || !reg.nome) {
+            return `<div style="font-size:12.5px; color:#cbd5e1; text-align:center; padding:8px;">
+                ⚪ <strong>${a} × ${b} = ${a * b}</strong> ainda não tem recordista oficial em nenhum dos 3 eventos!<br>
+                <small style="color:var(--text-muted);">Jogue Copa, Olimpíadas ou Maratona com ≥ 80% de acerto para conquistar essa casa.</small>
+            </div>`;
+        }
+        const nomeExibido = obterNomePublico(reg.nome);
+        const tempoStr = (Number(reg.tempoMs) / 1000).toFixed(2);
+        return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:4px 2px;">
+            <div>
+                <div style="font-size:14px; font-weight:900; color:#fde047;">👑 ${a} × ${b} = ${a * b} · ${tempoStr}s</div>
+                <div style="font-size:12.5px; color:#f8fafc; margin-top:2px;">Recordista: <strong>${escaparHtml(nomeExibido)}</strong> <small style="color:var(--text-muted);">(Turma ${escaparHtml(reg.turma)})</small></div>
+            </div>
+            <div style="font-size:11.5px; font-weight:800; color:#e9d5ff; background:rgba(168,85,247,0.22); border:1px solid rgba(168,85,247,0.45); padding:4px 10px; border-radius:999px;">
+                ${escaparHtml(reg._eventoIcone)} ${escaparHtml(reg._eventoLabel)}
+            </div>
+        </div>`;
+    }
+
+    function selecionarCelulaMuralArenaLivre(opKey) {
+        _muralLivreOpSelecionada = opKey;
+        const detalheEl = document.getElementById("mural-op-livre-detalhe-box");
+        if (detalheEl) {
+            const recObj = (_hallLivreCache && _hallLivreCache.recordesUnificados) ? _hallLivreCache.recordesUnificados : {};
+            detalheEl.innerHTML = _renderizarDetalheCelulaMuralLivreHtml(opKey, recObj);
+        }
+        document.querySelectorAll("#mural-ops-livre-grid .mural-op-livre-cel").forEach(td => {
+            td.style.outline = (td.dataset.op === opKey) ? "2px solid #a855f7" : "";
+            td.style.outlineOffset = (td.dataset.op === opKey) ? "-2px" : "";
+        });
+    }
+
+    async function renderizarHallDaFamaArenaLivre(forcarReload = false) {
+        const container = document.getElementById("hall-livre-conteudo");
+        if (!container) return;
+
+        if (!forcarReload && _hallLivreCache && (Date.now() - _hallLivreCacheEm) < HALL_LIVRE_CACHE_MS) {
+            _renderizarConteudoHallLivreComDados(container, _hallLivreCache);
+            return;
+        }
+
+        container.innerHTML = `<div class="desempenho-loading">⏳ Unificando mapas e recordes da Copa, Olimpíadas e Maratona…</div>`;
+
+        try {
+            const caminhoClassifOps = (typeof CAMINHO_CLASSIFICATORIA_RECORDES_OPS !== "undefined")
+                ? CAMINHO_CLASSIFICATORIA_RECORDES_OPS : "copaV2/recordes_operacoes";
+            const caminhoOlimpOps = (typeof CAMINHO_OLIMPIADAS_RECORDES_OPS !== "undefined")
+                ? CAMINHO_OLIMPIADAS_RECORDES_OPS : "copa_olimpiadas/recordes_operacoes";
+            const caminhoMapaOlimp = (typeof CAMINHO_OLIMPIADAS_MAPA !== "undefined")
+                ? CAMINHO_OLIMPIADAS_MAPA : "copa_olimpiadas/mapaTabuadas";
+
+            const eventoMaratonaId = (typeof _obterEventoMaratonaMaisRecenteId === "function")
+                ? await _obterEventoMaratonaMaisRecenteId()
+                : null;
+
+            const [
+                snapHallResumo,
+                snapMapaClassif,
+                snapMapaOlimp,
+                snapMapaMaratona,
+                snapRecClassif,
+                snapRecOlimp,
+                snapRecMaratona
+            ] = await Promise.all([
+                database.ref(CAMINHO_HALL_RESUMO).once("value").catch(() => null),
+                database.ref(CAMINHO_MAPA_TABUADAS).once("value").catch(() => null),
+                database.ref(caminhoMapaOlimp).once("value").catch(() => null),
+                eventoMaratonaId ? database.ref(`copa_maratona/eventos/${eventoMaratonaId}/mapas`).once("value").catch(() => null) : Promise.resolve(null),
+                database.ref(caminhoClassifOps).once("value").catch(() => null),
+                database.ref(caminhoOlimpOps).once("value").catch(() => null),
+                eventoMaratonaId ? database.ref(`copa_maratona/eventos/${eventoMaratonaId}/recordes_operacoes`).once("value").catch(() => null) : Promise.resolve(null)
+            ]);
+
+            const hallResumo = (snapHallResumo && snapHallResumo.val()) || {};
+            const mapaClassif = (snapMapaClassif && snapMapaClassif.val()) || {};
+            const mapaOlimp = (snapMapaOlimp && snapMapaOlimp.val()) || {};
+            const mapaMaratona = (snapMapaMaratona && snapMapaMaratona.val()) || {};
+
+            const recClassif = (snapRecClassif && snapRecClassif.val()) || {};
+            const recOlimp = (snapRecOlimp && snapRecOlimp.val()) || {};
+            const recMaratona = (snapRecMaratona && snapRecMaratona.val()) || {};
+
+            // 1) Fusão do Mapa Verde (1x1..10x10)
+            const verdesPorChave = {};
+            const tentPorChave = {};
+            _extrairVerdesPorAlunoDeMapaMod(mapaClassif, verdesPorChave, tentPorChave);
+            _extrairVerdesPorAlunoDeMapaMod(mapaOlimp, verdesPorChave, tentPorChave);
+            _extrairVerdesPorAlunoDeMapaSimples(mapaMaratona, verdesPorChave, tentPorChave);
+
+            const rankingMapaVerde = Object.keys(verdesPorChave).map(chave => {
+                const resumoAluno = hallResumo[chave];
+                const parsed = _formatarNomeDeChaveLivre(chave);
+                const dominadas = verdesPorChave[chave].size;
+                return {
+                    chave,
+                    nome: resumoAluno?.nome || parsed.nome,
+                    turma: resumoAluno?.turma || parsed.turma,
+                    dominadas,
+                    pct: dominadas,
+                    tentativas: tentPorChave[chave] || 0
+                };
+            }).filter(x => x.dominadas > 0).sort((a, b) =>
+                (b.dominadas - a.dominadas) ||
+                (b.tentativas - a.tentativas) ||
+                String(a.nome).localeCompare(String(b.nome), "pt-BR")
+            );
+
+            // 2) Fusão do Mural de Velocidade (1x1..10x10 — menor tempo absoluto)
+            const recordesUnificados = {};
+            const porAtletaVel = new Map();
+            let totalOcupadas = 0;
+
+            for (let a = 1; a <= 10; a++) {
+                for (let b = 1; b <= 10; b++) {
+                    const opKey = `${a}x${b}`;
+                    const candidatos = [];
+                    if (recClassif[opKey] && Number(recClassif[opKey].tempoMs) >= 300) {
+                        candidatos.push({ ...recClassif[opKey], _eventoIcone: "🏆", _eventoLabel: "Classificatória" });
+                    }
+                    if (recOlimp[opKey] && Number(recOlimp[opKey].tempoMs) >= 300) {
+                        candidatos.push({ ...recOlimp[opKey], _eventoIcone: "🏟️", _eventoLabel: "Olimpíadas" });
+                    }
+                    if (a >= 2 && a <= 9 && recMaratona[opKey] && Number(recMaratona[opKey].tempoMs) >= 300) {
+                        candidatos.push({ ...recMaratona[opKey], _eventoIcone: "🚧", _eventoLabel: "Maratona" });
+                    }
+                    if (!candidatos.length) continue;
+
+                    candidatos.sort((x, y) => Number(x.tempoMs) - Number(y.tempoMs));
+                    const vencedor = candidatos[0];
+                    recordesUnificados[opKey] = vencedor;
+                    totalOcupadas++;
+
+                    const turma = String(vencedor.turma || "").trim();
+                    const keyAt = `${normalizarNome(vencedor.nome)}__${turma}`;
+                    if (!porAtletaVel.has(keyAt)) {
+                        porAtletaVel.set(keyAt, { nome: vencedor.nome, turma, qtd: 0, somaTempoMs: 0 });
+                    }
+                    const entry = porAtletaVel.get(keyAt);
+                    entry.qtd++;
+                    entry.somaTempoMs += Number(vencedor.tempoMs) || 0;
+                }
+            }
+
+            const rankingVelocidade = Array.from(porAtletaVel.values()).map(item => ({
+                ...item,
+                pct: item.qtd,
+                mediaTempoMs: item.qtd > 0 ? (item.somaTempoMs / item.qtd) : 999999
+            })).sort((a, b) =>
+                (b.qtd - a.qtd) ||
+                (a.mediaTempoMs - b.mediaTempoMs) ||
+                String(a.nome).localeCompare(String(b.nome), "pt-BR")
+            );
+
+            _hallLivreCache = {
+                rankingMapaVerde,
+                rankingVelocidade,
+                recordesUnificados,
+                totalOcupadas
+            };
+            _hallLivreCacheEm = Date.now();
+            _renderizarConteudoHallLivreComDados(container, _hallLivreCache);
+        } catch(e) {
+            console.warn("[Hall Arena Livre] Falha ao carregar:", e);
+            container.innerHTML = `<div class="desempenho-empty-msg">Não foi possível carregar o Hall da Arena Livre agora.<br>Tente novamente em instantes.</div>`;
+        }
+    }
+
+    function _renderizarConteudoHallLivreComDados(container, dados) {
+        const nomeAluno = obterNomeSalvoAluno();
+        const turmaAluno = obterTurmaSalvaAluno();
+        const normNomeAluno = nomeAluno ? normalizarNome(nomeAluno) : null;
+        const turmaStrAluno = turmaAluno ? String(turmaAluno).trim() : null;
+        const ehVoceStyle = 'border-color: var(--neon-green); box-shadow: 0 0 12px rgba(16,185,129,.4);';
+
+        // Card 1: Maior Mapa Verde Unificado
+        let listaVerdeHtml = `<div class="hall-vazio">Nenhuma operação dominada ainda.<br>Pratique em qualquer um dos 3 eventos para conquistar o mapa!</div>`;
+        let posVerdeHtml = "";
+        if (dados.rankingMapaVerde.length > 0) {
+            listaVerdeHtml = `<ul class="hall-lista">${dados.rankingMapaVerde.slice(0, 5).map((item, i) => {
+                const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+                const ehVoce = normNomeAluno && turmaStrAluno && normalizarNome(item.nome) === normNomeAluno && String(item.turma) === turmaStrAluno;
+                return `<li class="hall-item" ${ehVoce ? `style="${ehVoceStyle}"` : ""}>
+                    <span class="hall-item-pos">${medal}</span>
+                    <span class="hall-item-nome">${escaparHtml(obterNomePublico(item.nome))}${ehVoce ? ' <span style="color:var(--neon-green);font-weight:800;">← Você</span>' : ''}<small>Turma ${escaparHtml(item.turma)} · ${item.dominadas}/100 operações verdes</small></span>
+                    <span class="hall-item-valor" style="color:var(--neon-green);">${item.pct}%</span>
+                </li>`;
+            }).join("")}</ul>`;
+
+            if (normNomeAluno && turmaStrAluno) {
+                const idx = dados.rankingMapaVerde.findIndex(item => normalizarNome(item.nome) === normNomeAluno && String(item.turma) === turmaStrAluno);
+                if (idx === 0) {
+                    posVerdeHtml = `<div class="hall-card-posicao lider"><span class="icone">👑</span><span>Você lidera o Mapa Unificado com <strong>${dados.rankingMapaVerde[0].pct}%</strong>!</span></div>`;
+                } else if (idx > 0) {
+                    posVerdeHtml = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua posição: <strong>${idx + 1}º</strong> de ${dados.rankingMapaVerde.length} · <strong>${dados.rankingMapaVerde[idx].pct}%</strong></span></div>`;
+                } else {
+                    posVerdeHtml = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Você ainda não dominou nenhuma operação em verde (0%).</span></div>`;
+                }
+            }
+        }
+
+        const cardMapaVerde = `
+            <div class="hall-card">
+                <div class="hall-card-titulo"><span class="icone">🗺️</span> Maior Mapa Verde Unificado (%)</div>
+                <div class="hall-card-sub">Operações dominadas (≥ 90% em 5+ tentativas) somando Classificatória, Olimpíadas e Maratona.</div>
+                ${listaVerdeHtml}
+                ${posVerdeHtml}
+            </div>
+        `;
+
+        // Card 2: Donos do Mapa em Velocidade (%)
+        let listaVelHtml = `<div class="hall-vazio">Nenhum recorde de velocidade registrado ainda.<br>Complete partidas oficiais com ≥ 80% de precisão!</div>`;
+        let posVelHtml = "";
+        if (dados.rankingVelocidade.length > 0) {
+            listaVelHtml = `<ul class="hall-lista">${dados.rankingVelocidade.slice(0, 5).map((item, i) => {
+                const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+                const ehVoce = normNomeAluno && turmaStrAluno && normalizarNome(item.nome) === normNomeAluno && item.turma === turmaStrAluno;
+                const medStr = (item.mediaTempoMs / 1000).toFixed(2);
+                return `<li class="hall-item" ${ehVoce ? `style="${ehVoceStyle}"` : ""}>
+                    <span class="hall-item-pos">${medal}</span>
+                    <span class="hall-item-nome">${escaparHtml(obterNomePublico(item.nome))}${ehVoce ? ' <span style="color:var(--neon-green);font-weight:800;">← Você</span>' : ''}<small>Turma ${escaparHtml(item.turma)} · ${item.qtd}/100 operações · média ${medStr}s</small></span>
+                    <span class="hall-item-valor" style="color:var(--neon-gold);">${item.pct}%</span>
+                </li>`;
+            }).join("")}</ul>`;
+
+            if (normNomeAluno && turmaStrAluno) {
+                const idx = dados.rankingVelocidade.findIndex(item => normalizarNome(item.nome) === normNomeAluno && item.turma === turmaStrAluno);
+                if (idx === 0) {
+                    posVelHtml = `<div class="hall-card-posicao lider"><span class="icone">👑</span><span>Você é o <strong>1º Dono do Mapa!</strong> Domina <strong>${dados.rankingVelocidade[0].pct}%</strong></span></div>`;
+                } else if (idx > 0) {
+                    posVelHtml = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua posição: <strong>${idx + 1}º</strong> de ${dados.rankingVelocidade.length} · <strong>${dados.rankingVelocidade[idx].pct}%</strong></span></div>`;
+                } else {
+                    posVelHtml = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Você ainda não detém recordes de velocidade (0%).</span></div>`;
+                }
+            }
+        }
+
+        const cardVelocidade = `
+            <div class="hall-card">
+                <div class="hall-card-titulo"><span class="icone">👑</span> Donos da Velocidade (%)</div>
+                <div class="hall-card-sub">Percentual das 100 operações com menor tempo absoluto somando os 3 eventos (${dados.totalOcupadas}/100 conquistadas).</div>
+                ${listaVelHtml}
+                ${posVelHtml}
+            </div>
+        `;
+
+        // Card 3: Mural 10x10 Unificado
+        let tabela = `<table id="mural-ops-livre-grid" class="mapa-grid" style="min-width:640px;"><thead><tr><th></th>`;
+        for (let b = 1; b <= 10; b++) tabela += `<th>${b}</th>`;
+        tabela += `</tr></thead><tbody>`;
+
+        for (let a = 1; a <= 10; a++) {
+            tabela += `<tr><th>${a}</th>`;
+            for (let b = 1; b <= 10; b++) {
+                const opKey = `${a}x${b}`;
+                const reg = dados.recordesUnificados ? dados.recordesUnificados[opKey] : null;
+                const temReg = !!(reg && reg.nome && reg.tempoMs);
+                const ehMeu = temReg && normNomeAluno && turmaStrAluno &&
+                    normalizarNome(reg.nome) === normNomeAluno &&
+                    String(reg.turma || "").trim() === turmaStrAluno;
+
+                let bg = "rgba(15,23,42,0.5)";
+                let bd = "rgba(148,163,184,0.16)";
+                let corTempo = "#64748b";
+                let conteudo = `<div style="font-size:10px; font-weight:700; color:#64748b;">${a}×${b}</div><div style="font-size:9px; color:#475569;">—</div>`;
+
+                if (temReg) {
+                    const tempoStr = (Number(reg.tempoMs) / 1000).toFixed(2) + "s";
+                    const nomeCurto = _formatarNomeCurtoMuralClassif(reg.nome);
+                    if (ehMeu) {
+                        bg = "rgba(251,191,36,0.18)";
+                        bd = "rgba(251,191,36,0.65)";
+                        corTempo = "#fde047";
+                    } else {
+                        bg = "rgba(168,85,247,0.12)";
+                        bd = "rgba(168,85,247,0.35)";
+                        corTempo = "#d8b4fe";
+                    }
+                    conteudo = `
+                        <div style="font-size:9px; font-weight:800; color:#94a3b8; line-height:1.1;">${reg._eventoIcone || ""}${a}×${b}</div>
+                        <div style="font-size:10.5px; font-weight:900; color:${corTempo}; line-height:1.15;">${tempoStr}</div>
+                        <div style="font-size:8.5px; font-weight:700; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:56px; margin:0 auto;">${escaparHtml(nomeCurto)}</div>
+                    `;
+                }
+
+                const outline = (_muralLivreOpSelecionada === opKey) ? "outline:2px solid #a855f7; outline-offset:-2px;" : "";
+                tabela += `<td class="mural-op-livre-cel" data-op="${opKey}" onclick="selecionarCelulaMuralArenaLivre('${opKey}')" style="cursor:pointer; padding:4px 2px; text-align:center; background:${bg}; border:1px solid ${bd}; border-radius:6px; vertical-align:middle; ${outline}" title="${temReg ? `${a}×${b}: ${(Number(reg.tempoMs)/1000).toFixed(2)}s (${escaparHtml(reg.nome)} · ${escaparHtml(reg._eventoLabel)})` : `${a}×${b}: sem recorde`}">${conteudo}</td>`;
+            }
+            tabela += `</tr>`;
+        }
+        tabela += `</tbody></table>`;
+
+        const cardMural = `
+            <div class="hall-card" style="grid-column: 1 / -1;">
+                <div class="hall-card-titulo"><span class="icone">⚡</span> Mural de Velocidade 10×10 · Arena Livre</div>
+                <div class="hall-card-sub">Menor tempo absoluto entre 🏆 Classificatória, 🏟️ Olimpíadas e 🚧 Maratona. Toque em uma conta para ver de qual evento veio!</div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin:8px 0 10px; font-size:11px; color:#cbd5e1;">
+                    <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(251,191,36,0.45);border:1px solid #fbbf24;margin-right:4px;"></span>Seu recorde</span>
+                    <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(168,85,247,0.32);border:1px solid #a855f7;margin-right:4px;"></span>Recorde de colega</span>
+                    <span>🏆 Copa · 🏟️ Olimpíadas · 🚧 Maratona</span>
+                </div>
+                <div id="mural-op-livre-detalhe-box" style="background:rgba(15,23,42,0.65); border:1px solid rgba(168,85,247,0.35); border-radius:10px; padding:10px 12px; margin-bottom:10px;">
+                    ${_renderizarDetalheCelulaMuralLivreHtml(_muralLivreOpSelecionada, dados.recordesUnificados)}
+                </div>
+                <div class="mapa-grid-wrapper">${tabela}</div>
+            </div>
+        `;
+
+        container.innerHTML = cardMapaVerde + cardVelocidade + cardMural;
+    }
     // ▲▲▲ FIM [18.02]
 
     // ▼▼▼ [18.03] Métricas acumulativas do Hall da Fama ───────────────
@@ -4003,6 +4373,12 @@ function modalidadeClassificatoriaUnicaAtiva() {
                         <div class="home-modalidades-titulo" style="font-size: 16px; margin-bottom: 6px; color: var(--neon-gold);">🚧 Maratona com Barreiras</div>
                         <p style="color: var(--text-secondary); font-size: 12.5px; margin: 0 0 12px; line-height: 1.4;">Blocos 2 ao 5, Tempo Fantasma e Duelo.</p>
                         <button type="button" class="botao-verde" style="width:100%; margin:0; padding:13px; font-size:14.5px; color:#fff; background:linear-gradient(135deg,#b45309 0%,#92400e 100%); box-shadow:0 4px 0 #78350f;" onclick="abrirMaratona()">🚧 Jogar Maratona Agora</button>
+                    </div>
+
+                    <div class="home-modalidades-card" style="padding: 18px; border-left: 4px solid #a855f7; background: linear-gradient(135deg, rgba(168,85,247,0.14) 0%, rgba(15,23,42,0.92) 100%);">
+                        <div class="home-modalidades-titulo" style="font-size: 16px; margin-bottom: 6px; color: #e9d5ff;">🌍 Hall da Fama · Arena Livre</div>
+                        <p style="color: var(--text-secondary); font-size: 12.5px; margin: 0 0 12px; line-height: 1.4;">Ranking de Domínio do Mapa Verde (%) e Mural de Velocidade 10×10 unificando os 3 eventos.</p>
+                        <button type="button" class="botao-verde" style="width:100%; margin:0; padding:13px; font-size:14.5px; color:#fff; background:linear-gradient(135deg,#7c3aed 0%,#5b21b6 100%); box-shadow:0 4px 0 #3b0764;" onclick="abrirHallDaFamaArenaLivre()">👑 Ver Hall da Arena Livre →</button>
                     </div>
                 </div>
             `;
