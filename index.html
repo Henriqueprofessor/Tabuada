@@ -431,28 +431,53 @@
     </div>
     <!-- ▲▲▲ FIM [03.08] -->
 
-    <!-- ▼▼▼ [03.09] RESULTADO ────────────────────────────────── -->
+<!-- ▼▼▼ [03.09] RESULTADO ────────────────────────────────── -->
     <div id="tela-resultado" class="card hidden">
-        <h2 id="resultado-titulo">Resultado</h2>
-        <p id="feedback-pontos"></p>
+        <div class="corrida-resultado-hero" style="background:linear-gradient(160deg, rgba(19,42,71,0.95), rgba(15,35,64,0.95)); border:1px solid rgba(56,189,248,0.28); border-radius:16px; padding:18px 16px; text-align:center; margin-bottom:14px;">
+            <span class="corrida-resultado-emoji" id="classif-resultado-emoji" aria-hidden="true" style="font-size:40px; display:block; margin-bottom:4px;">🏆</span>
+            <h2 id="resultado-titulo" class="corrida-resultado-titulo" style="margin:0 0 6px;">Resultado</h2>
+            <p id="feedback-pontos" class="corrida-resultado-sub" style="margin:0;"></p>
+        </div>
+
         <div id="cards-comparacao-resultado"></div>
+
+        <div class="corrida-resultado-stats" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; margin:12px 0;">
+            <div class="corrida-stat-card" style="background:rgba(15,23,42,0.7); border:1px solid rgba(56,189,248,0.22); border-radius:12px; padding:12px 10px; text-align:center;">
+                <span class="corrida-stat-rotulo" style="display:block; font-size:11px; font-weight:800; color:#94a3b8; text-transform:uppercase;">✅ Acertos</span>
+                <span class="corrida-stat-valor acertos" id="resumo-acertos" style="display:block; font-size:24px; font-weight:900; color:#6ee7b7; margin-top:4px;">0/20</span>
+            </div>
+            <div class="corrida-stat-card" style="background:rgba(15,23,42,0.7); border:1px solid rgba(56,189,248,0.22); border-radius:12px; padding:12px 10px; text-align:center;">
+                <span class="corrida-stat-rotulo" style="display:block; font-size:11px; font-weight:800; color:#94a3b8; text-transform:uppercase;">❌ Erros</span>
+                <span class="corrida-stat-valor erros" id="resumo-erros" style="display:block; font-size:24px; font-weight:900; color:#fca5a5; margin-top:4px;">0</span>
+            </div>
+            <div class="corrida-stat-card" style="background:rgba(15,23,42,0.7); border:1px solid rgba(56,189,248,0.22); border-radius:12px; padding:12px 10px; text-align:center;">
+                <span class="corrida-stat-rotulo" style="display:block; font-size:11px; font-weight:800; color:#94a3b8; text-transform:uppercase;">⚡ Tempo Médio</span>
+                <span class="corrida-stat-valor tempo" id="resumo-tempo" style="display:block; font-size:24px; font-weight:900; color:#fde047; margin-top:4px;">—</span>
+            </div>
+            <div class="corrida-stat-card" style="background:rgba(15,23,42,0.7); border:1px solid rgba(56,189,248,0.22); border-radius:12px; padding:12px 10px; text-align:center;">
+                <span class="corrida-stat-rotulo" style="display:block; font-size:11px; font-weight:800; color:#94a3b8; text-transform:uppercase;">🔥 Sequência</span>
+                <span class="corrida-stat-valor precisao" id="resumo-sequencia" style="display:block; font-size:24px; font-weight:900; color:#38bdf8; margin-top:4px;">0</span>
+            </div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.2); border-radius:10px; padding:10px 12px; font-size:12px; color:#cbd5e1; margin-bottom:12px;">
+            <span>🏫 Turma: <strong id="resumo-turma" style="color:#f8fafc;"></strong></span>
+            <span>📚 <strong id="resumo-modalidade" style="color:#f8fafc;"></strong></span>
+            <span>🏅 Melhor média: <strong id="resumo-melhor-media" style="color:#6ee7b7;">-- s</strong></span>
+            <span>📊 Média turma: <strong id="resumo-media-turma" style="color:#7dd3fc;">-- s</strong></span>
+            <span>📌 <span id="resumo-status"></span></span>
+        </div>
+
+        <div id="classif-ritmo-card-container" style="margin-bottom:12px;"></div>
         <div id="alerta-proximidade-container"></div>
         <div id="card-classificacao-container"></div>
-        <div class="resumo-resultado">
-            <div><strong>Turma:</strong> <span id="resumo-turma"></span></div>
-            <div><strong>Modalidade:</strong> <span id="resumo-modalidade"></span></div>
-            <div><strong>Acertos desta tentativa:</strong> <span id="resumo-acertos"></span></div>
-            <div><strong>Erros:</strong> <span id="resumo-erros"></span></div>
-            <div><strong>Tempo médio dos acertos:</strong> <span id="resumo-tempo"></span></div>
-            <div><strong>Seu melhor tempo médio dos acertos:</strong> <span id="resumo-melhor-media">-- s</span></div>
-            <div><strong>Tempo médio dos acertos da turma:</strong> <span id="resumo-media-turma">-- s</span></div>
-            <div><strong>Maior sequência:</strong> <span id="resumo-sequencia"></span></div>
-            <div><strong>Status:</strong> <span id="resumo-status"></span></div>
-        </div>
         <div id="feedback-ranking-container" class="feedback-ranking"></div>
+        <div id="classif-top5-turma-container" style="margin-top:12px;"></div>
         <div id="ranking-turmas-resultado-container"></div>
         <div id="mapa-tabuadas-container"></div>
-                <div id="acoes-resultado-container" class="acoes-resultado duas-colunas">
+        <div id="classif-revisao-container" class="corrida-revisao-card" style="margin-top:12px;"></div>
+
+        <div id="acoes-resultado-container" class="acoes-resultado duas-colunas" style="margin-top:14px;">
             <button id="btn-jogar-novamente" class="botao-verde hidden" onclick="jogarNovamente()">🎮 Jogar novamente</button>
             <button id="btn-trocar-modalidade" class="botao-desempenho hidden" onclick="voltarEscolherModalidade()">🔄 Trocar modalidade</button>
             <button id="btn-treinar-novamente" class="botao-treino hidden" onclick="iniciarTreinoDaTelaResultado()">🎯 Treinar focos</button>
@@ -461,7 +486,6 @@
         <button onclick="mostrarTela('tela-inicial')" class="botao-verde" style="margin-top:10px;">🏠 Início</button>
     </div>
     <!-- ▲▲▲ FIM [03.09] -->
-
 <!-- ▼▼▼ [03.10] RANKING ──────────────────────────────────── -->
     <div id="tela-ranking" class="card hidden">
         <h2 id="titulo-tela-ranking">Classificação</h2>
