@@ -228,25 +228,117 @@
         return dados || {};
     }
 
-    async function obterDesempenhoOperacoesGlobal(nome, turma, opcoes = {}) {
+    const _PRIORIDADE_ESTADO_MAPA = {
+        "verde": 5,
+        "azul": 4,
+        "cinza-parcial": 3,
+        "amarelo": 2,
+        "vermelho": 1,
+        "cinza": 0
+    };
+
+    function _mesclarOperacaoMelhorEstado(listaHistoricos) {
+        let melhorHist = [];
+        let melhorScore = -1;
+        let melhorTent = -1;
+
+        listaHistoricos.forEach(h => {
+            if (!Array.isArray(h) || h.length === 0) return;
+            const est = estadoDaOperacao(h);
+            const score = _PRIORIDADE_ESTADO_MAPA[est] ?? 0;
+            if (score > melhorScore || (score === melhorScore && h.length > melhorTent)) {
+                melhorScore = score;
+                melhorTent = h.length;
+                melhorHist = h;
+            }
+        });
+        return melhorHist;
+    }
+
+    async function _obterEventoMaratonaMaisRecenteId() {
+        if (typeof database === "undefined" || !database) return null;
+        try {
+            const snap = await database.ref("copa_maratona/eventos").once("value");
+            const eventos = snap.val() || {};
+            let escolhido = null;
+            let maxTs = -1;
+            for (const [id, dados] of Object.entries(eventos)) {
+                const meta = dados && dados.meta;
+                if (!meta) continue;
+                if (meta.ativo === true) return id;
+                const ts = Number(meta.criadoEm) || 0;
+                if (ts > maxTs) { maxTs = ts; escolhido = id; }
+            }
+            return escolhido;
+        } catch(e) {
+            return null;
+        }
+    }
+
+    async function _obterMapaEventoUnico(nome, turma, opcoes) {
         const mods = Object.keys(MODALIDADES);
         const resultados = await Promise.all(
             mods.map(m => obterMapaFirebase(nome, turma, m, opcoes).catch(() => null))
         );
         const combinado = {};
         mods.forEach((m, i) => {
-            let dados = resultados[i];
+            const dados = resultados[i];
             if (!dados) return;
-            
             Object.entries(dados).forEach(([k, d]) => {
                 const h = normalizarHistoricoOperacao(d);
                 if (!combinado[k]) combinado[k] = { historico: [] };
                 combinado[k].historico = combinado[k].historico.concat(h);
-                if (combinado[k].historico.length > MAPA_JANELA_MAX)
+                if (combinado[k].historico.length > MAPA_JANELA_MAX) {
                     combinado[k].historico = combinado[k].historico.slice(-MAPA_JANELA_MAX);
+                }
             });
         });
         return combinado;
+    }
+
+    async function obterDesempenhoOperacoesGlobalLivre(nome, turma) {
+        const chave = chaveAlunoCopa(nome, turma);
+        const [mapaClassif, mapaOlimp, eventoMaratonaId] = await Promise.all([
+            _obterMapaEventoUnico(nome, turma, { evento: "classificatoria" }).catch(() => ({})),
+            _obterMapaEventoUnico(nome, turma, { evento: "olimpiadas" }).catch(() => ({})),
+            _obterEventoMaratonaMaisRecenteId().catch(() => null)
+        ]);
+
+        let mapaMaratona = {};
+        if (eventoMaratonaId && chave && typeof database !== "undefined" && database) {
+            try {
+                const snapM = await database.ref(`copa_maratona/eventos/${eventoMaratonaId}/mapas/${chave}`).once("value");
+                mapaMaratona = snapM.val() || {};
+            } catch(e) {}
+        }
+
+        const todasChaves = new Set([
+            ...Object.keys(mapaClassif || {}),
+            ...Object.keys(mapaOlimp || {}),
+            ...Object.keys(mapaMaratona || {})
+        ]);
+
+        const combinado = {};
+        todasChaves.forEach(opKey => {
+            const hC = normalizarHistoricoOperacao(mapaClassif[opKey]);
+            const hO = normalizarHistoricoOperacao(mapaOlimp[opKey]);
+            const hM = normalizarHistoricoOperacao(mapaMaratona[opKey]);
+            const melhor = _mesclarOperacaoMelhorEstado([hC, hO, hM]);
+            if (melhor.length > 0) {
+                combinado[opKey] = { historico: melhor };
+            }
+        });
+        return combinado;
+    }
+
+    async function obterDesempenhoOperacoesGlobal(nome, turma, opcoes = {}) {
+        const ehLivre = (!opcoes || !opcoes.evento) &&
+            !window._contextoTreinoEvento &&
+            (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre");
+        if (ehLivre) {
+            return await obterDesempenhoOperacoesGlobalLivre(nome, turma);
+        }
+        return await _obterMapaEventoUnico(nome, turma, opcoes);
     }
 
     // ─── Motor de Ofensiva (Streak diária nos 3 eventos) ───
