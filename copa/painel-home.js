@@ -4592,17 +4592,21 @@ function modalidadeClassificatoriaUnicaAtiva() {
         const nome  = obterNomeSalvoAluno();
         const turma = obterTurmaSalvaAluno();
         if (!nome || !turma) { mostrarTela("tela-single"); return; }
-        const fase = await resolverFaseAtual();
-        
-        const etapaAtiva = (
-            fase.tipo === ETAPA_FASES.etapa_aberta || 
-            fase.tipo === ETAPA_FASES.etapa_votacao || 
-            fase.tipo === ETAPA_FASES.etapa_definida
-        );
-        
-        if (!etapaAtiva) {
-            notificar("⏸️ A etapa classificatória não está aberta agora. Use o botão Treinar para aquecer!", "aviso", 5000);
-            return;
+
+        const ehArenaLivre = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre");
+
+        if (!ehArenaLivre) {
+            const fase = await resolverFaseAtual();
+            const etapaAtiva = (
+                fase.tipo === ETAPA_FASES.etapa_aberta || 
+                fase.tipo === ETAPA_FASES.etapa_votacao || 
+                fase.tipo === ETAPA_FASES.etapa_definida
+            );
+            
+            if (!etapaAtiva) {
+                notificar("⏸️ A etapa classificatória não está aberta agora. Use o botão Treinar para aquecer!", "aviso", 5000);
+                return;
+            }
         }
         const inNome = document.getElementById("nome-aluno");
         const selTurma = document.getElementById("turma-aluno");
