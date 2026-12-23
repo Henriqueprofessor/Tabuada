@@ -5506,7 +5506,7 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
         setTimeout(() => { notificar("💡 Agora cole o prompt com Ctrl+V (ou toque longo → Colar).", "info", 5000); }, 400);
     }
     // ▲▲▲ FIM [18.10]
-    // ▼▼▼ [18.11] Modais explicativos "Como funciona" ──────────────────
+  // ▼▼▼ [18.11] Modais explicativos "Como funciona" ──────────────────
     function abrirModalComoFuncionaRankingCorrida() {
         const modal = document.getElementById("modal-explicacao-ranking-corrida");
         const corpo = document.getElementById("modal-explicacao-ranking-corrida-corpo");
@@ -5525,5 +5525,99 @@ Comece agora com a sua primeira resposta seguindo a estrutura acima.`;
         const rankingAberto = rankingModal && !rankingModal.classList.contains("hidden");
         document.body.style.overflow = rankingAberto ? "hidden" : "";
     }
-    // ▲▲▲ FIM [18.11]
 
+    function abrirModalComoFuncionaHall() {
+        const modal = document.getElementById("modal-explicacao-hall");
+        const corpo = document.getElementById("modal-explicacao-hall-corpo") || modal?.querySelector(".modal-explicacao-caixa > div");
+        if (!modal || !corpo) return;
+        corpo.innerHTML = `
+            <h4 style="margin:0 0 10px; font-size:16px; color:#f8fafc;">🏆 Como funciona o Hall da Fama</h4>
+            <p style="margin:0 0 10px; font-size:13.5px; line-height:1.5; color:#cbd5e1;">O Hall da Fama reúne os maiores destaques acumulados da <strong>Copa Classificatória</strong> em diferentes categorias:</p>
+            <ul style="margin:0 0 10px; padding-left:18px; font-size:13px; line-height:1.55; color:#cbd5e1;">
+                <li><strong>🏅 Medalhas, Estrelas e Álbum de Elite:</strong> valorizam quem coleciona mais conquistas e seções completas.</li>
+                <li><strong>🗺️ Maior Mapa Verde:</strong> premia quem dominou mais operações (≥ 90% de acerto em 5+ tentativas).</li>
+                <li><strong>🏆 Mestre da Velocidade:</strong> destaca quem acerta 20/20 com mais respostas em até 1 segundo.</li>
+                <li><strong>📅 Presença VIP & 🧠 Mestre do Treino:</strong> reconhecem constância diária e dedicação nos treinos.</li>
+                <li><strong>👑 Donos do Mapa em Velocidade (%) & Mural 10×10:</strong> mostram quem detém o menor tempo oficial em cada operação (1×1 a 10×10).</li>
+            </ul>
+            <p style="margin:0; font-size:12.5px; color:#94a3b8;">Os outros eventos (Olimpíadas e Maratona) têm seus próprios Halls independentes.</p>
+        `;
+        modal.classList.remove("hidden");
+        document.body.style.overflow = "hidden";
+        setTimeout(() => { modal.querySelector(".modal-explicacao-fechar")?.focus(); }, 30);
+    }
+
+    function fecharModalComoFuncionaHall() {
+        const modal = document.getElementById("modal-explicacao-hall");
+        if (!modal) return;
+        modal.classList.add("hidden");
+        document.body.style.overflow = "";
+        document.getElementById("btn-como-funciona-hall")?.focus();
+    }
+
+    function abrirModalComoFuncionaMinhasPos() {
+        const modal = document.getElementById("modal-explicacao-minhas-pos");
+        const corpo = document.getElementById("modal-explicacao-minhas-pos-corpo") || modal?.querySelector(".modal-explicacao-caixa > div");
+        if (!modal || !corpo) return;
+        corpo.innerHTML = `
+            <h4 style="margin:0 0 10px; font-size:16px; color:#f8fafc;">🏆 Como funciona · Minhas Posições</h4>
+            <p style="margin:0 0 10px; font-size:13.5px; line-height:1.5; color:#cbd5e1;">Aqui você acompanha sua colocação em cada modalidade na sua turma (<strong>Tabuadas 2-5</strong>, <strong>6-9</strong> e <strong>1-10</strong>):</p>
+            <ul style="margin:0 0 10px; padding-left:18px; font-size:13px; line-height:1.55; color:#cbd5e1;">
+                <li><strong>▶ Jogar:</strong> disputa a partida oficial de 20 questões. Apenas a sua <strong>melhor pontuação</strong> conta no ranking!</li>
+                <li><strong>🎟️ Zonas da Turma:</strong> do <strong>1º ao 4º lugar</strong> ficam na Zona de Classificação para a Final; <strong>5º e 6º</strong> ficam na Zona de Reserva.</li>
+                <li><strong>🎯 Treinar:</strong> abre os treinos inteligentes e livres sem arriscar sua pontuação oficial — mas alimentando seu Mapa de Tabuadas.</li>
+            </ul>
+            <p style="margin:0; font-size:12.5px; color:#94a3b8;">A barra de cada modalidade mostra o equilíbrio entre suas partidas oficiais e seus treinos.</p>
+        `;
+        modal.classList.remove("hidden");
+        document.body.style.overflow = "hidden";
+        setTimeout(() => { modal.querySelector(".modal-explicacao-fechar")?.focus(); }, 30);
+    }
+
+    function fecharModalComoFuncionaMinhasPos() {
+        const modal = document.getElementById("modal-explicacao-minhas-pos");
+        if (!modal) return;
+        modal.classList.add("hidden");
+        document.body.style.overflow = "";
+        document.getElementById("btn-como-funciona-minhas-pos")?.focus();
+    }
+
+    function abrirModalComoFuncionaRitmo() {
+        const modal = document.getElementById("modal-explicacao-ritmo");
+        const corpo = document.getElementById("modal-explicacao-ritmo-corpo") || modal?.querySelector(".modal-explicacao-caixa > div");
+        if (!modal || !corpo) return;
+        corpo.innerHTML = `
+            <h4 style="margin:0 0 10px; font-size:16px; color:#f8fafc;">🎯 Como funciona · Seu Ritmo na Copa</h4>
+            <p style="margin:0 0 10px; font-size:13.5px; line-height:1.5; color:#cbd5e1;">Esse painel mostra como você está dividindo sua prática na etapa entre:</p>
+            <ul style="margin:0 0 10px; padding-left:18px; font-size:13px; line-height:1.55; color:#cbd5e1;">
+                <li><strong>🎮 Partidas Oficiais:</strong> tentativas valendo pontuação e posição no ranking da turma e da escola.</li>
+                <li><strong>🎯 Treinos:</strong> treinos completos (inteligentes, focados ou livres) usados para acelerar e dominar pontos fracos antes de jogar valendo.</li>
+            </ul>
+            <p style="margin:0; font-size:12.5px; color:#94a3b8;">Equilibrar treinos e partidas oficiais ajuda você a subir no ranking com mais segurança!</p>
+        `;
+        modal.classList.remove("hidden");
+        document.body.style.overflow = "hidden";
+        setTimeout(() => { modal.querySelector(".modal-explicacao-fechar")?.focus(); }, 30);
+    }
+
+    function fecharModalComoFuncionaRitmo() {
+        const modal = document.getElementById("modal-explicacao-ritmo");
+        if (!modal) return;
+        modal.classList.add("hidden");
+        document.body.style.overflow = "";
+        document.getElementById("btn-como-funciona-ritmo")?.focus();
+    }
+
+    if (!window._modaisExplicacaoHomeEscInstalado) {
+        window._modaisExplicacaoHomeEscInstalado = true;
+        document.addEventListener("keydown", (e) => {
+            if (e.key !== "Escape") return;
+            const mHall = document.getElementById("modal-explicacao-hall");
+            if (mHall && !mHall.classList.contains("hidden")) fecharModalComoFuncionaHall();
+            const mPos = document.getElementById("modal-explicacao-minhas-pos");
+            if (mPos && !mPos.classList.contains("hidden")) fecharModalComoFuncionaMinhasPos();
+            const mRitmo = document.getElementById("modal-explicacao-ritmo");
+            if (mRitmo && !mRitmo.classList.contains("hidden")) fecharModalComoFuncionaRitmo();
+        });
+    }
+    // ▲▲▲ FIM [18.11]
