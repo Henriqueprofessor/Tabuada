@@ -59,13 +59,16 @@ async function abrirCorrida() {
             return;
         }
 
-        try {
-            const fase = await resolverFaseAtual();
-            if (!etapaPermiteClassificatoria(fase.tipo)) {
-                if (typeof notificar === "function") notificar("⏸️ A Etapa Classificatória não está aberta. Use o Treino Livre na Home.", "aviso", 6000);
-                return;
-            }
-        } catch(e) { console.warn("[Corrida] Falha ao validar etapa:", e); }
+        const ehModoLivreOuOlimp = (typeof modoEventoAtual !== "undefined" && (modoEventoAtual === "olimpiadas" || modoEventoAtual === "livre"));
+        if (!ehModoLivreOuOlimp) {
+            try {
+                const fase = await resolverFaseAtual();
+                if (!etapaPermiteClassificatoria(fase.tipo)) {
+                    if (typeof notificar === "function") notificar("⏸️ A Etapa Classificatória não está aberta. Use o Treino Livre na Home.", "aviso", 6000);
+                    return;
+                }
+            } catch(e) { console.warn("[Corrida] Falha ao validar etapa:", e); }
+        }
 
         selecionarTipoCorrida("tempo");
         _mostrarViewCorrida("selecao");
@@ -231,14 +234,16 @@ async function iniciarCorrida(distanciaId, modalidadeForcada = null, isTreino = 
 
         const ehTreinoOlimpico = isTreino || distanciaId === "tiro_curto" || distanciaId === "tropecos";
 
-        try {
-            const fase = await resolverFaseAtual();
-            if (!ehTreinoOlimpico && !etapaPermiteClassificatoria(fase.tipo)) {
-                if (typeof notificar === "function") notificar("⏸️ A Etapa Classificatória não está disponível no momento.", "aviso", 6000);
-                return;
-            }
-        } catch(e) { console.warn("[Corrida] Falha ao validar etapa:", e); }
-
+        const ehArenaLivreCorrida = (typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre");
+        if (!ehTreinoOlimpico && !ehArenaLivreCorrida && modoEventoAtual !== "olimpiadas") {
+            try {
+                const fase = await resolverFaseAtual();
+                if (!etapaPermiteClassificatoria(fase.tipo)) {
+                    if (typeof notificar === "function") notificar("⏸️ A Etapa Classificatória não está disponível no momento.", "aviso", 6000);
+                    return;
+                }
+            } catch(e) { console.warn("[Corrida] Falha ao validar etapa:", e); }
+        }
         const modBtn = document.querySelector(".corrida-mod-btn.ativa[data-mod]");
         const modalidade = (modalidadeForcada && MODALIDADES[modalidadeForcada])
             ? modalidadeForcada
