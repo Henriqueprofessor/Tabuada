@@ -2954,7 +2954,7 @@ function _obterCaminhoRecordesOpsOlimpicas() {
         return `<div class="hall-fama-grid">${cardDominio}${cardTurmasVel}</div>${cardMural}`;
     }
 
-    async function renderizarHallDaFamaOlimpiadas(forcarReload = false) {
+async function renderizarHallDaFamaOlimpiadas(forcarReload = false) {
         const container = document.getElementById("hall-olimpiadas-conteudo");
         if (!container) return;
 
@@ -2963,13 +2963,59 @@ function _obterCaminhoRecordesOpsOlimpicas() {
         }
 
         try {
-            const [dadosBrutos, recordesOps] = await Promise.all([
+            const caminhoMapaOlimp = (typeof CAMINHO_OLIMPIADAS_MAPA !== "undefined")
+                ? CAMINHO_OLIMPIADAS_MAPA
+                : "copa_olimpiadas/mapaTabuadas";
+
+            const [dadosBrutos, recordesOps, snapMapaOlimp, tamanhosTurmas] = await Promise.all([
                 _carregarDadosOlimpicosComCache(forcarReload),
-                _carregarRecordesOperacoesOlimpicas(forcarReload).catch(() => ({}))
+                _carregarRecordesOperacoesOlimpicas(forcarReload).catch(() => ({})),
+                (typeof database !== "undefined" && database) ? database.ref(caminhoMapaOlimp).once("value").catch(() => null) : Promise.resolve(null),
+                (typeof obterTamanhosTurmas === "function") ? obterTamanhosTurmas() : Promise.resolve({})
             ]);
             const dados = _computarDadosHallOlimpico(dadosBrutos, "todas");
             const nomeAluno = (typeof obterNomeSalvoAluno === "function") ? obterNomeSalvoAluno() : null;
             const turmaAluno = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
+
+            // Extrai alunos e operações dominadas no Mapa Olímpico
+            const mapaOlimpVal = (snapMapaOlimp && snapMapaOlimp.val()) || {};
+            const alunosMapaOlimp = [];
+            Object.entries(mapaOlimpVal).forEach(([chave, modsObj]) => {
+                if (!modsObj || typeof modsObj !== "object") return;
+                const partes = chave.split("|");
+                const nomeAlunoChave = partes[0] || "Atleta";
+                const turmaAlunoChave = String(partes[1] || "").trim();
+                if (!turmaAlunoChave) return;
+
+                const verdesSet = new Set();
+                Object.values(modsObj).forEach(opsObj => {
+                    if (!opsObj || typeof opsObj !== "object") return;
+                    Object.entries(opsObj).forEach(([opKey, val]) => {
+                        const h = (typeof normalizarHistoricoOperacao === "function") ? normalizarHistoricoOperacao(val) : (val?.historico || []);
+                        if (!h.length) return;
+                        const est = (typeof estadoDaOperacao === "function") ? estadoDaOperacao(h) : "cinza";
+                        if (est === "verde") verdesSet.add(opKey);
+                    });
+                });
+                if (verdesSet.size > 0) {
+                    alunosMapaOlimp.push({
+                        nome: nomeAlunoChave,
+                        turma: turmaAlunoChave,
+                        pct: verdesSet.size
+                    });
+                }
+            });
+
+            let cardTurmasMapaVerdeOlimp = "";
+            if (typeof _renderCardTurmasMapaVerdeHtml === "function") {
+                cardTurmasMapaVerdeOlimp = _renderCardTurmasMapaVerdeHtml(
+                    alunosMapaOlimp,
+                    tamanhosTurmas || {},
+                    turmaAluno,
+                    "Mapa Verde por Turma (Olimpíadas)",
+                    "Domínio médio do mapa verde olímpico (≥ 90% em 5+ tentativas) por sala."
+                );
+            }
 
             const cardsHtml = [
                 _renderCardTituloOlimpico(
@@ -3016,7 +3062,7 @@ function _obterCaminhoRecordesOpsOlimpicas() {
             ].join("");
 
             const muralHtml = _renderMuralRecordesOperacoesHtml(recordesOps, nomeAluno, turmaAluno);
-            container.innerHTML = `<div class="hall-fama-grid">${cardsHtml}</div>${muralHtml}`;
+            container.innerHTML = `<div class="hall-fama-grid">${cardsHtml}${cardTurmasMapaVerdeOlimp}</div>${muralHtml}`;
         } catch(e) {
             console.warn("[Hall Olímpico] Erro ao carregar corridas:", e);
             container.innerHTML = `<div class="desempenho-empty-msg">Não foi possível carregar o Hall Olímpico agora.<br>Tente novamente em alguns instantes.</div>`;
