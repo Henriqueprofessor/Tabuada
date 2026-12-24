@@ -2897,7 +2897,61 @@ function _obterCaminhoRecordesOpsOlimpicas() {
             </div>
         `;
 
-        return cardDominio + cardMural;
+        const porTurmaVel = new Map();
+        for (let a = 1; a <= 10; a++) {
+            for (let b = 1; b <= 10; b++) {
+                const reg = recordesObj ? recordesObj[`${a}x${b}`] : null;
+                if (!reg || !reg.nome || !reg.tempoMs) continue;
+                const t = String(reg.turma || "").trim();
+                if (!t) continue;
+                if (!porTurmaVel.has(t)) porTurmaVel.set(t, { turma: t, qtd: 0, somaMs: 0 });
+                const entry = porTurmaVel.get(t);
+                entry.qtd++;
+                entry.somaMs += Number(reg.tempoMs) || 0;
+            }
+        }
+        const rankTurmasVel = Array.from(porTurmaVel.values()).map(t => ({
+            ...t,
+            pct: t.qtd,
+            mediaTempoMs: t.qtd > 0 ? (t.somaMs / t.qtd) : 999999
+        })).sort((a, b) => (b.qtd - a.qtd) || (a.mediaTempoMs - b.mediaTempoMs) || a.turma.localeCompare(b.turma, "pt-BR"));
+
+        const ehVoceStyle = 'border-color: var(--neon-green); box-shadow: 0 0 12px rgba(16,185,129,.4);';
+        let htmlTurmasVel = `<div class="hall-vazio">Nenhuma turma conquistou recordes no Mural Olímpico ainda.</div>`;
+        let posTurmaVel = "";
+        if (rankTurmasVel.length > 0) {
+            htmlTurmasVel = `<ul class="hall-lista">${rankTurmasVel.slice(0, 5).map((t, i) => {
+                const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+                const ehMinha = turmaStrAluno && t.turma === turmaStrAluno;
+                return `<li class="hall-item" ${ehMinha ? `style="${ehVoceStyle}"` : ""}>
+                    <span class="hall-item-pos">${medal}</span>
+                    <span class="hall-item-nome">Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span style="color:var(--neon-green);font-weight:800;">← Sua</span>' : ''}<small>${t.qtd}/100 operações · média ${(t.mediaTempoMs / 1000).toFixed(2)}s</small></span>
+                    <span class="hall-item-valor" style="color:var(--neon-cyan);">${t.pct}%</span>
+                </li>`;
+            }).join("")}</ul>`;
+
+            if (turmaStrAluno) {
+                const idx = rankTurmasVel.findIndex(t => t.turma === turmaStrAluno);
+                if (idx === 0) {
+                    posTurmaVel = `<div class="hall-card-posicao lider"><span class="icone">👑</span><span>Sua turma lidera a Velocidade Olímpica com <strong>${rankTurmasVel[0].pct}%</strong>!</span></div>`;
+                } else if (idx > 0) {
+                    posTurmaVel = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua turma: <strong>${idx + 1}º</strong> de ${rankTurmasVel.length} · <strong>${rankTurmasVel[idx].pct}%</strong> (${rankTurmasVel[idx].qtd}/100)</span></div>`;
+                } else {
+                    posTurmaVel = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Sua turma ainda não possui casas no Mural (0%).</span></div>`;
+                }
+            }
+        }
+
+        const cardTurmasVel = `
+            <div class="hall-card" style="margin-top:16px;">
+                <div class="hall-card-titulo"><span class="icone">🏫</span> Turmas na Velocidade (%)</div>
+                <div class="hall-card-sub">Percentual das 100 casas do Mural Olímpico dominadas por cada turma (${totalOcupadas}/100 conquistadas).</div>
+                ${htmlTurmasVel}
+                ${posTurmaVel}
+            </div>
+        `;
+
+        return `<div class="hall-fama-grid">${cardDominio}${cardTurmasVel}</div>${cardMural}`;
     }
 
     async function renderizarHallDaFamaOlimpiadas(forcarReload = false) {
