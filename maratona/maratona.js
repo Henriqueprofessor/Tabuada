@@ -3080,6 +3080,7 @@ function _renderDetalheCelulaMuralMaratonaHtml(opKey, recordesObj) {
     </div>`;
 }
 
+
 function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
     const porAtleta = new Map();
     let totalOcupadas = 0;
@@ -3097,14 +3098,14 @@ function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
             }
             const entry = porAtleta.get(key);
             entry.qtd++;
-            entry.somaTempoMs += Number(reg.tempoMs) || 0;
+            entry.somaMs += Number(reg.tempoMs) || 0;
         }
     }
 
     const ranking = Array.from(porAtleta.values()).map(a => ({
         ...a,
         pct: Math.round((a.qtd / 80) * 100),
-        mediaTempoMs: a.qtd > 0 ? (a.somaTempoMs / a.qtd) : 999999
+        mediaTempoMs: a.qtd > 0 ? (a.somaMs / a.qtd) : 999999
     })).sort((a, b) =>
         (b.qtd - a.qtd) ||
         (a.mediaTempoMs - b.mediaTempoMs) ||
@@ -3143,7 +3144,7 @@ function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
                 const meu = ranking[idx];
                 meuResumoHtml = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:12px; color:#d1fae5;">👑 Sua posição: <strong>${idx + 1}º</strong> de ${ranking.length} · <strong>${meu.pct}%</strong> (${meu.qtd}/80 operações)</div>`;
             } else {
-                meuResumoHtml = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(148,163,184,0.1); font-size:11.5px; color:#94a3b8;">👤 Você ainda não detém recordes no mapa da Maratona (0%).</div>`;
+                meuResumoHtml = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(148,163,184,0.1); font-size:11.5px; color:#94a3b8;">👤 Sua turma ainda não possui casas no mapa da Maratona (0%).</div>`;
             }
         }
     }
@@ -3243,10 +3244,11 @@ function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
 
         if (turmaStrAluno) {
             const idx = rankTurmasVel.findIndex(t => t.turma === turmaStrAluno);
-            if (idx === 0) {
+            if (idx !== -1) {
+                const meu = rankTurmasVel[idx];
                 minhaTurmaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:12px; color:#d1fae5;">🏫 Sua turma: <strong>${idx + 1}º</strong> de ${rankTurmasVel.length} · <strong>${meu.pct}%</strong> (${meu.qtd}/80 operações)</div>`;
             } else {
-                minhaTurmaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(148,163,184,0.1); font-size:11.5px; color:#94a3b8;">👤 Sua turma ainda não possui casas no Mural da Maratona (0%).</div>`;
+                minhaTurmaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(148,163,184,0.1); font-size:11.5px; color:#94a3b8;">👤 Sua turma ainda não possui casas no mapa da Maratona (0%).</div>`;
             }
         }
     }
