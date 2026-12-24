@@ -323,7 +323,48 @@
     }
     // ▲▲▲ FIM [17.02]
 
-    // ▼▼▼ [17.03] Configuração de elegibilidade ───────────────────────
+// ▼▼▼ [17.03] Configuração de elegibilidade + Tamanho das Turmas ───
+    const CAMINHO_TAMANHO_TURMAS = "config/tamanho_turmas";
+    const TURMAS_LISTA_PAINEL = ["901", "1001", "1002", "1003", "1004", "2001", "2002", "2003", "3001", "3002"];
+
+    async function obterTamanhosTurmas() {
+        try {
+            const snap = await database.ref(CAMINHO_TAMANHO_TURMAS).once("value");
+            const d = snap.val() || {};
+            const out = {};
+            Object.entries(d).forEach(([t, v]) => {
+                const n = Number(v);
+                if (Number.isFinite(n) && n > 0) out[String(t).trim()] = Math.round(n);
+            });
+            return out;
+        } catch(e) { return {}; }
+    }
+
+    async function salvarTamanhosTurmasPainel() {
+        if (!exigirProfessorAutenticado()) return;
+        const inputs = document.querySelectorAll("[data-painel-tam-turma]");
+        const novos = {};
+        inputs.forEach(inp => {
+            const turma = inp.dataset.painelTamTurma;
+            const raw = String(inp.value || "").trim();
+            if (raw !== "") {
+                const n = Math.round(Number(raw));
+                if (Number.isFinite(n) && n > 0) {
+                    novos[turma] = n;
+                }
+            }
+        });
+        try {
+            await database.ref(CAMINHO_TAMANHO_TURMAS).set(novos);
+            if (typeof hallFamaCache !== "undefined") hallFamaCache = null;
+            if (typeof _hallLivreCache !== "undefined") _hallLivreCache = null;
+            notificar("✅ Tamanho das turmas salvo! O ranking de Mapa Verde já usa a nova fórmula.", "sucesso", 4500);
+        } catch(e) {
+            console.warn("[Painel] Falha ao salvar tamanho das turmas:", e);
+            notificar("Não foi possível salvar o tamanho das turmas.", "erro");
+        }
+    }
+
     async function obterConfiguracao() {
         try {
             const snap = await database.ref(CAMINHO_CONFIG).once("value");
@@ -350,9 +391,46 @@
         const inp1 = document.getElementById("config-percentual-mapa");
         const inp2 = document.getElementById("config-min-partidas");
         if (!inp1 || !inp2) return;
-        const cfg = await obterConfiguracao();
+        const [cfg, tamanhos] = await Promise.all([
+            obterConfiguracao(),
+            obterTamanhosTurmas()
+        ]);
         inp1.value = cfg.percentualMapa;
         inp2.value = cfg.minPartidas;
+
+        const cardPai = inp2.closest(".painel-card, .painel-bloco, .painel-secao, section, .card") || inp2.parentElement?.parentElement;
+        if (!cardPai) return;
+
+        let box = document.getElementById("painel-tamanho-turmas-box");
+        if (!box) {
+            box = document.createElement("div");
+            box.id = "painel-tamanho-turmas-box";
+            cardPai.appendChild(box);
+        }
+
+        const turmasUnidas = Array.from(new Set([...TURMAS_LISTA_PAINEL, ...Object.keys(tamanhos)]));
+        const camposHtml = turmasUnidas.map(t => {
+            const val = tamanhos[t] ? String(tamanhos[t]) : "";
+            return `
+                <div style="background:rgba(15,23,42,0.7); border:1px solid rgba(56,189,248,0.22); border-radius:8px; padding:7px 8px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                    <label for="tam-turma-${escaparHtml(t)}" style="font-size:12px; font-weight:800; color:#e2e8f0; margin:0;">${escaparHtml(t)}</label>
+                    <input type="number" min="0" max="99" id="tam-turma-${escaparHtml(t)}" data-painel-tam-turma="${escaparHtml(t)}" value="${escaparHtml(val)}" placeholder="Top 5" style="width:66px; padding:4px 6px; border-radius:6px; border:1px solid rgba(148,163,184,0.35); background:#0f172a; color:#f8fafc; font-size:12px; font-weight:800; text-align:center; margin:0;">
+                </div>
+            `;
+        }).join("");
+
+        box.innerHTML = `
+            <div style="margin-top:16px; padding-top:14px; border-top:1px dashed rgba(148,163,184,0.25); text-align:left;">
+                <div style="font-size:13px; font-weight:900; color:var(--neon-cyan, #22d3ee); margin-bottom:4px;">🏫 Tamanho Real das Turmas (Ranking do Mapa Verde)</div>
+                <p style="font-size:11.5px; color:var(--text-secondary, #cbd5e1); margin:0 0 10px; line-height:1.45;">
+                    Informe quantos alunos existem na chamada de cada turma. <strong>Deixando vazio</strong>, o sistema calcula automaticamente a <strong>média dos 5 melhores alunos</strong> (mínimo 5 participantes). Preenchendo o total real, soma todos e divide pelo tamanho da sala!
+                </p>
+                <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(125px, 1fr)); gap:8px; margin-bottom:10px;">
+                    ${camposHtml}
+                </div>
+                <button type="button" class="botao-verde" onclick="salvarTamanhosTurmasPainel()" style="width:100%; margin:0; padding:10px; font-size:13px;">💾 Salvar Tamanho das Turmas</button>
+            </div>
+        `;
     }
     
     async function salvarConfiguracaoPainel() {
@@ -3092,12 +3170,13 @@ function modalidadeClassificatoriaUnicaAtiva() {
             const caminhoRecOps = (typeof CAMINHO_CLASSIFICATORIA_RECORDES_OPS !== "undefined")
                 ? CAMINHO_CLASSIFICATORIA_RECORDES_OPS
                 : "copaV2/recordes_operacoes";
-            const [snapHall, turmaInfo, snapRecordesOps] = await Promise.all([
+            const [snapHall, turmaInfo, snapRecordesOps, tamanhosTurmas] = await Promise.all([
                 database.ref(CAMINHO_HALL_RESUMO).once("value"),
                 (modoEventoAtual !== "olimpiadas" && !modUnica)
                     ? calcularMediasTop4Turmas("0-10").catch(() => null)
                     : Promise.resolve(null),
-                database.ref(caminhoRecOps).once("value").catch(() => null)
+                database.ref(caminhoRecOps).once("value").catch(() => null),
+                (typeof obterTamanhosTurmas === "function") ? obterTamanhosTurmas() : Promise.resolve({})
             ]);
 
             const dadosHall = snapHall.val() || {};
@@ -3152,10 +3231,10 @@ function modalidadeClassificatoriaUnicaAtiva() {
                 turmas:       turmaInfo ? turmaInfo.ranking : [],
                 minhaTurmaTurmas: turmaInfo ? turmaInfo.minhaTurma : null,
                 minimoTurma:  turmaInfo ? turmaInfo.minimo : MIN_ALUNOS_RANKING_TURMA,
-                recordesOps:  (snapRecordesOps && snapRecordesOps.val()) ? snapRecordesOps.val() : {},
-                totalAlunos:  Object.keys(dadosHall).length
+                recordesOps:    (snapRecordesOps && snapRecordesOps.val()) ? snapRecordesOps.val() : {},
+                tamanhosTurmas: tamanhosTurmas || {},
+                totalAlunos:    Object.keys(dadosHall).length
             };
-
             hallFamaUltimaAtualizacao = Date.now();
             renderizarHallComDados(hallFamaCache);
 
@@ -3252,12 +3331,117 @@ function modalidadeClassificatoriaUnicaAtiva() {
                 html += `<div class="hall-card"><div class="hall-card-titulo"><span class="icone">🏫</span> Turma de Elite</div><div class="hall-card-sub">Turma com a melhor média dos 4 melhores alunos.</div><div class="hall-vazio">Nenhuma turma tem <strong>${minimo} alunos</strong> com resultado ainda.</div>${minhaTurmaTurmas ? renderizarAvisoTurmaFora(minhaTurmaTurmas, "0-10") : ""}</div>`;
             }
         }
+if (typeof _renderCardTurmasMapaVerdeHtml === "function") {
+            html += _renderCardTurmasMapaVerdeHtml(
+                dados.mapa || [],
+                dados.tamanhosTurmas || {},
+                turmaAluno,
+                "Mapa Verde por Turma (%)",
+                "Domínio médio do mapa verde (≥ 90% em 5+ tentativas) por sala."
+            );
+        }
 
         if (typeof _renderMuralRecordesClassificatoriaHtml === "function") {
             html += _renderMuralRecordesClassificatoriaHtml(dados.recordesOps || {}, nomeAluno, turmaAluno);
         }
 
         container.innerHTML = html;
+    }
+
+    function _computarRankingTurmasMapaVerde(alunosLista, tamanhosTurmas) {
+        const porTurma = new Map();
+        (alunosLista || []).forEach(a => {
+            const turma = String(a?.turma || "").trim();
+            if (!turma || turma === "—") return;
+            const pct = Number(a.pctMapa ?? a.pct ?? a.dominadas ?? 0);
+            if (!porTurma.has(turma)) porTurma.set(turma, []);
+            porTurma.get(turma).push(pct);
+        });
+
+        const elegiveis = [];
+        const pendentes = {};
+
+        porTurma.forEach((pcts, turma) => {
+            const nConfig = Number(tamanhosTurmas && tamanhosTurmas[turma]) || 0;
+            const ordenados = pcts.slice().sort((a, b) => b - a);
+            const ativos = ordenados.length;
+
+            if (nConfig > 0) {
+                const somaTotal = ordenados.reduce((s, v) => s + v, 0);
+                const divisor = Math.max(nConfig, ativos);
+                const media = Math.min(100, somaTotal / divisor);
+                elegiveis.push({
+                    turma,
+                    media,
+                    ativos,
+                    divisor,
+                    modo: "oficial",
+                    subTxt: `${ativos}/${nConfig} alunos ativos · chamada ${nConfig}`
+                });
+            } else if (ativos >= 5) {
+                const top5 = ordenados.slice(0, 5);
+                const media = top5.reduce((s, v) => s + v, 0) / 5;
+                elegiveis.push({
+                    turma,
+                    media,
+                    ativos,
+                    divisor: 5,
+                    modo: "top5",
+                    subTxt: `Média dos 5 melhores (${ativos} ativos)`
+                });
+            } else {
+                pendentes[turma] = { turma, ativos, faltam: 5 - ativos };
+            }
+        });
+
+        elegiveis.sort((a, b) => (b.media - a.media) || (b.ativos - a.ativos) || a.turma.localeCompare(b.turma, "pt-BR"));
+        return { elegiveis, pendentes };
+    }
+
+    function _renderCardTurmasMapaVerdeHtml(alunosLista, tamanhosTurmas, turmaAluno, titulo, subtitulo) {
+        const { elegiveis, pendentes } = _computarRankingTurmasMapaVerde(alunosLista, tamanhosTurmas);
+        const turmaStr = turmaAluno ? String(turmaAluno).trim() : null;
+        const ehVoceStyle = 'border-color: var(--neon-green); box-shadow: 0 0 12px rgba(16,185,129,.4);';
+
+        let bodyHtml = "";
+        if (!elegiveis.length) {
+            bodyHtml = `<div class="hall-vazio">Nenhuma turma atingiu 5 participantes ainda (ou tamanho configurado pelo professor).</div>`;
+        } else {
+            bodyHtml = `<ul class="hall-lista">${elegiveis.slice(0, 5).map((t, i) => {
+                const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+                const ehMinha = turmaStr && t.turma === turmaStr;
+                const mediaTxt = t.media.toFixed(1).replace(".", ",") + "%";
+                return `<li class="hall-item" ${ehMinha ? `style="${ehVoceStyle}"` : ""}>
+                    <span class="hall-item-pos">${medal}</span>
+                    <span class="hall-item-nome">Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span style="color:var(--neon-green);font-weight:800;">← Sua</span>' : ''}<small>${escaparHtml(t.subTxt)}</small></span>
+                    <span class="hall-item-valor" style="color:var(--neon-green);">${mediaTxt}</span>
+                </li>`;
+            }).join("")}</ul>`;
+        }
+
+        let posHtml = "";
+        if (turmaStr) {
+            const idx = elegiveis.findIndex(t => t.turma === turmaStr);
+            if (idx === 0) {
+                posHtml = `<div class="hall-card-posicao lider"><span class="icone">👑</span><span>Sua turma lidera o Mapa Verde com <strong>${elegiveis[0].media.toFixed(1).replace(".", ",")}%</strong>!</span></div>`;
+            } else if (idx > 0) {
+                posHtml = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua turma: <strong>${idx + 1}º</strong> de ${elegiveis.length} · <strong>${elegiveis[idx].media.toFixed(1).replace(".", ",")}%</strong></span></div>`;
+            } else if (pendentes[turmaStr]) {
+                const p = pendentes[turmaStr];
+                posHtml = `<div class="hall-card-posicao sem-dados"><span class="icone">⏳</span><span>Turma ${escaparHtml(turmaStr)} tem <strong>${p.ativos}</strong> aluno(s). Faltam <strong>${p.faltam}</strong> para o Top 5!</span></div>`;
+            } else {
+                posHtml = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Sua turma ainda não tem registros no mapa verde.</span></div>`;
+            }
+        }
+
+        return `
+            <div class="hall-card">
+                <div class="hall-card-titulo"><span class="icone">🏫</span> ${escaparHtml(titulo)}</div>
+                <div class="hall-card-sub">${escaparHtml(subtitulo)}</div>
+                ${bodyHtml}
+                ${posHtml}
+            </div>
+        `;
     }
 
     let _muralClassifOpSelecionada = null;
@@ -3439,14 +3623,67 @@ function modalidadeClassificatoriaUnicaAtiva() {
                     <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(15,23,42,0.7);border:1px solid rgba(148,163,184,0.3);margin-right:4px;"></span>Sem dono ainda</span>
                 </div>
                 <div id="mural-op-classif-detalhe-box" style="background:rgba(15,23,42,0.65); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:10px 12px; margin-bottom:10px;">
-                    ${_renderizarDetalheCelulaMuralClassifHtml(_muralClassifOpSelecionada, recordesObj)}
-                </div>
-                <div class="mapa-grid-wrapper">${tabela}</div>
+                ${_renderizarDetalheCelulaMuralClassifHtml(_muralClassifOpSelecionada, recordesObj)}
             </div>
-        `;
+            <div class="mapa-grid-wrapper">${tabela}</div>
+        </div>
+    `;
 
-        return cardDominio + cardMural;
+    const porTurmaVel = new Map();
+    for (let a = 1; a <= 10; a++) {
+        for (let b = 1; b <= 10; b++) {
+            const reg = recordesObj ? recordesObj[`${a}x${b}`] : null;
+            if (!reg || !reg.nome || !reg.tempoMs) continue;
+            const t = String(reg.turma || "").trim();
+            if (!t) continue;
+            if (!porTurmaVel.has(t)) porTurmaVel.set(t, { turma: t, qtd: 0, somaMs: 0 });
+            const entry = porTurmaVel.get(t);
+            entry.qtd++;
+            entry.somaMs += Number(reg.tempoMs) || 0;
+        }
     }
+    const rankTurmasVel = Array.from(porTurmaVel.values()).map(t => ({
+        ...t,
+        pct: t.qtd,
+        mediaTempoMs: t.qtd > 0 ? (t.somaMs / t.qtd) : 999999
+    })).sort((a, b) => (b.qtd - a.qtd) || (a.mediaTempoMs - b.mediaTempoMs) || a.turma.localeCompare(b.turma, "pt-BR"));
+
+    let htmlTurmasVel = `<div class="hall-vazio">Nenhuma turma conquistou recordes no Mural ainda.</div>`;
+    let posTurmaVel = "";
+    if (rankTurmasVel.length > 0) {
+        htmlTurmasVel = `<ul class="hall-lista">${rankTurmasVel.slice(0, 5).map((t, i) => {
+            const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+            const ehMinha = turmaStrAluno && t.turma === turmaStrAluno;
+            return `<li class="hall-item" ${ehMinha ? `style="${ehVoceStyle}"` : ""}>
+                <span class="hall-item-pos">${medal}</span>
+                <span class="hall-item-nome">Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span style="color:var(--neon-green);font-weight:800;">← Sua</span>' : ''}<small>${t.qtd}/100 operações · média ${(t.mediaTempoMs / 1000).toFixed(2)}s</small></span>
+                <span class="hall-item-valor" style="color:var(--neon-cyan);">${t.pct}%</span>
+            </li>`;
+        }).join("")}</ul>`;
+
+        if (turmaStrAluno) {
+            const idx = rankTurmasVel.findIndex(t => t.turma === turmaStrAluno);
+            if (idx === 0) {
+                posTurmaVel = `<div class="hall-card-posicao lider"><span class="icone">👑</span><span>Sua turma lidera a Velocidade com <strong>${rankTurmasVel[0].pct}%</strong> do mural!</span></div>`;
+            } else if (idx > 0) {
+                posTurmaVel = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua turma: <strong>${idx + 1}º</strong> de ${rankTurmasVel.length} · <strong>${rankTurmasVel[idx].pct}%</strong> (${rankTurmasVel[idx].qtd}/100)</span></div>`;
+            } else {
+                posTurmaVel = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Sua turma ainda não possui casas no Mural (0%).</span></div>`;
+            }
+        }
+    }
+
+    const cardTurmasVelocidade = `
+        <div class="hall-card">
+            <div class="hall-card-titulo"><span class="icone">🏫</span> Turmas na Velocidade (%)</div>
+            <div class="hall-card-sub">Percentual das 100 casas do Mural da Classificatória dominadas por cada turma (${totalOcupadas}/100 ocupadas).</div>
+            ${htmlTurmasVel}
+            ${posTurmaVel}
+        </div>
+    `;
+
+    return cardDominio + cardTurmasVelocidade + cardMural;
+}
 
     let _hallLivreCache = null;
     let _hallLivreCacheEm = 0;
@@ -3539,7 +3776,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
         });
     }
 
-    async function renderizarHallDaFamaArenaLivre(forcarReload = false) {
+async function renderizarHallDaFamaArenaLivre(forcarReload = false) {
         const container = document.getElementById("hall-livre-conteudo");
         if (!container) return;
 
@@ -3569,7 +3806,8 @@ function modalidadeClassificatoriaUnicaAtiva() {
                 snapMapaMaratona,
                 snapRecClassif,
                 snapRecOlimp,
-                snapRecMaratona
+                snapRecMaratona,
+                tamanhosTurmas
             ] = await Promise.all([
                 database.ref(CAMINHO_HALL_RESUMO).once("value").catch(() => null),
                 database.ref(CAMINHO_MAPA_TABUADAS).once("value").catch(() => null),
@@ -3577,7 +3815,8 @@ function modalidadeClassificatoriaUnicaAtiva() {
                 eventoMaratonaId ? database.ref(`copa_maratona/eventos/${eventoMaratonaId}/mapas`).once("value").catch(() => null) : Promise.resolve(null),
                 database.ref(caminhoClassifOps).once("value").catch(() => null),
                 database.ref(caminhoOlimpOps).once("value").catch(() => null),
-                eventoMaratonaId ? database.ref(`copa_maratona/eventos/${eventoMaratonaId}/recordes_operacoes`).once("value").catch(() => null) : Promise.resolve(null)
+                eventoMaratonaId ? database.ref(`copa_maratona/eventos/${eventoMaratonaId}/recordes_operacoes`).once("value").catch(() => null) : Promise.resolve(null),
+                (typeof obterTamanhosTurmas === "function") ? obterTamanhosTurmas() : Promise.resolve({})
             ]);
 
             const hallResumo = (snapHallResumo && snapHallResumo.val()) || {};
@@ -3596,7 +3835,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
             _extrairVerdesPorAlunoDeMapaMod(mapaOlimp, verdesPorChave, tentPorChave);
             _extrairVerdesPorAlunoDeMapaSimples(mapaMaratona, verdesPorChave, tentPorChave);
 
-            const rankingMapaVerde = Object.keys(verdesPorChave).map(chave => {
+            const todosAlunosMapaVerde = Object.keys(verdesPorChave).map(chave => {
                 const resumoAluno = hallResumo[chave];
                 const parsed = _formatarNomeDeChaveLivre(chave);
                 const dominadas = verdesPorChave[chave].size;
@@ -3608,7 +3847,9 @@ function modalidadeClassificatoriaUnicaAtiva() {
                     pct: dominadas,
                     tentativas: tentPorChave[chave] || 0
                 };
-            }).filter(x => x.dominadas > 0).sort((a, b) =>
+            }).filter(x => x.tentativas > 0 || x.dominadas > 0);
+
+            const rankingMapaVerde = todosAlunosMapaVerde.filter(x => x.dominadas > 0).sort((a, b) =>
                 (b.dominadas - a.dominadas) ||
                 (b.tentativas - a.tentativas) ||
                 String(a.nome).localeCompare(String(b.nome), "pt-BR")
@@ -3617,6 +3858,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
             // 2) Fusão do Mural de Velocidade (1x1..10x10 — menor tempo absoluto)
             const recordesUnificados = {};
             const porAtletaVel = new Map();
+            const porTurmaVel = new Map();
             const eventosTotais = { classif: 0, olimp: 0, maratona: 0 };
             let totalOcupadas = 0;
 
@@ -3662,6 +3904,25 @@ function modalidadeClassificatoriaUnicaAtiva() {
                     else if (vencedor._eventoId === "olimp") entry.qtdOlimp++;
                     else if (vencedor._eventoId === "maratona") entry.qtdMaratona++;
                     entry.somaTempoMs += Number(vencedor.tempoMs) || 0;
+
+                    if (turma) {
+                        if (!porTurmaVel.has(turma)) {
+                            porTurmaVel.set(turma, {
+                                turma,
+                                qtd: 0,
+                                qtdClassif: 0,
+                                qtdOlimp: 0,
+                                qtdMaratona: 0,
+                                somaTempoMs: 0
+                            });
+                        }
+                        const tEntry = porTurmaVel.get(turma);
+                        tEntry.qtd++;
+                        if (vencedor._eventoId === "classif") tEntry.qtdClassif++;
+                        else if (vencedor._eventoId === "olimp") tEntry.qtdOlimp++;
+                        else if (vencedor._eventoId === "maratona") tEntry.qtdMaratona++;
+                        tEntry.somaTempoMs += Number(vencedor.tempoMs) || 0;
+                    }
                 }
             }
 
@@ -3675,9 +3936,22 @@ function modalidadeClassificatoriaUnicaAtiva() {
                 String(a.nome).localeCompare(String(b.nome), "pt-BR")
             );
 
+            const rankingTurmasVelocidade = Array.from(porTurmaVel.values()).map(t => ({
+                ...t,
+                pct: t.qtd,
+                mediaTempoMs: t.qtd > 0 ? (t.somaTempoMs / t.qtd) : 999999
+            })).sort((a, b) =>
+                (b.qtd - a.qtd) ||
+                (a.mediaTempoMs - b.mediaTempoMs) ||
+                a.turma.localeCompare(b.turma, "pt-BR")
+            );
+
             _hallLivreCache = {
+                todosAlunosMapaVerde,
                 rankingMapaVerde,
                 rankingVelocidade,
+                rankingTurmasVelocidade,
+                tamanhosTurmas: tamanhosTurmas || {},
                 recordesUnificados,
                 eventosTotais,
                 totalOcupadas
@@ -3690,14 +3964,14 @@ function modalidadeClassificatoriaUnicaAtiva() {
         }
     }
 
-    function _renderizarConteudoHallLivreComDados(container, dados) {
+function _renderizarConteudoHallLivreComDados(container, dados) {
         const nomeAluno = obterNomeSalvoAluno();
         const turmaAluno = obterTurmaSalvaAluno();
         const normNomeAluno = nomeAluno ? normalizarNome(nomeAluno) : null;
         const turmaStrAluno = turmaAluno ? String(turmaAluno).trim() : null;
         const ehVoceStyle = 'border-color: var(--neon-green); box-shadow: 0 0 12px rgba(16,185,129,.4);';
 
-        // Card 1: Maior Mapa Verde Unificado
+        // Card 1: Maior Mapa Verde Unificado (Individual)
         let listaVerdeHtml = `<div class="hall-vazio">Nenhuma operação dominada ainda.<br>Pratique em qualquer um dos 3 eventos para conquistar o mapa!</div>`;
         let posVerdeHtml = "";
         if (dados.rankingMapaVerde.length > 0) {
@@ -3732,7 +4006,22 @@ function modalidadeClassificatoriaUnicaAtiva() {
             </div>
         `;
 
-// Card 2: Donos do Mapa em Velocidade (%)
+        // Card 2: Mapa Verde por Turma (%)
+        const cardTurmasMapaVerde = _renderCardTurmasMapaVerdeHtml(
+            dados.todosAlunosMapaVerde || dados.rankingMapaVerde || [],
+            dados.tamanhosTurmas || {},
+            turmaStrAluno,
+            "Mapa Verde por Turma (%)",
+            "Domínio médio do mapa verde unificado por sala (tamanho real da turma ou Top 5)."
+        );
+
+        // Card 3: Donos do Mapa em Velocidade (%) (Individual)
+        const evTot = dados.eventosTotais || { classif: 0, olimp: 0, maratona: 0 };
+        const pctC = Number(evTot.classif) || 0;
+        const pctO = Number(evTot.olimp) || 0;
+        const pctM = Number(evTot.maratona) || 0;
+        const pctLivres = Math.max(0, 100 - (pctC + pctO + pctM));
+
         let listaVelHtml = `<div class="hall-vazio">Nenhum recorde de velocidade registrado ainda.<br>Complete partidas oficiais com ≥ 80% de precisão!</div>`;
         let posVelHtml = "";
         if (dados.rankingVelocidade.length > 0) {
@@ -3773,13 +4062,46 @@ function modalidadeClassificatoriaUnicaAtiva() {
             </div>
         `;
 
-        // Card 3: Mural 10x10 Unificado
-        const evTot = dados.eventosTotais || { classif: 0, olimp: 0, maratona: 0 };
-        const pctC = Number(evTot.classif) || 0;
-        const pctO = Number(evTot.olimp) || 0;
-        const pctM = Number(evTot.maratona) || 0;
-        const pctLivres = Math.max(0, 100 - (pctC + pctO + pctM));
+        // Card 4: Turmas na Velocidade (%)
+        const rankTurmasVel = dados.rankingTurmasVelocidade || [];
+        let htmlTurmasVel = `<div class="hall-vazio">Nenhuma turma conquistou recordes no Mural ainda.</div>`;
+        let posTurmasVel = "";
+        if (rankTurmasVel.length > 0) {
+            htmlTurmasVel = `<ul class="hall-lista">${rankTurmasVel.slice(0, 5).map((t, i) => {
+                const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+                const ehMinha = turmaStrAluno && t.turma === turmaStrAluno;
+                const medStr = (t.mediaTempoMs / 1000).toFixed(2);
+                return `<li class="hall-item" ${ehMinha ? `style="${ehVoceStyle}"` : ""}>
+                    <span class="hall-item-pos">${medal}</span>
+                    <span class="hall-item-nome">Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span style="color:var(--neon-green);font-weight:800;">← Sua</span>' : ''}<small>🏆 ${t.qtdClassif}% · 🏟️ ${t.qtdOlimp}% · 🚧 ${t.qtdMaratona}% · ${medStr}s</small></span>
+                    <span class="hall-item-valor" style="color:var(--neon-cyan);">${t.pct}%</span>
+                </li>`;
+            }).join("")}</ul>`;
 
+            if (turmaStrAluno) {
+                const idx = rankTurmasVel.findIndex(t => t.turma === turmaStrAluno);
+                if (idx === 0) {
+                    const meu = rankTurmasVel[0];
+                    posTurmasVel = `<div class="hall-card-posicao lider"><span class="icone">👑</span><span>Sua turma lidera a Velocidade com <strong>${meu.pct}%</strong> (🏆 ${meu.qtdClassif}% · 🏟️ ${meu.qtdOlimp}% · 🚧 ${meu.qtdMaratona}%)</span></div>`;
+                } else if (idx > 0) {
+                    const meu = rankTurmasVel[idx];
+                    posTurmasVel = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua turma: <strong>${idx + 1}º</strong> de ${rankTurmasVel.length} · <strong>${meu.pct}%</strong> (🏆 ${meu.qtdClassif}% · 🏟️ ${meu.qtdOlimp}% · 🚧 ${meu.qtdMaratona}%)</span></div>`;
+                } else {
+                    posTurmasVel = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Sua turma ainda não possui casas no Mural (0%).</span></div>`;
+                }
+            }
+        }
+
+        const cardTurmasVelocidade = `
+            <div class="hall-card">
+                <div class="hall-card-titulo"><span class="icone">🏫</span> Turmas na Velocidade (%)</div>
+                <div class="hall-card-sub">Percentual das 100 casas do Mural da Arena Livre dominadas por cada turma (${dados.totalOcupadas}/100 ocupadas).</div>
+                ${htmlTurmasVel}
+                ${posTurmasVel}
+            </div>
+        `;
+
+        // Card 5: Mural 10x10 Unificado
         const placarEventosHtml = `
             <div style="background:rgba(15,23,42,0.55); border:1px solid rgba(148,163,184,0.2); border-radius:10px; padding:10px 12px; margin:8px 0 10px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
@@ -3861,7 +4183,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
             </div>
         `;
 
-        container.innerHTML = cardMapaVerde + cardVelocidade + cardMural;
+        container.innerHTML = cardMapaVerde + cardTurmasMapaVerde + cardVelocidade + cardTurmasVelocidade + cardMural;
     }
     // ▲▲▲ FIM [18.02]
 
