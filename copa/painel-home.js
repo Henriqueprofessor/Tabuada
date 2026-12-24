@@ -2942,6 +2942,9 @@ function modalidadeClassificatoriaUnicaAtiva() {
     }
 
     async function abrirRankingInteligente(forcarEvento = null) {
+        if (!window._mantendoOrigemClassif) {
+            window._telaRetornoClassificatoria = null;
+        }
         if (!forcarEvento && typeof modoEventoAtual !== "undefined" && modoEventoAtual === "livre") {
             abrirSeletorEventoLivre("ranking");
             return;
@@ -4751,9 +4754,33 @@ function modalidadeClassificatoriaUnicaAtiva() {
         _acaoTreinoMenuLivre(_classifHubModAtual || "0-10");
     }
 
+   function voltarDeTelaParaOrigem(idDestinoPadrao = "tela-inicial") {
+        const origem = window._telaRetornoClassificatoria;
+        window._telaRetornoClassificatoria = null;
+        if (origem && typeof mostrarTela === "function") {
+            mostrarTela(origem);
+            return;
+        }
+        if (typeof mostrarTela === "function") {
+            mostrarTela(idDestinoPadrao);
+        }
+    }
+
     function abrirRankingDaTelaClassificatoria() {
-        if (typeof abrirRankingInteligente === "function") {
-            abrirRankingInteligente("classificatoria");
+        window._telaRetornoClassificatoria = "tela-classificatoria";
+        window._mantendoOrigemClassif = true;
+        try {
+            if (typeof abrirRankingInteligente === "function") {
+                abrirRankingInteligente("classificatoria").then(() => {
+                    const selMod = document.getElementById("filtro-modalidade");
+                    if (selMod && _classifHubModAtual && selMod.value !== _classifHubModAtual) {
+                        selMod.value = _classifHubModAtual;
+                        if (typeof renderizarRanking === "function") renderizarRanking();
+                    }
+                }).catch(() => {});
+            }
+        } finally {
+            window._mantendoOrigemClassif = false;
         }
     }
 
@@ -4770,6 +4797,7 @@ function modalidadeClassificatoriaUnicaAtiva() {
     }
 
     function abrirDesempenhoDaTelaClassificatoria() {
+        window._telaRetornoClassificatoria = "tela-classificatoria";
         if (typeof desempenhoAbaAtiva !== "undefined") desempenhoAbaAtiva = "classificatoria";
         if (typeof abrirMeuDesempenho === "function") abrirMeuDesempenho();
     }
