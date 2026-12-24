@@ -3086,7 +3086,8 @@ function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
 
     for (let a = 2; a <= 9; a++) {
         for (let b = 1; b <= 10; b++) {
-            const reg = recordesObj ? recordesObj[`${a}x${b}`] : null;
+            const opKey = `${a}x${b}`;
+            const reg = recordesObj ? recordesObj[opKey] : null;
             if (!reg || !reg.nome || !reg.tempoMs) continue;
             totalOcupadas++;
             const turma = String(reg.turma || '').trim();
@@ -3243,10 +3244,6 @@ function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
         if (turmaStrAluno) {
             const idx = rankTurmasVel.findIndex(t => t.turma === turmaStrAluno);
             if (idx === 0) {
-                const meu = rankTurmasVel[0];
-                minhaTurmaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:12px; color:#d1fae5;">🏫 Sua turma: <strong>${idx + 1}º</strong> de ${rankTurmasVel.length} · <strong>${meu.pct}%</strong> (${meu.qtd}/80 operações)</div>`;
-            } else if (idx > 0) {
-                const meu = rankTurmasVel[idx];
                 minhaTurmaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:12px; color:#d1fae5;">🏫 Sua turma: <strong>${idx + 1}º</strong> de ${rankTurmasVel.length} · <strong>${meu.pct}%</strong> (${meu.qtd}/80 operações)</div>`;
             } else {
                 minhaTurmaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(148,163,184,0.1); font-size:11.5px; color:#94a3b8;">👤 Sua turma ainda não possui casas no Mural da Maratona (0%).</div>`;
@@ -3260,6 +3257,22 @@ function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
             <p class="maratona-hall-card-desc">Percentual das 80 casas do Mural da Maratona (2×1 a 9×10) dominadas por cada turma (${totalOcupadas}/80 conquistadas).</p>
             <div class="maratona-hall-lista">${listaTurmasHtml}</div>
             ${minhaTurmaResumo}
+        </div>
+    `;
+
+    const cardMural = `
+        <div class="maratona-hall-card" style="grid-column: 1 / -1;">
+            <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">⚡</span><h4 class="maratona-hall-card-title">Mural de Velocidade 8×10 (Maratona)</h4></div>
+            <p class="maratona-hall-card-desc">Menor tempo registrado por operação (2×1 a 9×10) em corridas completas com ≥ 80% de precisão. Toque em uma conta para ver os detalhes.</p>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin:8px 0 10px; font-size:11px; color:#cbd5e1;">
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(251,191,36,0.45);border:1px solid #fbbf24;margin-right:4px;"></span>Seu recorde</span>
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(56,189,248,0.28);border:1px solid #38bdf8;margin-right:4px;"></span>Recorde de colega</span>
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(15,23,42,0.7);border:1px solid rgba(148,163,184,0.3);margin-right:4px;"></span>Sem dono ainda</span>
+            </div>
+            <div data-mural-maratona-detalhe style="background:rgba(15,23,42,0.65); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:10px 12px; margin-bottom:10px;">
+                ${_renderDetalheCelulaMuralMaratonaHtml(null, recordesObj)}
+            </div>
+            <div style="overflow-x:auto;">${tabela}</div>
         </div>
     `;
 
