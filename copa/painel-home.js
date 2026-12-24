@@ -3548,7 +3548,7 @@ if (typeof _renderCardTurmasMapaVerdeHtml === "function") {
                 </li>`;
             }).join("");
 
-            let posMeu = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Você ainda não detém recordes no mapa de velocidade (0%).</span></div>`;
+let posMeu = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Você ainda não detém recordes no mapa de velocidade (0%).</span></div>`;
             if (normNomeAluno && turmaStrAluno) {
                 const idx = ranking.findIndex(item => normalizarNome(item.nome) === normNomeAluno && item.turma === turmaStrAluno);
                 if (idx === 0) {
@@ -3557,7 +3557,14 @@ if (typeof _renderCardTurmasMapaVerdeHtml === "function") {
                     posMeu = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua posição: <strong>${idx + 1}º</strong> de ${ranking.length} · <strong>${ranking[idx].pct}%</strong> (${ranking[idx].qtd}/100)</span></div>`;
                 }
             }
-            rankingHtml = `<ul class="hall-lista">${itensHtml}</ul>${posMeu}`;
+            const linhaLivreAlunos = (totalOcupadas < 100)
+                ? `<li class="hall-item" style="opacity:0.85; border:1px dashed rgba(148,163,184,0.35); background:rgba(15,23,42,0.4);">
+                    <span class="hall-item-pos" style="font-size:13px; opacity:0.7;">⚪</span>
+                    <span class="hall-item-nome" style="color:var(--text-muted);">Sem Recordista <small>${100 - totalOcupadas}/100 operações livres para conquista</small></span>
+                    <span class="hall-item-valor" style="color:var(--text-muted); font-weight:800;">${100 - totalOcupadas}%</span>
+                </li>`
+                : "";
+            rankingHtml = `<ul class="hall-lista">${itensHtml}${linhaLivreAlunos}</ul>${posMeu}`;
         }
 
         const cardDominio = `
@@ -3613,53 +3620,45 @@ if (typeof _renderCardTurmasMapaVerdeHtml === "function") {
         }
         tabela += `</tbody></table>`;
 
-        const cardMural = `
-            <div class="hall-card" style="grid-column: 1 / -1;">
-                <div class="hall-card-titulo"><span class="icone">⚡</span> Mural de Velocidade 10×10 (Classificatória)</div>
-                <div class="hall-card-sub">Menor tempo registrado em partidas oficiais completas (≥ 80% de acerto). Toque em uma conta para ver os detalhes.</div>
-                <div style="display:flex; gap:10px; flex-wrap:wrap; margin:8px 0 10px; font-size:11px; color:#cbd5e1;">
-                    <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(251,191,36,0.45);border:1px solid #fbbf24;margin-right:4px;"></span>Seu recorde</span>
-                    <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(56,189,248,0.28);border:1px solid #38bdf8;margin-right:4px;"></span>Recorde de colega</span>
-                    <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(15,23,42,0.7);border:1px solid rgba(148,163,184,0.3);margin-right:4px;"></span>Sem dono ainda</span>
-                </div>
-                <div id="mural-op-classif-detalhe-box" style="background:rgba(15,23,42,0.65); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:10px 12px; margin-bottom:10px;">
-                ${_renderizarDetalheCelulaMuralClassifHtml(_muralClassifOpSelecionada, recordesObj)}
-            </div>
-            <div class="mapa-grid-wrapper">${tabela}</div>
-        </div>
-    `;
-
-    const porTurmaVel = new Map();
-    for (let a = 1; a <= 10; a++) {
-        for (let b = 1; b <= 10; b++) {
-            const reg = recordesObj ? recordesObj[`${a}x${b}`] : null;
-            if (!reg || !reg.nome || !reg.tempoMs) continue;
-            const t = String(reg.turma || "").trim();
-            if (!t) continue;
-            if (!porTurmaVel.has(t)) porTurmaVel.set(t, { turma: t, qtd: 0, somaMs: 0 });
-            const entry = porTurmaVel.get(t);
-            entry.qtd++;
-            entry.somaMs += Number(reg.tempoMs) || 0;
+        const porTurmaVel = new Map();
+        for (let a = 1; a <= 10; a++) {
+            for (let b = 1; b <= 10; b++) {
+                const reg = recordesObj ? recordesObj[`${a}x${b}`] : null;
+                if (!reg || !reg.nome || !reg.tempoMs) continue;
+                const t = String(reg.turma || "").trim();
+                if (!t) continue;
+                if (!porTurmaVel.has(t)) porTurmaVel.set(t, { turma: t, qtd: 0, somaMs: 0 });
+                const entry = porTurmaVel.get(t);
+                entry.qtd++;
+                entry.somaMs += Number(reg.tempoMs) || 0;
+            }
         }
-    }
-    const rankTurmasVel = Array.from(porTurmaVel.values()).map(t => ({
-        ...t,
-        pct: t.qtd,
-        mediaTempoMs: t.qtd > 0 ? (t.somaMs / t.qtd) : 999999
-    })).sort((a, b) => (b.qtd - a.qtd) || (a.mediaTempoMs - b.mediaTempoMs) || a.turma.localeCompare(b.turma, "pt-BR"));
+        const rankTurmasVel = Array.from(porTurmaVel.values()).map(t => ({
+            ...t,
+            pct: t.qtd,
+            mediaTempoMs: t.qtd > 0 ? (t.somaMs / t.qtd) : 999999
+        })).sort((a, b) => (b.qtd - a.qtd) || (a.mediaTempoMs - b.mediaTempoMs) || a.turma.localeCompare(b.turma, "pt-BR"));
 
-    let htmlTurmasVel = `<div class="hall-vazio">Nenhuma turma conquistou recordes no Mural ainda.</div>`;
-    let posTurmaVel = "";
-    if (rankTurmasVel.length > 0) {
-        htmlTurmasVel = `<ul class="hall-lista">${rankTurmasVel.slice(0, 5).map((t, i) => {
-            const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
-            const ehMinha = turmaStrAluno && t.turma === turmaStrAluno;
-            return `<li class="hall-item" ${ehMinha ? `style="${ehVoceStyle}"` : ""}>
-                <span class="hall-item-pos">${medal}</span>
-                <span class="hall-item-nome">Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span style="color:var(--neon-green);font-weight:800;">← Sua</span>' : ''}<small>${t.qtd}/100 operações · média ${(t.mediaTempoMs / 1000).toFixed(2)}s</small></span>
-                <span class="hall-item-valor" style="color:var(--neon-cyan);">${t.pct}%</span>
-            </li>`;
-        }).join("")}</ul>`;
+        let htmlTurmasVel = `<div class="hall-vazio">Nenhuma turma conquistou recordes no Mural ainda.</div>`;
+        let posTurmaVel = "";
+        const linhaTurmaLivre = (totalOcupadas < 100)
+            ? `<li class="hall-item" style="opacity:0.85; border:1px dashed rgba(148,163,184,0.35); background:rgba(15,23,42,0.4);">
+                <span class="hall-item-pos" style="font-size:13px; opacity:0.7;">⚪</span>
+                <span class="hall-item-nome" style="color:var(--text-muted);">Sem Recordista <small>${100 - totalOcupadas}/100 operações ainda sem turma dona</small></span>
+                <span class="hall-item-valor" style="color:var(--text-muted); font-weight:800;">${100 - totalOcupadas}%</span>
+            </li>`
+            : "";
+
+        if (rankTurmasVel.length > 0) {
+            htmlTurmasVel = `<ul class="hall-lista">${rankTurmasVel.slice(0, 5).map((t, i) => {
+                const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+                const ehMinha = turmaStrAluno && t.turma === turmaStrAluno;
+                return `<li class="hall-item" ${ehMinha ? `style="${ehVoceStyle}"` : ""}>
+                    <span class="hall-item-pos">${medal}</span>
+                    <span class="hall-item-nome">Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span style="color:var(--neon-green);font-weight:800;">← Sua</span>' : ''}<small>${t.qtd}/100 operações · média ${(t.mediaTempoMs / 1000).toFixed(2)}s</small></span>
+                    <span class="hall-item-valor" style="color:var(--neon-cyan);">${t.pct}%</span>
+                </li>`;
+            }).join("")}${linhaTurmaLivre}</ul>`;
 
         if (turmaStrAluno) {
             const idx = rankTurmasVel.findIndex(t => t.turma === turmaStrAluno);
@@ -4039,13 +4038,11 @@ function _renderizarConteudoHallLivreComDados(container, dados) {
                 </li>`;
             }).join("")}</ul>`;
 
-            if (normNomeAluno && turmaStrAluno) {
+if (normNomeAluno && turmaStrAluno) {
                 const idx = dados.rankingVelocidade.findIndex(item => normalizarNome(item.nome) === normNomeAluno && item.turma === turmaStrAluno);
                 if (idx === 0) {
-                    const meu = dados.rankingVelocidade[0];
                     posVelHtml = `<div class="hall-card-posicao lider"><span class="icone">👑</span><span>Você é o <strong>1º Dono do Mapa!</strong> <strong>${meu.pct}%</strong> (🏆 ${meu.qtdClassif || 0}% · 🏟️ ${meu.qtdOlimp || 0}% · 🚧 ${meu.qtdMaratona || 0}%)</span></div>`;
                 } else if (idx > 0) {
-                    const meu = dados.rankingVelocidade[idx];
                     posVelHtml = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua posição: <strong>${idx + 1}º</strong> de ${dados.rankingVelocidade.length} · <strong>${meu.pct}%</strong> (🏆 ${meu.qtdClassif || 0}% · 🏟️ ${meu.qtdOlimp || 0}% · 🚧 ${meu.qtdMaratona || 0}%)</span></div>`;
                 } else {
                     posVelHtml = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Você ainda não detém recordes de velocidade (0%).</span></div>`;
@@ -4053,11 +4050,31 @@ function _renderizarConteudoHallLivreComDados(container, dados) {
             }
         }
 
+        const linhaLivreLivreAlunos = (dados.totalOcupadas < 100)
+            ? `<li class="hall-item" style="opacity:0.85; border:1px dashed rgba(148,163,184,0.35); background:rgba(15,23,42,0.4);">
+                <span class="hall-item-pos" style="font-size:13px; opacity:0.7;">⚪</span>
+                <span class="hall-item-nome" style="color:var(--text-muted);">Sem Recordista <small>${100 - dados.totalOcupadas}/100 operações livres nos 3 eventos</small></span>
+                <span class="hall-item-valor" style="color:var(--text-muted); font-weight:800;">${100 - dados.totalOcupadas}%</span>
+            </li>`
+            : "";
+
         const cardVelocidade = `
             <div class="hall-card">
                 <div class="hall-card-titulo"><span class="icone">👑</span> Donos da Velocidade (%)</div>
                 <div class="hall-card-sub">Percentual das 100 operações com menor tempo absoluto somando os 3 eventos (${dados.totalOcupadas}/100 conquistadas).</div>
-                ${listaVelHtml}
+                ${dados.rankingVelocidade.length > 0 ? `<ul class="hall-lista">${dados.rankingVelocidade.slice(0, 5).map((item, i) => {
+                    const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+                    const ehVoce = normNomeAluno && turmaStrAluno && normalizarNome(item.nome) === normNomeAluno && item.turma === turmaStrAluno;
+                    const medStr = (item.mediaTempoMs / 1000).toFixed(2);
+                    const qC = item.qtdClassif || 0;
+                    const qO = item.qtdOlimp || 0;
+                    const qM = item.qtdMaratona || 0;
+                    return `<li class="hall-item" ${ehVoce ? `style="${ehVoceStyle}"` : ""}>
+                        <span class="hall-item-pos">${medal}</span>
+                        <span class="hall-item-nome">${escaparHtml(obterNomePublico(item.nome))}${ehVoce ? ' <span style="color:var(--neon-green);font-weight:800;">← Você</span>' : ''}<small>Turma ${escaparHtml(item.turma)} · 🏆 ${qC}% · 🏟️ ${qO}% · 🚧 ${qM}% · ${medStr}s</small></span>
+                        <span class="hall-item-valor" style="color:var(--neon-gold);">${item.pct}%</span>
+                    </li>`;
+                }).join("")}${linhaLivreLivreAlunos}</ul>` : listaVelHtml}
                 ${posVelHtml}
             </div>
         `;
@@ -4066,6 +4083,14 @@ function _renderizarConteudoHallLivreComDados(container, dados) {
         const rankTurmasVel = dados.rankingTurmasVelocidade || [];
         let htmlTurmasVel = `<div class="hall-vazio">Nenhuma turma conquistou recordes no Mural ainda.</div>`;
         let posTurmasVel = "";
+        const linhaTurmaLivreLivre = (dados.totalOcupadas < 100)
+            ? `<li class="hall-item" style="opacity:0.85; border:1px dashed rgba(148,163,184,0.35); background:rgba(15,23,42,0.4);">
+                <span class="hall-item-pos" style="font-size:13px; opacity:0.7;">⚪</span>
+                <span class="hall-item-nome" style="color:var(--text-muted);">Sem Recordista <small>${100 - dados.totalOcupadas}/100 operações ainda sem turma dona</small></span>
+                <span class="hall-item-valor" style="color:var(--text-muted); font-weight:800;">${100 - dados.totalOcupadas}%</span>
+            </li>`
+            : "";
+
         if (rankTurmasVel.length > 0) {
             htmlTurmasVel = `<ul class="hall-lista">${rankTurmasVel.slice(0, 5).map((t, i) => {
                 const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
@@ -4076,7 +4101,7 @@ function _renderizarConteudoHallLivreComDados(container, dados) {
                     <span class="hall-item-nome">Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span style="color:var(--neon-green);font-weight:800;">← Sua</span>' : ''}<small>🏆 ${t.qtdClassif}% · 🏟️ ${t.qtdOlimp}% · 🚧 ${t.qtdMaratona}% · ${medStr}s</small></span>
                     <span class="hall-item-valor" style="color:var(--neon-cyan);">${t.pct}%</span>
                 </li>`;
-            }).join("")}</ul>`;
+            }).join("")}${linhaTurmaLivreLivre}</ul>`;
 
             if (turmaStrAluno) {
                 const idx = rankTurmasVel.findIndex(t => t.turma === turmaStrAluno);
