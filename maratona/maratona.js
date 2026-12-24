@@ -481,16 +481,118 @@ function _pararTimerTrilha(S) {
     }
 }
 
-function _abrirTelaTrilhaSelecao(S) {
+function _abrirTelaTrilhaSelecao(S, fatorOpcional = null) {
     if (!S.vivo) return;
     _pararTimerTrilha(S);
     const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
-    const fatorPadrao = (cfg.fatores && cfg.fatores.length) ? cfg.fatores[0] : 2;
+    const fatorPadrao = fatorOpcional || ((cfg.fatores && cfg.fatores.length) ? cfg.fatores[0] : 2);
     if (!S.trilhaConfig) {
         S.trilhaConfig = { fator: fatorPadrao, modo: "zen" };
+    } else if (fatorOpcional) {
+        S.trilhaConfig.fator = fatorOpcional;
     }
     _mostrarTela(S, "trilha");
     _renderizarTrilhaConfig(S);
+}
+
+async function _carregarStatusTrilhasConfig(S) {
+    const app = S.copaApp;
+    const eventoId = S.opts?.eventoId;
+    if (!app || !app.database || !eventoId || !S.vivo) return;
+    const nome = app.obterNomeAluno();
+    const turma = app.obterTurmaAluno();
+    const chaveAluno = (nome && turma) ? app.chaveAluno(nome, turma) : null;
+
+    try {
+        const [snapTempos, snapProg] = await Promise.all([
+            app.database.ref(`copa_maratona/eventos/${eventoId}/trilha_tempos`).once("value"),
+            chaveAluno ? app.database.ref(`copa_maratona/eventos/${eventoId}/trilha_progresso/${chaveAluno}`).once("value") : Promise.resolve(null)
+        ]);
+        if (!S.vivo || S.tela !== "trilha") return;
+
+        const temposAll = snapTempos.val() || {};
+        const prog = (snapProg && snapProg.val()) || {};
+
+        for (let f = 2; f <= 9; f++) {
+            const metaEl = S.host.querySelector(`[data-trilha-fator-meta="${f}"]`);
+            if (!metaEl) continue;
+
+            const rankObj = temposAll[String(f)] || {};
+            const lista = Object.values(rankObj).filter(r => r && r.tempoMs > 0).sort((a, b) => a.tempoMs - b.tempoMs);
+            const idx = (nome && turma) ? lista.findIndex(r => _normNomeMaratona(r.nome) === _normNomeMaratona(nome) && String(r.turma) === String(turma)) : -1;
+            const pf = prog[String(f)] || null;
+
+            if (idx !== -1) {
+                const pos = idx + 1;
+                const med = pos === 1 ? "🥇" : (pos === 2 ? "🥈" : (pos === 3 ? "🥉" : `${pos}º`));
+                metaEl.textContent = `${med} ${_formatarTempo(lista[idx].tempoMs)}`;
+                metaEl.style.color = pos <= 3 ? "#fde047" : "#7dd3fc";
+            } else if (pf && pf.zenConcluidas > 0) {
+                metaEl.textContent = "🧘 Estudada";
+                metaEl.style.color = "#6ee7b7";
+            }
+        }
+    } catch(e) {}
+}
+
+async function _abrirModalRankingTrilha(S, fator) {
+    const app = S.copaApp;
+    const eventoId = S.opts?.eventoId;
+    if (!app || !app.database || !eventoId) return;
+
+    const nome = app.obterNomeAluno();
+    const turma = app.obterTurmaAluno();
+
+    const overlay = document.createElement("div");
+    overlay.className = "maratona-modal-compare";
+    overlay.style.zIndex = "999999";
+    overlay.innerHTML = `
+        <div class="maratona-modal-card" style="max-width:460px;" role="dialog" aria-modal="true" aria-label="Ranking Trilha do ${fator}">
+            <div class="maratona-modal-header">
+                <h3>🏆 Ranking · Trilha do ${fator}</h3>
+                <button type="button" class="maratona-modal-close" aria-label="Fechar">&times;</button>
+            </div>
+            <div class="maratona-modal-body" data-trilha-rank-body style="padding:14px 16px;">
+                <div class="maratona-ranking-loading">⏳ Carregando ranking...</div>
+            </div>
+        </div>
+    `;
+    const fechar = () => overlay.remove();
+    overlay.querySelector(".maratona-modal-close")?.addEventListener("click", fechar);
+    overlay.addEventListener("click", e => { if (e.target === overlay) fechar(); });
+    document.body.appendChild(overlay);
+
+    try {
+        const snap = await app.database.ref(`copa_maratona/eventos/${eventoId}/trilha_tempos/${fator}`).once("value");
+        const dados = snap.val() || {};
+        const lista = Object.values(dados).filter(r => r && r.tempoMs > 0).sort((a, b) => a.tempoMs - b.tempoMs);
+        const body = overlay.querySelector("[data-trilha-rank-body]");
+        if (!body) return;
+
+        if (!lista.length) {
+            body.innerHTML = `<div class="maratona-rank-empty">Ninguém completou a Trilha do ${fator} no Modo Velocidade (≥ 80% precisão) ainda — seja o primeiro!</div>`;
+            return;
+        }
+
+        const listaTurma = turma ? lista.filter(r => String(r.turma) === String(turma)) : [];
+        const renderLista = (arr, titulo) => {
+            if (!arr.length) return "";
+            const rows = arr.slice(0, 10).map((m, i) => {
+                const ehVoce = nome && turma && _normNomeMaratona(m.nome) === _normNomeMaratona(nome) && String(m.turma) === String(turma);
+                const med = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+                return `<div class="top5-turma-item ${ehVoce ? "minha-posicao" : ""}">
+                    <span>${med} ${_escapeHtml(_nomePublicoMaratona(m.nome).split(" ")[0])} <small>(${_escapeHtml(m.turma)} · ${Math.round((m.precisao || 1) * 100)}%)</small>${ehVoce ? " ← Você" : ""}</span>
+                    <span class="top5-turma-tempo">${_formatarTempo(m.tempoMs)}</span>
+                </div>`;
+            }).join("");
+            return `<div class="top5-turma-injetado" style="margin-bottom:12px;"><div class="top5-turma-header">${_escapeHtml(titulo)}</div><div class="top5-turma-list">${rows}</div></div>`;
+        };
+
+        body.innerHTML = renderLista(lista, `🏆 TOP 10 GERAL · TABUADA DO ${fator}`) + renderLista(listaTurma, `🏫 TOP DA SUA TURMA (${turma})`);
+    } catch(e) {
+        const body = overlay.querySelector("[data-trilha-rank-body]");
+        if (body) body.innerHTML = `<div class="maratona-rank-empty">Ranking offline no momento.</div>`;
+    }
 }
 
 function _renderizarTrilhaConfig(S) {
@@ -508,7 +610,7 @@ function _renderizarTrilhaConfig(S) {
         return `
             <button type="button" class="trilha-fator-btn ${ativo ? "ativa" : ""}" data-trilha-fator="${f}" aria-pressed="${ativo}">
                 <span class="trilha-fator-num">Tabuada do ${f}</span>
-                <span class="trilha-fator-meta">${_escapeHtml(recTxt)}</span>
+                <span class="trilha-fator-meta" data-trilha-fator-meta="${f}">${_escapeHtml(recTxt)}</span>
             </button>
         `;
     };
@@ -545,13 +647,16 @@ function _renderizarTrilhaConfig(S) {
                     <span class="trilha-modo-icone">⚡</span>
                     <div>
                         <div class="trilha-modo-nome">Modo Velocidade de Pista</div>
-                        <div class="trilha-modo-desc">Cronômetro ativo! Erros contam na precisão sem parar o jogo.</div>
+                        <div class="trilha-modo-desc">Vale Ranking Oficial e Medalhas (exige ≥ 80% de precisão).</div>
                     </div>
                 </button>
             </div>
 
             <button type="button" class="maratona-btn-trilha" data-trilha-iniciar style="margin-top:16px;">
                 🧭 Começar Trilha do ${fatorAtual} (${modoAtual === "zen" ? "Estudo" : "Velocidade"}) →
+            </button>
+            <button type="button" class="maratona-btn-ver-ranking" data-trilha-ver-ranking style="margin-top:10px;">
+                🏆 Ver Ranking da Trilha do ${fatorAtual}
             </button>
         </div>
     `;
@@ -578,6 +683,12 @@ function _renderizarTrilhaConfig(S) {
     container.querySelector("[data-trilha-iniciar]")?.addEventListener("click", () => {
         _iniciarTrilhaJogo(S, S.trilhaConfig.fator, S.trilhaConfig.modo);
     });
+
+    container.querySelector("[data-trilha-ver-ranking]")?.addEventListener("click", () => {
+        _abrirModalRankingTrilha(S, fatorAtual);
+    });
+
+    _carregarStatusTrilhasConfig(S);
 }
 
 function _gerarPedrasTrilha(fator) {
@@ -793,19 +904,150 @@ function _clicarPedraTrilha(S, idx, btn) {
     }
 }
 
+async function _persistirTrilhaFirebaseECarregarRanking(S, T, precisao, elegivel) {
+    const app = S.copaApp;
+    const eventoId = S.opts?.eventoId;
+    const rankBox = S.host.querySelector("[data-trilha-ranking-res]");
+    if (!app || !app.database || !eventoId) {
+        if (rankBox) rankBox.innerHTML = "";
+        return;
+    }
+
+    const nome = app.obterNomeAluno();
+    const turma = app.obterTurmaAluno();
+    const chaveAluno = (nome && turma) ? app.chaveAluno(nome, turma) : null;
+    if (!nome || !turma || !chaveAluno) {
+        if (rankBox) rankBox.innerHTML = "";
+        return;
+    }
+
+    const ehSprint = T.modo === "sprint";
+    const perfeito = T.erros === 0;
+
+    // 1) Atualiza progresso da Trilha para Álbum, Medalhas e Painel das 8 Trilhas
+    try {
+        const refProg = app.database.ref(`copa_maratona/eventos/${eventoId}/trilha_progresso/${chaveAluno}/${T.fator}`);
+        await refProg.transaction((cur) => {
+            const c = cur || {};
+            const totalConcluidas = (Number(c.totalConcluidas) || 0) + 1;
+            const zenConcluidas = (Number(c.zenConcluidas) || 0) + (ehSprint ? 0 : 1);
+            const sprintConcluidas = (Number(c.sprintConcluidas) || 0) + (ehSprint ? 1 : 0);
+            const sprintElegiveis = (Number(c.sprintElegiveis) || 0) + (ehSprint && elegivel ? 1 : 0);
+            const perfeitas = (Number(c.perfeitas) || 0) + (perfeito ? 1 : 0);
+            const sprintPerfeitas = (Number(c.sprintPerfeitas) || 0) + (ehSprint && perfeito ? 1 : 0);
+
+            let melhorTempoMs = Number(c.melhorTempoMs) || 0;
+            if (ehSprint && elegivel && T.tempoFinalMs > 0) {
+                melhorTempoMs = melhorTempoMs > 0 ? Math.min(melhorTempoMs, T.tempoFinalMs) : T.tempoFinalMs;
+            }
+
+            return {
+                fator: T.fator,
+                totalConcluidas,
+                zenConcluidas,
+                sprintConcluidas,
+                sprintElegiveis,
+                perfeitas,
+                sprintPerfeitas,
+                melhorTempoMs,
+                ultimaData: new Date().toISOString()
+            };
+        });
+    } catch(e) {
+        console.warn("[Trilha] Falha ao salvar progresso:", e);
+    }
+
+    // 2) Se for Modo Velocidade elegível (>= 80%), tenta gravar no Ranking da Trilha
+    if (ehSprint && elegivel) {
+        try {
+            const refRank = app.database.ref(`copa_maratona/eventos/${eventoId}/trilha_tempos/${T.fator}/${chaveAluno}`);
+            await refRank.transaction((atual) => {
+                if (atual && Number(atual.tempoMs) > 0 && Number(atual.tempoMs) <= T.tempoFinalMs) return;
+                return {
+                    nome,
+                    turma,
+                    fator: T.fator,
+                    tempoMs: T.tempoFinalMs,
+                    erros: T.erros,
+                    precisao,
+                    data: new Date().toISOString()
+                };
+            });
+        } catch(e) {
+            console.warn("[Trilha] Falha ao salvar ranking:", e);
+        }
+    }
+
+    // 3) Verifica novas medalhas no Álbum da Maratona
+    try {
+        await _verificarNovasMedalhas(app, eventoId, chaveAluno);
+    } catch(e) {}
+
+    // 4) Renderiza Top 5 Geral e Top 5 da Turma no resultado (apenas Modo Velocidade)
+    if (!rankBox) return;
+    if (!ehSprint) {
+        rankBox.innerHTML = "";
+        return;
+    }
+
+    if (!elegivel) {
+        rankBox.innerHTML = `
+            <div style="margin:10px 0 14px; padding:11px 12px; border-radius:10px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.4); color:#fca5a5; font-size:12.5px; line-height:1.45; text-align:left;">
+                🎯 <strong>Fora do Ranking desta tentativa:</strong> para entrar no Ranking da Trilha do ${T.fator} é preciso <strong>≥ 80% de precisão</strong> (máximo 2 erros). Tente novamente com mais calma!
+            </div>`;
+        return;
+    }
+
+    try {
+        const snap = await app.database.ref(`copa_maratona/eventos/${eventoId}/trilha_tempos/${T.fator}`).once("value");
+        if (!S.vivo || S.tela !== "trilha") return;
+        const dados = snap.val() || {};
+        const lista = Object.values(dados).filter(r => r && r.tempoMs > 0).sort((a, b) => a.tempoMs - b.tempoMs);
+        if (!lista.length) { rankBox.innerHTML = ""; return; }
+
+        const listaTurma = lista.filter(r => String(r.turma) === String(turma));
+        const renderTop = (arr, titulo) => {
+            if (!arr.length) return "";
+            const rows = arr.slice(0, 5).map((m, i) => {
+                const ehVoce = _normNomeMaratona(m.nome) === _normNomeMaratona(nome) && String(m.turma) === String(turma);
+                const med = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+                return `<div class="top5-turma-item ${ehVoce ? "minha-posicao" : ""}">
+                    <span>${med} ${_escapeHtml(_nomePublicoMaratona(m.nome).split(" ")[0])} <small>(${_escapeHtml(m.turma)})</small>${ehVoce ? " ← Você" : ""}</span>
+                    <span class="top5-turma-tempo">${_formatarTempo(m.tempoMs)}</span>
+                </div>`;
+            }).join("");
+            const idxMeu = arr.findIndex(m => _normNomeMaratona(m.nome) === _normNomeMaratona(nome) && String(m.turma) === String(turma));
+            const extraMeu = (idxMeu >= 5)
+                ? `<div class="top5-turma-item minha-posicao" style="border-top:1px dashed rgba(255,255,255,.2); border-radius:0; margin-top:4px;">
+                    <span>${idxMeu + 1}º ${_escapeHtml(_nomePublicoMaratona(nome).split(" ")[0])} <small>(${_escapeHtml(turma)})</small></span>
+                    <span class="top5-turma-tempo">${_formatarTempo(arr[idxMeu].tempoMs)}</span>
+                </div>` : "";
+            return `<div class="top5-turma-injetado" style="margin-bottom:10px;"><div class="top5-turma-header">${_escapeHtml(titulo)}</div><div class="top5-turma-list">${rows}${extraMeu}</div></div>`;
+        };
+
+        rankBox.innerHTML = renderTop(lista, `🏆 TOP 5 GERAL · TRILHA DO ${T.fator}`) + renderTop(listaTurma, `🏫 TOP 5 DA SUA TURMA (${turma})`);
+    } catch(e) {
+        rankBox.innerHTML = "";
+    }
+}
+
 function _renderizarTrilhaResultado(S) {
     const container = S.host.querySelector('[data-tela="trilha"]');
     const T = S.trilha;
     if (!container || !T || !S.vivo) return;
 
     const totalTent = 10 + T.erros;
-    const precisaoPct = totalTent > 0 ? Math.round((10 / totalTent) * 100) : 100;
+    const precisao = totalTent > 0 ? (10 / totalTent) : 1;
+    const precisaoPct = Math.round(precisao * 100);
     const ehSprint = T.modo === "sprint";
+    const elegivel = T.erros <= 2;
 
     let ehNovoRecorde = false;
     let melhorMs = null;
-    if (ehSprint) {
+    if (ehSprint && elegivel) {
         ehNovoRecorde = _salvarRecordeLocalTrilha(S, T.fator, T.tempoFinalMs);
+        melhorMs = _obterRecordeLocalTrilha(S, T.fator);
+    } else if (ehSprint) {
         melhorMs = _obterRecordeLocalTrilha(S, T.fator);
     }
 
@@ -860,6 +1102,8 @@ function _renderizarTrilhaResultado(S) {
                 <div class="trilha-stat-box"><span>🎯 Precisão</span><strong>${precisaoPct}%</strong></div>
             </div>
 
+            <div data-trilha-ranking-res>${ehSprint ? '<div class="maratona-ranking-loading">⏳ Salvando marca e buscando Top 5...</div>' : ''}</div>
+
             <div class="trilha-seq-box">
                 <div class="trilha-seq-titulo">Sequência completa conquistada (${T.fator}×1 até ${T.fator}×10):</div>
                 <div class="trilha-seq-lista">${seqHtml}</div>
@@ -881,6 +1125,8 @@ function _renderizarTrilhaResultado(S) {
     });
     container.querySelector("[data-trilha-config]")?.addEventListener("click", () => _renderizarTrilhaConfig(S));
     container.querySelector("[data-trilha-maratona]")?.addEventListener("click", () => _mostrarTela(S, "selecao"));
+
+    _persistirTrilhaFirebaseECarregarRanking(S, T, precisao, elegivel);
 }
 // ▲▲▲ FIM [M.04]
 
@@ -1382,9 +1628,18 @@ const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
                 </div>
             </div>
             ${_renderizarTropecos(S.errosTropecos)}
+            ${_renderizarDicaTrilhaTropeco(S.errosTropecos)}
             <div class="maratona-resultado-acoes" style="${gridStyle}">${btnVerRankingHtml}<button type="button" class="maratona-btn-voltar-secundario" data-btn-voltar>🏠 Voltar ao início</button></div>
         </div>
     `;
+
+    const btnAquecerTrilha = container.querySelector("[data-btn-aquecer-trilha]");
+    if (btnAquecerTrilha) {
+        btnAquecerTrilha.addEventListener("click", () => {
+            const fatorAlvo = Number(btnAquecerTrilha.dataset.fatorAlvo) || 2;
+            _abrirTelaTrilhaSelecao(S, fatorAlvo);
+        });
+    }
 
     const btnVoltar = container.querySelector("[data-btn-voltar]");
     if (btnVoltar) btnVoltar.addEventListener("click", () => {
@@ -1443,6 +1698,29 @@ function _renderizarTropecos(erros) {
     if (!erros || erros.length === 0) return `<div class="maratona-resultado-bloco"><div class="maratona-resultado-subtitulo">Tropeços na corrida</div><div style="background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.3); color:#6ee7b7; padding:14px; border-radius:10px; font-size:13.5px; font-weight:700; display:flex; align-items:center; gap:8px;"><span>✨</span> Corrida perfeita! Você não cometeu nenhum erro.</div></div>`;
     const lista = erros.map(e => `<div class="maratona-tropeco-item"><span class="maratona-tropeco-op">${e.fA} × ${e.fB}</span><span class="maratona-tropeco-sua">${e.respostaDada}</span><span class="maratona-tropeco-certa">${e.resposta}</span></div>`).join("");
     return `<div class="maratona-resultado-bloco"><div class="maratona-resultado-subtitulo">Tropeços na corrida</div><div class="maratona-tropecos-lista">${lista}</div></div>`;
+}
+
+function _renderizarDicaTrilhaTropeco(erros) {
+    if (!Array.isArray(erros) || erros.length === 0) return "";
+    const contagem = {};
+    erros.forEach(e => {
+        const f = Number(e.fA);
+        if (f >= 2 && f <= 9) contagem[f] = (contagem[f] || 0) + 1;
+    });
+    const ordenado = Object.entries(contagem).sort((a, b) => b[1] - a[1]);
+    if (!ordenado.length) return "";
+    const fatorAlvo = Number(ordenado[0][0]);
+    const qtd = ordenado[0][1];
+    return `
+        <div style="margin:10px 0 14px; padding:12px; border-radius:12px; background:rgba(168,85,247,0.12); border:1px solid rgba(168,85,247,0.4); text-align:left;">
+            <div style="font-size:12.5px; color:#e9d5ff; line-height:1.45;">
+                💡 <strong>Dica de Aquecimento:</strong> você teve ${qtd} tropeço${qtd === 1 ? "" : "s"} na <strong>Tabuada do ${fatorAlvo}</strong>. Pratique a sequência dela antes da próxima tentativa!
+            </div>
+            <button type="button" class="maratona-btn-trilha" data-btn-aquecer-trilha data-fator-alvo="${fatorAlvo}" style="margin-top:9px; padding:10px 12px; font-size:13px;">
+                🧭 Aquecer na Trilha dos Múltiplos do ${fatorAlvo} →
+            </button>
+        </div>
+    `;
 }
 
 async function _buscarRankingGeral(S, tempoTotal) {
@@ -2256,13 +2534,14 @@ export async function renderizarHallDaFama(container, app, modalidadeSelecionada
         : permitidas[0];
       const cfgMod = _obterConfigModalidade(modAtual);
       const baseMod = _baseDadosModalidade(eventoId, modAtual);
-const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOps] = await Promise.all([
+const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOps, snapTrilhaTempos] = await Promise.all([
         app.database.ref(`${baseMod}/tempos`).once('value'),
         app.database.ref(`${baseMod}/marcos`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/historico`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/mapas`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/medalhas`).once('value'),
-        app.database.ref(`copa_maratona/eventos/${eventoId}/recordes_operacoes`).once('value').catch(() => null)
+        app.database.ref(`copa_maratona/eventos/${eventoId}/recordes_operacoes`).once('value').catch(() => null),
+        app.database.ref(`copa_maratona/eventos/${eventoId}/trilha_tempos`).once('value').catch(() => null)
       ]);
 
       const tempos = snapTempos.val() || {};
@@ -2271,6 +2550,7 @@ const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOp
       const mapas = snapMapas.val() || {};
       const medalhas = snapMedalhas.val() || {};
       const recordesOps = (snapRecordesOps && snapRecordesOps.val()) ? snapRecordesOps.val() : {};
+      const trilhaTemposAll = (snapTrilhaTempos && snapTrilhaTempos.val()) ? snapTrilhaTempos.val() : {};
 
       // 1. Mestre da Velocidade
       const completos = Object.values(tempos).filter(t => t && t.status === 'completo').sort((a, b) => a.tempoTotal - b.tempoTotal);
@@ -2587,6 +2867,7 @@ const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOp
 
       const nomeAluno = app ? app.obterNomeAluno() : null;
       const turmaAluno = app ? app.obterTurmaAluno() : null;
+      html += _renderCardsHallTrilhaMaratonaHtml(trilhaTemposAll);
       html += _renderMuralRecordesMaratonaHtml(recordesOps, nomeAluno, turmaAluno);
 
       html += `</div>`;
@@ -2616,6 +2897,72 @@ const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOp
       console.error("Erro no Hall da Maratona:", e);
       container.innerHTML = `<div class="maratona-rank-empty">Erro ao carregar as conquistas da maratona.</div>`;
     }
+}
+
+function _renderCardsHallTrilhaMaratonaHtml(trilhaTemposAll) {
+    const porAluno25 = {};
+    const flashes = [];
+
+    for (let f = 2; f <= 9; f++) {
+        const obj = trilhaTemposAll ? (trilhaTemposAll[String(f)] || {}) : {};
+        Object.values(obj).forEach(r => {
+            if (!r || !r.nome || !r.tempoMs || r.tempoMs <= 0) return;
+            flashes.push({ ...r, fator: f });
+
+            if (f >= 2 && f <= 5) {
+                const k = `${_normNomeMaratona(r.nome)}|${String(r.turma || "").trim()}`;
+                if (!porAluno25[k]) {
+                    porAluno25[k] = { nome: r.nome, turma: r.turma, tempos: {} };
+                }
+                const prev = porAluno25[k].tempos[f];
+                if (!prev || r.tempoMs < prev) {
+                    porAluno25[k].tempos[f] = r.tempoMs;
+                }
+            }
+        });
+    }
+
+    const campeoes25 = Object.values(porAluno25)
+        .filter(a => [2, 3, 4, 5].every(f => a.tempos[f] > 0))
+        .map(a => ({
+            ...a,
+            somaMs: a.tempos[2] + a.tempos[3] + a.tempos[4] + a.tempos[5]
+        }))
+        .sort((a, b) => a.somaMs - b.somaMs);
+
+    flashes.sort((a, b) => a.tempoMs - b.tempoMs);
+
+    const cardCampeoes = `
+        <div class="maratona-hall-card">
+            <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">🧭</span><h4 class="maratona-hall-card-title">Campeão das Trilhas (2–5)</h4></div>
+            <p class="maratona-hall-card-desc">Menor soma dos tempos nas 4 trilhas principais (2 + 3 + 4 + 5) no Modo Velocidade.</p>
+            <div class="maratona-hall-lista">
+                ${campeoes25.slice(0, 3).map((m, i) => `
+                    <div class="maratona-hall-linha pos-${i + 1}">
+                        <span class="maratona-hall-nome">${i === 0 ? "🥇" : i === 1 ? "🥈" : "🥉"} ${_escapeHtml(_nomePublicoMaratona(m.nome).split(" ")[0])} <small>(${_escapeHtml(m.turma)})</small></span>
+                        <span class="maratona-hall-valor">${(m.somaMs / 1000).toFixed(2)}s</span>
+                    </div>
+                `).join("") || '<div class="maratona-hall-linha" style="justify-content:center; color:#94a3b8; font-size:12px;">Complete as 4 trilhas (2 a 5) em Velocidade</div>'}
+            </div>
+        </div>
+    `;
+
+    const cardFlash = `
+        <div class="maratona-hall-card">
+            <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">⚡</span><h4 class="maratona-hall-card-title">Flash da Varredura (Trilhas)</h4></div>
+            <p class="maratona-hall-card-desc">Menor tempo único absoluto completando uma Trilha dos Múltiplos.</p>
+            <div class="maratona-hall-lista">
+                ${flashes.slice(0, 3).map((m, i) => `
+                    <div class="maratona-hall-linha pos-${i + 1}">
+                        <span class="maratona-hall-nome">${i === 0 ? "🥇" : i === 1 ? "🥈" : "🥉"} ${_escapeHtml(_nomePublicoMaratona(m.nome).split(" ")[0])} <small>(${_escapeHtml(m.turma)} · Tab ${m.fator})</small></span>
+                        <span class="maratona-hall-valor">${(m.tempoMs / 1000).toFixed(2)}s</span>
+                    </div>
+                `).join("") || '<div class="maratona-hall-linha" style="justify-content:center; color:#94a3b8; font-size:12px;">Sem registros ainda</div>'}
+            </div>
+        </div>
+    `;
+
+    return cardCampeoes + cardFlash;
 }
 
 function _renderDetalheCelulaMuralMaratonaHtml(opKey, recordesObj) {
@@ -2802,7 +3149,14 @@ const MEDALHAS_MARATONA = [
 
     // Recordes
     { id: "m_recorde_pessoal", nome: "Superação", icone: "📈", secao: "recordes", raridade: "incomum", requisito: "Bater seu próprio recorde de tempo total.", condicao: d => d.bateuRecordePessoal },
-    { id: "m_cacador_podio", nome: "Caçador de Pódios", icone: "👑", secao: "recordes", raridade: "lendario", requisito: "Ficar no Top 3 Geral da maratona.", condicao: d => d.melhorPosicaoGlobal > 0 && d.melhorPosicaoGlobal <= 3 }
+    { id: "m_cacador_podio", nome: "Caçador de Pódios", icone: "👑", secao: "recordes", raridade: "lendario", requisito: "Ficar no Top 3 Geral da maratona.", condicao: d => d.melhorPosicaoGlobal > 0 && d.melhorPosicaoGlobal <= 3 },
+
+    // Trilha dos Múltiplos
+    { id: "m_trilha_explorador", nome: "Explorador da Trilha", icone: "🧭", secao: "trilha", raridade: "comum", requisito: "Completar sua primeira Trilha dos Múltiplos.", condicao: d => d.trilhaTotalConcluidas >= 1 },
+    { id: "m_trilha_certeiro", nome: "Passo Certeiro", icone: "🎯", secao: "trilha", raridade: "incomum", requisito: "Completar uma Trilha com 100% de precisão (0 erros).", condicao: d => d.trilhaPerfeitas >= 1 },
+    { id: "m_trilha_relampago", nome: "Olho Rápido", icone: "⚡", secao: "trilha", raridade: "raro", requisito: "Completar uma Trilha em Velocidade em ≤ 10s (≥ 80% prec.).", condicao: d => d.trilhaMelhorTempoSprintMs > 0 && d.trilhaMelhorTempoSprintMs <= 10000 },
+    { id: "m_trilha_base_ferro", nome: "Base de Ferro (2–5)", icone: "🗺️", secao: "trilha", raridade: "epico", requisito: "Concluir no Modo Velocidade (≥ 80%) as trilhas do 2, 3, 4 e 5.", condicao: d => d.trilhaBase25SprintOk },
+    { id: "m_trilha_rei", nome: "Rei das Trilhas", icone: "👑", secao: "trilha", raridade: "lendario", requisito: "Concluir todas as 8 trilhas (2 a 9) em Velocidade com 0 erros.", condicao: d => d.trilhaTodas8PerfeitasSprint }
 ];
 
 const SECOES_MARATONA = [
@@ -2810,7 +3164,8 @@ const SECOES_MARATONA = [
     { id: "velocidade", nome: "Velocidade", icone: "⚡" },
     { id: "precisao", nome: "Precisão", icone: "🎯" },
     { id: "dedicacao", nome: "Dedicação", icone: "💪" },
-    { id: "recordes", nome: "Recordes", icone: "🏆" }
+    { id: "recordes", nome: "Recordes", icone: "🏆" },
+    { id: "trilha", nome: "Trilha dos Múltiplos", icone: "🧭" }
 ];
 
 const RARIDADES_MARATONA = {
@@ -2821,7 +3176,7 @@ const RARIDADES_MARATONA = {
     lendario: { nome: "Lendário", emoji: "🟡" }
 };
 
-function _compilarDadosAlbum(historicoObj, temposListaOuObj, nome, turma) {
+function _compilarDadosAlbum(historicoObj, temposListaOuObj, nome, turma, trilhaProgObj = null) {
     const partidas = Object.values(historicoObj || {});
     const totalPartidas = partidas.length;
     let partidasCompletas = 0;
@@ -2888,6 +3243,21 @@ function _compilarDadosAlbum(historicoObj, temposListaOuObj, nome, turma) {
 
     let blocosCompletos = partidasCompletas > 0 ? 4 : maxBlocosCompletos;
 
+    const tp = trilhaProgObj || {};
+    let trilhaTotalConcluidas = 0;
+    let trilhaPerfeitas = 0;
+    let trilhaMelhorTempoSprintMs = Infinity;
+    for (let f = 2; f <= 9; f++) {
+        const item = tp[String(f)];
+        if (!item) continue;
+        trilhaTotalConcluidas += Number(item.totalConcluidas) || 0;
+        trilhaPerfeitas += Number(item.perfeitas) || 0;
+        const mMs = Number(item.melhorTempoMs) || 0;
+        if (mMs > 0 && mMs < trilhaMelhorTempoSprintMs) trilhaMelhorTempoSprintMs = mMs;
+    }
+    const trilhaBase25SprintOk = [2, 3, 4, 5].every(f => Number(tp[String(f)]?.sprintElegiveis) >= 1);
+    const trilhaTodas8PerfeitasSprint = [2, 3, 4, 5, 6, 7, 8, 9].every(f => Number(tp[String(f)]?.sprintPerfeitas) >= 1);
+
     return {
         totalPartidas, partidasCompletas, partidasPerfeitas, blocosCompletos, diasDistintos: diasDistintos.size,
         melhorTempoB1: melhorTempoB1 === Infinity ? 0 : melhorTempoB1,
@@ -2895,7 +3265,12 @@ function _compilarDadosAlbum(historicoObj, temposListaOuObj, nome, turma) {
         melhorTempoB3: melhorTempoB3 === Infinity ? 0 : melhorTempoB3,
         melhorTempoB4: melhorTempoB4 === Infinity ? 0 : melhorTempoB4,
         melhorTempoTotal: melhorTempoTotal === Infinity ? 0 : melhorTempoTotal,
-        melhorPosicaoGlobal, bateuRecordePessoal
+        melhorPosicaoGlobal, bateuRecordePessoal,
+        trilhaTotalConcluidas,
+        trilhaPerfeitas,
+        trilhaMelhorTempoSprintMs: trilhaMelhorTempoSprintMs === Infinity ? 0 : trilhaMelhorTempoSprintMs,
+        trilhaBase25SprintOk,
+        trilhaTodas8PerfeitasSprint
     };
 }
 
@@ -2904,19 +3279,19 @@ async function _verificarNovasMedalhas(app, eventoId, chaveAluno) {
         const nome = app.obterNomeAluno();
         const turma = app.obterTurmaAluno();
         
-        const snapMedals = await app.database.ref(`copa_maratona/eventos/${eventoId}/medalhas/${chaveAluno}`).once('value');
-        const medalhasSalvas = snapMedals.val() || {};
-        
-        const snapHist = await app.database.ref(`copa_maratona/eventos/${eventoId}/historico/${chaveAluno}`).once('value');
-        const hist = snapHist.val() || {};
-        
-        const snapsTempos = await Promise.all(
-            MARATONA_ORDEM_MODALIDADES.map(mod =>
+        const [snapMedals, snapHist, snapTrilhaProg, ...snapsTempos] = await Promise.all([
+            app.database.ref(`copa_maratona/eventos/${eventoId}/medalhas/${chaveAluno}`).once('value'),
+            app.database.ref(`copa_maratona/eventos/${eventoId}/historico/${chaveAluno}`).once('value'),
+            app.database.ref(`copa_maratona/eventos/${eventoId}/trilha_progresso/${chaveAluno}`).once('value').catch(() => null),
+            ...MARATONA_ORDEM_MODALIDADES.map(mod =>
                 app.database.ref(`${_baseDadosModalidade(eventoId, mod)}/tempos`).once('value').then(s => s.val() || {}).catch(() => ({}))
             )
-        );
+        ]);
+        const medalhasSalvas = snapMedals.val() || {};
+        const hist = snapHist.val() || {};
+        const trilhaProg = (snapTrilhaProg && snapTrilhaProg.val()) ? snapTrilhaProg.val() : {};
 
-        const dados = _compilarDadosAlbum(hist, snapsTempos, nome, turma);
+        const dados = _compilarDadosAlbum(hist, snapsTempos, nome, turma, trilhaProg);
         
         const novas = [];
         MEDALHAS_MARATONA.forEach(m => {
@@ -3129,8 +3504,12 @@ window.abrirMapaMaratonaModal = async function() {
     if (!eventoId) { app.notificar("Nenhum evento ativo.", "aviso"); return; }
 
     app.notificar("⏳ Carregando mapa...", "info");
-    const snapMapa = await app.database.ref(`copa_maratona/eventos/${eventoId}/mapas/${chaveAluno}`).once('value');
+    const [snapMapa, snapTrilhaProg] = await Promise.all([
+        app.database.ref(`copa_maratona/eventos/${eventoId}/mapas/${chaveAluno}`).once('value'),
+        app.database.ref(`copa_maratona/eventos/${eventoId}/trilha_progresso/${chaveAluno}`).once('value').catch(() => null)
+    ]);
     const mapaDados = snapMapa.val() || {};
+    const trilhaProgDados = (snapTrilhaProg && snapTrilhaProg.val()) ? snapTrilhaProg.val() : {};
 
     const overlay = document.createElement("div");
     overlay.className = "maratona-mapa-overlay";
@@ -3167,7 +3546,7 @@ window.abrirMapaMaratonaModal = async function() {
         html += `</tr>`;
     }
     html += `</tbody></table></div>
-        <div class="maratona-mapa-legenda">
+       <div class="maratona-mapa-legenda">
             <div class="item"><span class="cor" style="background:#22c55e;"></span> Dominada</div>
             <div class="item"><span class="cor" style="background:#e2e8f0; border:2px dashed #0ea5e9;"></span> A confirmar</div>
             <div class="item"><span class="cor" style="background:#38bdf8;"></span> Quase lá</div>
@@ -3175,8 +3554,34 @@ window.abrirMapaMaratonaModal = async function() {
             <div class="item"><span class="cor" style="background:#ef4444;"></span> Preciso reforçar</div>
             <div class="item"><span class="cor" style="background:#334155;"></span> Sem prática</div>
         </div>
+        <div style="margin-top:20px; padding-top:16px; border-top:1px dashed rgba(148,163,184,0.25);">
+            <h4 style="margin:0 0 8px; font-size:14px; font-weight:900; color:#e9d5ff;">🧭 Progresso nas Trilhas dos Múltiplos (2 a 9)</h4>
+            <p style="font-size:12px; color:#94a3b8; margin:0 0 12px;">Separado do mapa de cálculo mental acima, acompanhe aqui sua maestria nas sequências de múltiplos:</p>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(95px, 1fr)); gap:8px;">
+                ${[2, 3, 4, 5, 6, 7, 8, 9].map(f => {
+                    const p = trilhaProgDados[String(f)];
+                    let bg = "rgba(15,23,42,0.55)", bd = "rgba(148,163,184,0.22)", st = "⚪ Sem prática", cor = "#94a3b8";
+                    if (p) {
+                        const mMs = Number(p.melhorTempoMs) || 0;
+                        if (mMs > 0 && mMs <= 10000) {
+                            bg = "rgba(168,85,247,0.18)"; bd = "rgba(168,85,247,0.55)"; cor = "#e9d5ff";
+                            st = `🚀 ${_formatarTempo(mMs)}`;
+                        } else if (mMs > 0) {
+                            bg = "rgba(251,191,36,0.14)"; bd = "rgba(251,191,36,0.45)"; cor = "#fde047";
+                            st = `⚡ ${_formatarTempo(mMs)}`;
+                        } else if (p.zenConcluidas > 0) {
+                            bg = "rgba(16,185,129,0.14)"; bd = "rgba(16,185,129,0.45)"; cor = "#6ee7b7";
+                            st = "🧘 Estudada";
+                        }
+                    }
+                    return `<div style="background:${bg}; border:1px solid ${bd}; border-radius:10px; padding:9px 6px; text-align:center;">
+                        <div style="font-size:12.5px; font-weight:900; color:#f8fafc;">Tabuada ${f}</div>
+                        <div style="font-size:11px; font-weight:800; color:${cor}; margin-top:3px;">${st}</div>
+                    </div>`;
+                }).join("")}
+            </div>
+        </div>
     </div></div>`;
-
     overlay.innerHTML = html;
     overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
     document.body.appendChild(overlay);
