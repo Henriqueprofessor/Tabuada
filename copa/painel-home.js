@@ -387,10 +387,18 @@
         return Math.max(1, Math.ceil((percentualMapa / 100) * TOTAL_OPERACOES_MAPA)); 
     }
     
-    async function renderizarPainelConfig() {
+async function renderizarPainelConfig() {
         const inp1 = document.getElementById("config-percentual-mapa");
         const inp2 = document.getElementById("config-min-partidas");
         if (!inp1 || !inp2) return;
+
+        // Só renderiza se o professor já estiver autenticado e com o painel aberto
+        const painelLogado = document.getElementById("painel-conteudo");
+        if (painelLogado && painelLogado.classList.contains("hidden")) {
+            document.getElementById("painel-tamanho-turmas-box")?.remove();
+            return;
+        }
+
         const [cfg, tamanhos] = await Promise.all([
             obterConfiguracao(),
             obterTamanhosTurmas()
