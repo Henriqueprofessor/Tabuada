@@ -4401,13 +4401,8 @@ function modalidadeClassificatoriaUnicaAtiva() {
                 <div style="display:flex; flex-direction:column; gap:14px;">
                     <div class="home-modalidades-card" style="padding: 18px; border-left: 4px solid var(--neon-cyan);">
                         <div class="home-modalidades-titulo" style="font-size: 16px; margin-bottom: 6px;">🏆 Copa Classificatória</div>
-                        <p style="color: var(--text-secondary); font-size: 12.5px; margin: 0 0 12px; line-height: 1.4;">Partidas de 20 questões por modalidade.</p>
-                        <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px;">
-                            <button type="button" class="botao-verde" style="margin:0; padding:10px 6px; font-size:12.5px; background:linear-gradient(135deg,#047857 0%,#065f46 100%); color:#ffffff; box-shadow:0 3px 0 #022c22;" onclick="jogarModalidadeHome('2-5')">📚 2-5</button>
-                            <button type="button" class="botao-verde" style="margin:0; padding:10px 6px; font-size:12.5px; background:linear-gradient(135deg,#047857 0%,#065f46 100%); color:#ffffff; box-shadow:0 3px 0 #022c22;" onclick="jogarModalidadeHome('6-9')">🎯 6-9</button>
-                            <button type="button" class="botao-verde" style="margin:0; padding:10px 6px; font-size:12.5px; background:linear-gradient(135deg,#047857 0%,#065f46 100%); color:#ffffff; box-shadow:0 3px 0 #022c22;" onclick="jogarModalidadeHome('0-10')">⭐ 1-10</button>
-                        </div>
-                        <button type="button" class="botao-secundario" style="width:100%; margin:10px 0 0; padding:10px; font-size:13px;" onclick="abrirMenuTreino('0-10')">🎯 Treinar para a Classificatória</button>
+                        <p style="color: var(--text-secondary); font-size: 12.5px; margin: 0 0 12px; line-height: 1.4;">Partidas de 20 questões, Treino Inteligente e Ranking por modalidade.</p>
+                        <button type="button" class="botao-verde" style="width:100%; margin:0; padding:13px; font-size:14.5px; background:linear-gradient(135deg,#047857 0%,#065f46 100%); color:#ffffff; box-shadow:0 4px 0 #022c22;" onclick="abrirCopaClassificatoria()">🏆 Entrar na Copa Classificatória</button>
                     </div>
 
                     <div class="home-modalidades-card" style="padding: 18px; border-left: 4px solid var(--neon-green);">
@@ -4655,11 +4650,128 @@ function modalidadeClassificatoriaUnicaAtiva() {
                 return;
             }
         }
-        const inNome = document.getElementById("nome-aluno");
+       const inNome = document.getElementById("nome-aluno");
         const selTurma = document.getElementById("turma-aluno");
         if (inNome)   inNome.value   = nome;
         if (selTurma) selTurma.value = turma;
         await registrarAluno(false);
+    }
+
+    let _classifHubModAtual = "0-10";
+    let _classifHubReqToken = 0;
+
+    async function abrirCopaClassificatoria() {
+        const nome  = (typeof obterNomeSalvoAluno  === "function") ? obterNomeSalvoAluno()  : null;
+        const turma = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
+
+        if (!nome || !turma) {
+            if (typeof notificar === "function") notificar("Para entrar na Copa Classificatória, identifique-se primeiro.", "aviso", 4000);
+            if (typeof mostrarTela === "function") mostrarTela("tela-single");
+            return;
+        }
+
+        window._contextoTreinoEvento = "classificatoria";
+        if (typeof mostrarTela === "function") mostrarTela("tela-classificatoria");
+        selecionarModCopaClassificatoria(_classifHubModAtual || "0-10");
+    }
+
+    function selecionarModCopaClassificatoria(mod) {
+        if (!MODALIDADES[mod]) mod = "0-10";
+        _classifHubModAtual = mod;
+
+        document.querySelectorAll("[data-classif-mod]").forEach(btn => {
+            const ativa = btn.dataset.classifMod === mod;
+            btn.classList.toggle("ativa", ativa);
+            btn.setAttribute("aria-pressed", String(ativa));
+        });
+
+        _atualizarInfoCardsCopaClassificatoria(mod);
+    }
+
+    async function _atualizarInfoCardsCopaClassificatoria(mod) {
+        const elPos = document.getElementById("classif-hub-pos-oficial");
+        const elPend = document.getElementById("classif-hub-pend-treino");
+        if (elPos) elPos.innerHTML = `<span style="opacity:0.6;font-size:11px;">⏳ Buscando…</span>`;
+        if (elPend) elPend.innerHTML = `<span style="opacity:0.6;font-size:11px;">⏳ Calculando…</span>`;
+
+        const nome  = (typeof obterNomeSalvoAluno  === "function") ? obterNomeSalvoAluno()  : null;
+        const turma = (typeof obterTurmaSalvaAluno === "function") ? obterTurmaSalvaAluno() : null;
+        if (!nome || !turma) return;
+
+        const meuToken = ++_classifHubReqToken;
+
+        try {
+            const [ranking, pendRes] = await Promise.all([
+                (typeof obterRankingPorPontos === "function") ? obterRankingPorPontos(mod, turma).catch(() => []) : Promise.resolve([]),
+                (typeof contarPendentesTreino === "function") ? contarPendentesTreino(nome, turma, mod, MAPA_MIN_TENT_PADRAO, { evento: "classificatoria" }).catch(() => null) : Promise.resolve(null)
+            ]);
+
+            if (meuToken !== _classifHubReqToken) return;
+
+            if (elPos) {
+                const idx = (ranking || []).findIndex(r => normalizarNome(r.nome) === normalizarNome(nome) && String(r.turma) === String(turma));
+                if (idx !== -1) {
+                    const pos = idx + 1;
+                    const pts = Number(ranking[idx].pontos || 0).toLocaleString("pt-BR");
+                    const medalha = pos === 1 ? "🥇 1º" : pos === 2 ? "🥈 2º" : pos === 3 ? "🥉 3º" : `${pos}º`;
+                    elPos.innerHTML = `<span style="color:var(--neon-gold);">${medalha} na turma · ${pts} pts</span>`;
+                } else {
+                    elPos.innerHTML = `<span style="color:var(--text-muted);font-size:11.5px;font-weight:600;">⚪ Sem partida registrada</span>`;
+                }
+            }
+
+            if (elPend) {
+                if (pendRes && pendRes.pendentes > 0) {
+                    const plural = pendRes.pendentes === 1 ? "operação pendente" : "operações pendentes";
+                    elPend.innerHTML = `<span style="color:var(--neon-cyan);">🎯 ${pendRes.pendentes} ${plural}</span>`;
+                } else {
+                    elPend.innerHTML = `<span style="color:#6ee7b7;">✨ Tudo dominado nesta modalidade!</span>`;
+                }
+            }
+        } catch(e) {
+            console.warn("[Classificatória Hub] Falha ao carregar marcas:", e);
+        }
+    }
+
+    function iniciarOficialDaTelaClassificatoria() {
+        window._contextoTreinoEvento = "classificatoria";
+        jogarModalidadeHome(_classifHubModAtual || "0-10");
+    }
+
+    function iniciarTreinoInteligenteDaTelaClassificatoria() {
+        window._contextoTreinoEvento = "classificatoria";
+        const mod = _classifHubModAtual || "0-10";
+        if (typeof iniciarTreinoInteligenteParaMod === "function") {
+            iniciarTreinoInteligenteParaMod(mod);
+        }
+    }
+
+    function iniciarTreinoLivreDaTelaClassificatoria() {
+        window._contextoTreinoEvento = "classificatoria";
+        _acaoTreinoMenuLivre(_classifHubModAtual || "0-10");
+    }
+
+    function abrirRankingDaTelaClassificatoria() {
+        if (typeof abrirRankingInteligente === "function") {
+            abrirRankingInteligente("classificatoria");
+        }
+    }
+
+    function abrirMapaCompletoDaTelaClassificatoria() {
+        window._contextoTreinoEvento = "classificatoria";
+        if (typeof abrirMapaCompleto === "function") {
+            abrirMapaCompleto().then(() => {
+                if (typeof trocarModMapaCompleto === "function") {
+                    const mod = _classifHubModAtual === "0-10" ? "todas" : _classifHubModAtual;
+                    trocarModMapaCompleto(mod);
+                }
+            }).catch(() => {});
+        }
+    }
+
+    function abrirDesempenhoDaTelaClassificatoria() {
+        if (typeof desempenhoAbaAtiva !== "undefined") desempenhoAbaAtiva = "classificatoria";
+        if (typeof abrirMeuDesempenho === "function") abrirMeuDesempenho();
     }
 
    async function treinarModalidadeHome(mod) {
