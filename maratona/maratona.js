@@ -341,6 +341,7 @@ function _renderizarEsqueleto(S) {
             <div class="maratona-tela maratona-tela-jogo hidden" data-tela="jogo"></div>
             <div class="maratona-tela maratona-tela-checkpoint hidden" data-tela="checkpoint"></div>
             <div class="maratona-tela maratona-tela-resultado hidden" data-tela="resultado"></div>
+            <div class="maratona-tela maratona-tela-trilha hidden" data-tela="trilha"></div>
         </div>
     `;
 }
@@ -406,6 +407,7 @@ function _inicializarTelaSelecao(S) {
             <p class="maratona-nota">Evento: <code data-evento-id>${_escapeHtml(S.opts.eventoId)}</code> · Modalidade: <code>${_escapeHtml(cfg.nome)}</code></p>
             
             <button type="button" class="maratona-btn-comecar" data-btn-comecar style="margin-bottom: 10px;">▶ Começar corrida (${_escapeHtml(cfg.nomeCurto)})</button>
+            <button type="button" class="maratona-btn-trilha" data-btn-trilha style="margin-bottom: 10px;">🧭 Trilha dos Múltiplos (Estudo & Velocidade)</button>
             <button type="button" class="maratona-btn-ver-ranking" onclick="window.abrirMapaMaratonaModal()" style="margin-top: 0;">🗺️ Ver meu Mapa de Tabuadas</button>
         </div>
     `;
@@ -416,6 +418,9 @@ function _inicializarTelaSelecao(S) {
 
     const btn = container.querySelector("[data-btn-comecar]");
     if (btn) btn.addEventListener("click", () => _iniciarJogo(S));
+
+    const btnTrilha = container.querySelector("[data-btn-trilha]");
+    if (btnTrilha) btnTrilha.addEventListener("click", () => _abrirTelaTrilhaSelecao(S));
 }
 
 function _renderizarErro(host, mensagem) {
@@ -429,6 +434,443 @@ function _renderizarErro(host, mensagem) {
             </div>
         </div>
     `;
+}
+
+// ─── [M.04-B] Trilha dos Múltiplos (Aquecimento & Varredura Visual) ───
+function _chaveRecordeLocalTrilha(S, fator) {
+    const app = S.copaApp;
+    const nome = app ? app.obterNomeAluno() : "anon";
+    const turma = app ? app.obterTurmaAluno() : "0";
+    const chave = (app && typeof app.chaveAluno === "function") ? app.chaveAluno(nome, turma) : `${nome}_${turma}`;
+    return `maratona_trilha_best_${chave}_${fator}`;
+}
+
+function _obterRecordeLocalTrilha(S, fator) {
+    try {
+        const raw = localStorage.getItem(_chaveRecordeLocalTrilha(S, fator));
+        const val = Number(raw);
+        return Number.isFinite(val) && val > 0 ? val : null;
+    } catch(e) { return null; }
+}
+
+function _salvarRecordeLocalTrilha(S, fator, tempoMs) {
+    try {
+        const atual = _obterRecordeLocalTrilha(S, fator);
+        if (atual === null || tempoMs < atual) {
+            localStorage.setItem(_chaveRecordeLocalTrilha(S, fator), String(Math.round(tempoMs)));
+            return true;
+        }
+    } catch(e) {}
+    return false;
+}
+
+function _pararTimerTrilha(S) {
+    if (S.trilha && S.trilha.cronoInterval) {
+        clearInterval(S.trilha.cronoInterval);
+        S.trilha.cronoInterval = null;
+    }
+}
+
+function _abrirTelaTrilhaSelecao(S) {
+    if (!S.vivo) return;
+    _pararTimerTrilha(S);
+    const cfg = S.modalidadeCfg || _obterConfigModalidade(S.modalidade);
+    const fatorPadrao = (cfg.fatores && cfg.fatores.length) ? cfg.fatores[0] : 2;
+    if (!S.trilhaConfig) {
+        S.trilhaConfig = { fator: fatorPadrao, modo: "zen" };
+    }
+    _mostrarTela(S, "trilha");
+    _renderizarTrilhaConfig(S);
+}
+
+function _renderizarTrilhaConfig(S) {
+    const container = S.host.querySelector('[data-tela="trilha"]');
+    if (!container || !S.vivo) return;
+    _pararTimerTrilha(S);
+
+    const fatorAtual = S.trilhaConfig?.fator || 2;
+    const modoAtual = S.trilhaConfig?.modo || "zen";
+
+    const renderBtnFator = (f) => {
+        const ativo = f === fatorAtual;
+        const recMs = _obterRecordeLocalTrilha(S, f);
+        const recTxt = recMs ? `⚡ ${_formatarTempo(recMs)}` : `${f} → ${f * 10}`;
+        return `
+            <button type="button" class="trilha-fator-btn ${ativo ? "ativa" : ""}" data-trilha-fator="${f}" aria-pressed="${ativo}">
+                <span class="trilha-fator-num">Tabuada do ${f}</span>
+                <span class="trilha-fator-meta">${_escapeHtml(recTxt)}</span>
+            </button>
+        `;
+    };
+
+    container.innerHTML = `
+        <div class="maratona-card maratona-card-trilha">
+            <div class="trilha-topo-nav">
+                <span class="maratona-kicker" style="margin:0;">🧭 AQUECIMENTO DA PISTA</span>
+                <button type="button" class="maratona-hud-sair" data-trilha-voltar>← Voltar</button>
+            </div>
+            <h2 class="maratona-titulo" style="margin-top:8px;">Trilha dos Múltiplos</h2>
+            <p class="maratona-sub" style="margin-bottom:14px;">Cace os múltiplos da tabuada na ordem certa (de 1× até 10×) no meio das pedras do caminho!</p>
+
+            <div class="trilha-secao-titulo">1️⃣ Escolha a tabuada principal da Maratona (2 a 5):</div>
+            <div class="trilha-fatores-grid">
+                ${[2, 3, 4, 5].map(renderBtnFator).join("")}
+            </div>
+
+            <div class="trilha-secao-titulo" style="margin-top:12px;">🔥 Tabuadas avançadas (6 a 9):</div>
+            <div class="trilha-fatores-grid">
+                ${[6, 7, 8, 9].map(renderBtnFator).join("")}
+            </div>
+
+            <div class="trilha-secao-titulo" style="margin-top:14px;">2️⃣ Escolha o modo de jogo:</div>
+            <div class="trilha-modos-grid" role="radiogroup" aria-label="Modo da Trilha dos Múltiplos">
+                <button type="button" class="trilha-modo-btn ${modoAtual === "zen" ? "ativa" : ""}" data-trilha-modo="zen" aria-pressed="${modoAtual === "zen"}">
+                    <span class="trilha-modo-icone">🧘</span>
+                    <div>
+                        <div class="trilha-modo-nome">Modo Estudo (Zen)</div>
+                        <div class="trilha-modo-desc">Sem cronômetro. Para aprender e memorizar com calma.</div>
+                    </div>
+                </button>
+                <button type="button" class="trilha-modo-btn ${modoAtual === "sprint" ? "ativa" : ""}" data-trilha-modo="sprint" aria-pressed="${modoAtual === "sprint"}">
+                    <span class="trilha-modo-icone">⚡</span>
+                    <div>
+                        <div class="trilha-modo-nome">Modo Velocidade de Pista</div>
+                        <div class="trilha-modo-desc">Cronômetro ativo! Erros contam na precisão sem parar o jogo.</div>
+                    </div>
+                </button>
+            </div>
+
+            <button type="button" class="maratona-btn-trilha" data-trilha-iniciar style="margin-top:16px;">
+                🧭 Começar Trilha do ${fatorAtual} (${modoAtual === "zen" ? "Estudo" : "Velocidade"}) →
+            </button>
+        </div>
+    `;
+
+    container.querySelector("[data-trilha-voltar]")?.addEventListener("click", () => {
+        _pararTimerTrilha(S);
+        _mostrarTela(S, "selecao");
+    });
+
+    container.querySelectorAll("[data-trilha-fator]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            S.trilhaConfig.fator = Number(btn.dataset.trilhaFator);
+            _renderizarTrilhaConfig(S);
+        });
+    });
+
+    container.querySelectorAll("[data-trilha-modo]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            S.trilhaConfig.modo = btn.dataset.trilhaModo === "sprint" ? "sprint" : "zen";
+            _renderizarTrilhaConfig(S);
+        });
+    });
+
+    container.querySelector("[data-trilha-iniciar]")?.addEventListener("click", () => {
+        _iniciarTrilhaJogo(S, S.trilhaConfig.fator, S.trilhaConfig.modo);
+    });
+}
+
+function _gerarPedrasTrilha(fator) {
+    const multiplos = [];
+    for (let m = 1; m <= 10; m++) multiplos.push(fator * m);
+    const multSet = new Set(multiplos);
+
+    const candidatos = new Set();
+    multiplos.forEach(m => {
+        [-2, -1, 1, 2].forEach(delta => {
+            const v = m + delta;
+            if (v >= 1 && v % fator !== 0 && !multSet.has(v)) candidatos.add(v);
+        });
+    });
+
+    let limiteSup = Math.max(30, fator * 10 + 8);
+    while (candidatos.size < 18) {
+        for (let n = 1; n <= limiteSup; n++) {
+            if (n % fator !== 0 && !multSet.has(n)) candidatos.add(n);
+        }
+        limiteSup += 12;
+    }
+
+    const poolDistratores = Array.from(candidatos);
+    for (let i = poolDistratores.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [poolDistratores[i], poolDistratores[j]] = [poolDistratores[j], poolDistratores[i]];
+    }
+    const distratores = poolDistratores.slice(0, 18);
+
+    const todas = [
+        ...multiplos.map(v => ({ valor: v, ehMultiplo: true, mult: v / fator })),
+        ...distratores.map(v => ({ valor: v, ehMultiplo: false, mult: 0 }))
+    ];
+
+    for (let i = todas.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [todas[i], todas[j]] = [todas[j], todas[i]];
+    }
+
+    return todas.map((item, idx) => ({
+        ...item,
+        formaIdx: idx % 4,
+        achada: false
+    }));
+}
+
+function _iniciarTrilhaJogo(S, fator, modo) {
+    if (!S.vivo) return;
+    _pararTimerTrilha(S);
+
+    const pedras = _gerarPedrasTrilha(fator);
+    S.trilha = {
+        fator,
+        modo: modo === "sprint" ? "sprint" : "zen",
+        pedras,
+        passoAtual: 0,
+        erros: 0,
+        cliques: 0,
+        inicioPerf: performance.now(),
+        tempoFinalMs: 0,
+        cronoInterval: null,
+        finalizado: false
+    };
+
+    _mostrarTela(S, "trilha");
+    _renderizarTrilhaTabuleiro(S);
+
+    if (S.trilha.modo === "sprint") {
+        S.trilha.cronoInterval = setInterval(() => {
+            if (!S.vivo || S.tela !== "trilha" || !S.trilha || S.trilha.finalizado) {
+                _pararTimerTrilha(S);
+                return;
+            }
+            const el = S.host.querySelector("[data-trilha-cronometro]");
+            if (el) {
+                el.textContent = _formatarTempo(Math.max(0, performance.now() - S.trilha.inicioPerf));
+            }
+        }, 50);
+    }
+}
+
+function _renderizarTrilhaTabuleiro(S) {
+    const container = S.host.querySelector('[data-tela="trilha"]');
+    const T = S.trilha;
+    if (!container || !T || !S.vivo) return;
+
+    const proximoMult = T.passoAtual + 1;
+    const alvoValor = T.fator * proximoMult;
+    const cronoHtml = T.modo === "sprint"
+        ? `<div class="maratona-hud-tempo" data-trilha-cronometro>0.00s</div>`
+        : `<div class="trilha-badge-zen">🧘 Estudo</div>`;
+
+    const passosHtml = Array.from({ length: 10 }, (_, idx) => {
+        const val = T.fator * (idx + 1);
+        return `<span class="trilha-passo-dot" data-trilha-passo="${idx}" title="${T.fator} × ${idx + 1} = ${val}">${val}</span>`;
+    }).join("");
+
+    const pedrasHtml = T.pedras.map((p, idx) => `
+        <button type="button"
+                class="trilha-pedra forma-${p.formaIdx}"
+                data-trilha-idx="${idx}"
+                data-valor="${p.valor}"
+                aria-label="Número ${p.valor}">
+            <span class="trilha-pedra-num">${p.valor}</span>
+            <span class="trilha-pedra-sub" data-pedra-sub></span>
+        </button>
+    `).join("");
+
+    container.innerHTML = `
+        <div class="maratona-card maratona-card-trilha-jogo">
+            <div class="maratona-hud" style="margin-bottom:10px;">
+                <div class="maratona-hud-bloco">🧭 Tabuada do <strong>${T.fator}</strong> · <span data-trilha-progresso>0/10</span></div>
+                ${cronoHtml}
+                <button type="button" class="maratona-hud-sair" data-trilha-sair>Sair</button>
+            </div>
+
+            <div class="trilha-alvo-banner" data-trilha-alvo-banner>
+                <span class="trilha-alvo-rotulo">🎯 Encontre o próximo múltiplo:</span>
+                <div class="trilha-alvo-valor" data-trilha-alvo-txt>${alvoValor} <small>(${T.fator} × ${proximoMult})</small></div>
+            </div>
+
+            <div class="trilha-passos-barra" aria-label="Sequência dos 10 múltiplos">
+                ${passosHtml}
+            </div>
+
+            <div class="trilha-grid" data-trilha-grid>
+                ${pedrasHtml}
+            </div>
+
+            <div class="trilha-rodape-stats">
+                <span>✅ Encontrados: <strong data-trilha-acertos>0</strong>/10</span>
+                <span>❌ Erros: <strong data-trilha-erros>0</strong></span>
+            </div>
+        </div>
+    `;
+
+    container.querySelector("[data-trilha-sair]")?.addEventListener("click", () => {
+        _pararTimerTrilha(S);
+        _renderizarTrilhaConfig(S);
+    });
+
+    container.querySelectorAll("[data-trilha-idx]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.trilhaIdx);
+            _clicarPedraTrilha(S, idx, btn);
+        });
+    });
+}
+
+function _clicarPedraTrilha(S, idx, btn) {
+    const T = S.trilha;
+    if (!S.vivo || S.tela !== "trilha" || !T || T.finalizado) return;
+    const pedra = T.pedras[idx];
+    if (!pedra || pedra.achada) return;
+    if (btn.dataset.erroAnim === "1") return;
+
+    T.cliques++;
+    const proximoMult = T.passoAtual + 1;
+    const alvoEsperado = T.fator * proximoMult;
+
+    if (pedra.valor === alvoEsperado) {
+        pedra.achada = true;
+        _tocarSomCopaApp(S, "somAcerto");
+
+        btn.classList.add("achada");
+        btn.disabled = true;
+        const subEl = btn.querySelector("[data-pedra-sub]");
+        if (subEl) subEl.textContent = `${T.fator}×${proximoMult}`;
+
+        const dotEl = S.host.querySelector(`[data-trilha-passo="${T.passoAtual}"]`);
+        if (dotEl) dotEl.classList.add("feito");
+
+        T.passoAtual++;
+
+        const progEl = S.host.querySelector("[data-trilha-progresso]");
+        const acEl = S.host.querySelector("[data-trilha-acertos]");
+        if (progEl) progEl.textContent = `${T.passoAtual}/10`;
+        if (acEl) acEl.textContent = String(T.passoAtual);
+
+        if (T.passoAtual >= 10) {
+            T.finalizado = true;
+            T.tempoFinalMs = Math.max(100, Math.round(performance.now() - T.inicioPerf));
+            _pararTimerTrilha(S);
+            const cronoEl = S.host.querySelector("[data-trilha-cronometro]");
+            if (cronoEl) cronoEl.textContent = _formatarTempo(T.tempoFinalMs);
+            S.timers.setTimeout(() => {
+                if (!S.vivo || S.tela !== "trilha") return;
+                _renderizarTrilhaResultado(S);
+            }, 340);
+            return;
+        }
+
+        const proxMult = T.passoAtual + 1;
+        const proxAlvo = T.fator * proxMult;
+        const alvoEl = S.host.querySelector("[data-trilha-alvo-txt]");
+        if (alvoEl) {
+            alvoEl.innerHTML = `${proxAlvo} <small>(${T.fator} × ${proxMult})</small>`;
+        }
+    } else {
+        T.erros++;
+        _tocarSomCopaApp(S, "somErro");
+        const errEl = S.host.querySelector("[data-trilha-erros]");
+        if (errEl) errEl.textContent = String(T.erros);
+
+        btn.dataset.erroAnim = "1";
+        btn.classList.add("erro");
+        S.timers.setTimeout(() => {
+            if (!S.vivo) return;
+            btn.classList.remove("erro");
+            delete btn.dataset.erroAnim;
+        }, 460);
+    }
+}
+
+function _renderizarTrilhaResultado(S) {
+    const container = S.host.querySelector('[data-tela="trilha"]');
+    const T = S.trilha;
+    if (!container || !T || !S.vivo) return;
+
+    const totalTent = 10 + T.erros;
+    const precisaoPct = totalTent > 0 ? Math.round((10 / totalTent) * 100) : 100;
+    const ehSprint = T.modo === "sprint";
+
+    let ehNovoRecorde = false;
+    let melhorMs = null;
+    if (ehSprint) {
+        ehNovoRecorde = _salvarRecordeLocalTrilha(S, T.fator, T.tempoFinalMs);
+        melhorMs = _obterRecordeLocalTrilha(S, T.fator);
+    }
+
+    if (ehNovoRecorde) {
+        _tocarSomCopaApp(S, "somNovoRecorde");
+        if (window.maratonaDispararFogos) window.maratonaDispararFogos(3);
+    } else {
+        _tocarSomCopaApp(S, "somConclusao");
+        if (T.erros === 0 && window.maratonaDispararFogos) window.maratonaDispararFogos(2);
+    }
+
+    const app = S.copaApp;
+    if (app && typeof window.registrarOfensivaDia === "function") {
+        try {
+            const n = app.obterNomeAluno();
+            const t = app.obterTurmaAluno();
+            if (n && t) Promise.resolve(window.registrarOfensivaDia(n, t)).catch(() => {});
+        } catch(e) {}
+    }
+
+    const seqHtml = Array.from({ length: 10 }, (_, idx) => {
+        const v = T.fator * (idx + 1);
+        return `<span class="trilha-seq-chip">${v}</span>`;
+    }).join('<span class="trilha-seq-seta">→</span>');
+
+    const blocoTempoHtml = ehSprint
+        ? `
+            <div class="maratona-resultado-total" style="margin:12px 0;">
+                <div class="maratona-resultado-total-rotulo">Tempo na Trilha (Velocidade)</div>
+                <div class="maratona-resultado-total-valor">${_formatarTempo(T.tempoFinalMs)}</div>
+                ${ehNovoRecorde
+                    ? `<div style="margin-top:6px; font-size:12.5px; font-weight:900; color:#6ee7b7;">🔥 Novo Recorde Pessoal na Tabuada do ${T.fator}!</div>`
+                    : (melhorMs ? `<div style="margin-top:6px; font-size:12px; color:#94a3b8;">Seu recorde na do ${T.fator}: <strong style="color:#fde047;">${_formatarTempo(melhorMs)}</strong></div>` : "")}
+            </div>
+        `
+        : `
+            <div style="margin:12px 0; padding:12px; border-radius:10px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); color:#6ee7b7; font-size:13px; font-weight:700;">
+                🧘 Modo Estudo concluído! Você percorreu toda a sequência do ${T.fator} com calma.
+            </div>
+        `;
+
+    const proxFator = T.fator >= 9 ? 2 : T.fator + 1;
+
+    container.innerHTML = `
+        <div class="maratona-card maratona-card-resultado">
+            <div class="maratona-kicker">🧭 TRILHA DOS MÚLTIPLOS · TABUADA DO ${T.fator}</div>
+            <h2 class="maratona-titulo">${T.erros === 0 ? "🏆 Trilha Perfeita!" : "🎉 Trilha Concluída!"}</h2>
+            ${blocoTempoHtml}
+            <div class="trilha-resumo-stats">
+                <div class="trilha-stat-box"><span>✅ Sequência</span><strong>10/10</strong></div>
+                <div class="trilha-stat-box"><span>❌ Erros</span><strong>${T.erros}</strong></div>
+                <div class="trilha-stat-box"><span>🎯 Precisão</span><strong>${precisaoPct}%</strong></div>
+            </div>
+
+            <div class="trilha-seq-box">
+                <div class="trilha-seq-titulo">Sequência completa conquistada (${T.fator}×1 até ${T.fator}×10):</div>
+                <div class="trilha-seq-lista">${seqHtml}</div>
+            </div>
+
+            <div class="trilha-acoes-fim">
+                <button type="button" class="maratona-btn-comecar" data-trilha-repetir>🔁 Jogar do ${T.fator} de novo</button>
+                <button type="button" class="maratona-btn-trilha" data-trilha-proxima>➡️ Próxima: Tabuada do ${proxFator}</button>
+                <button type="button" class="maratona-btn-ver-ranking" data-trilha-config>⚙️ Trocar tabuada / modo</button>
+                <button type="button" class="maratona-btn-voltar-secundario" data-trilha-maratona>🏁 Ir para a Maratona Oficial</button>
+            </div>
+        </div>
+    `;
+
+    container.querySelector("[data-trilha-repetir]")?.addEventListener("click", () => _iniciarTrilhaJogo(S, T.fator, T.modo));
+    container.querySelector("[data-trilha-proxima]")?.addEventListener("click", () => {
+        S.trilhaConfig.fator = proxFator;
+        _iniciarTrilhaJogo(S, proxFator, T.modo);
+    });
+    container.querySelector("[data-trilha-config]")?.addEventListener("click", () => _renderizarTrilhaConfig(S));
+    container.querySelector("[data-trilha-maratona]")?.addEventListener("click", () => _mostrarTela(S, "selecao"));
 }
 // ▲▲▲ FIM [M.04]
 
