@@ -2305,6 +2305,15 @@ function abrirBuscarAlunoComMeusDados() {
             if (typeof ajustarTelaSingleParaEvento === "function") ajustarTelaSingleParaEvento();
         }
 
+        if (id !== "tela-ranking" && id !== "tela-desempenho") {
+            window._telaRetornoClassificatoria = null;
+        }
+        const veioDaClassif = window._telaRetornoClassificatoria === "tela-classificatoria";
+        const btnVR = document.getElementById("btn-voltar-ranking");
+        if (btnVR) btnVR.textContent = veioDaClassif ? "⬅️ Voltar para Classificatória" : "🏠 Voltar";
+        const btnVD = document.getElementById("btn-voltar-desempenho");
+        if (btnVD) btnVD.textContent = veioDaClassif ? "⬅️ Voltar para Classificatória" : "🏠 Voltar ao início";
+
         atualizarNavGlobal(id);
 
         try { atualizarFABCoach(id); } catch(e) { console.warn("[FAB Coach] Falha:", e); }
