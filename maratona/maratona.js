@@ -2534,14 +2534,16 @@ export async function renderizarHallDaFama(container, app, modalidadeSelecionada
         : permitidas[0];
       const cfgMod = _obterConfigModalidade(modAtual);
       const baseMod = _baseDadosModalidade(eventoId, modAtual);
-const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOps, snapTrilhaTempos] = await Promise.all([
+
+      const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOps, snapTrilhaTempos, snapTamanhos] = await Promise.all([
         app.database.ref(`${baseMod}/tempos`).once('value'),
         app.database.ref(`${baseMod}/marcos`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/historico`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/mapas`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/medalhas`).once('value'),
         app.database.ref(`copa_maratona/eventos/${eventoId}/recordes_operacoes`).once('value').catch(() => null),
-        app.database.ref(`copa_maratona/eventos/${eventoId}/trilha_tempos`).once('value').catch(() => null)
+        app.database.ref(`copa_maratona/eventos/${eventoId}/trilha_tempos`).once('value').catch(() => null),
+        app.database.ref('config/tamanho_turmas').once('value').catch(() => null)
       ]);
 
       const tempos = snapTempos.val() || {};
@@ -2551,6 +2553,7 @@ const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOp
       const medalhas = snapMedalhas.val() || {};
       const recordesOps = (snapRecordesOps && snapRecordesOps.val()) ? snapRecordesOps.val() : {};
       const trilhaTemposAll = (snapTrilhaTempos && snapTrilhaTempos.val()) ? snapTrilhaTempos.val() : {};
+      const tamanhosTurmas = (snapTamanhos && snapTamanhos.val()) ? snapTamanhos.val() : {};
 
       // 1. Mestre da Velocidade
       const completos = Object.values(tempos).filter(t => t && t.status === 'completo').sort((a, b) => a.tempoTotal - b.tempoTotal);
@@ -2626,7 +2629,7 @@ const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOp
         .map(([key, seq]) => ({ nome: key.split('|')[0], turma: key.split('|')[1], seq }))
         .sort((a, b) => b.seq - a.seq);
 
-      // 3. Dono do Mapa
+      // 3. Dono do Mapa (Individual)
       const fatoresMod = cfgMod.fatores;
       const donosMapa = Object.entries(mapas).map(([key, ops]) => {
           let verdes = 0;
@@ -2698,6 +2701,83 @@ const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOp
         </div>
       `;
 
+      const nomeAluno = app ? app.obterNomeAluno() : null;
+      const turmaAluno = app ? app.obterTurmaAluno() : null;
+      const turmaStrAluno = turmaAluno ? String(turmaAluno).trim() : null;
+
+      // Cálculo híbrido do Mapa Verde por Turma (Maratona)
+      const porTurmaMapaMaratona = new Map();
+      donosMapa.forEach(m => {
+          const t = String(m.turma || "").trim();
+          if (!t || t === "?" || t === "—") return;
+          if (!porTurmaMapaMaratona.has(t)) porTurmaMapaMaratona.set(t, []);
+          const pct = (m.verdes / cfgMod.totalPerguntas) * 100;
+          porTurmaMapaMaratona.get(t).push(pct);
+      });
+
+      const turmasMapaElegiveis = [];
+      const turmasMapaPendentes = {};
+
+      porTurmaMapaMaratona.forEach((pcts, turma) => {
+          const nConfig = Number(tamanhosTurmas && tamanhosTurmas[turma]) || 0;
+          const ordenados = pcts.slice().sort((a, b) => b - a);
+          const ativos = ordenados.length;
+
+          if (nConfig > 0) {
+              const somaTotal = ordenados.reduce((s, v) => s + v, 0);
+              const divisor = Math.max(nConfig, ativos);
+              const media = Math.min(100, somaTotal / divisor);
+              turmasMapaElegiveis.push({
+                  turma,
+                  media,
+                  ativos,
+                  subTxt: `${ativos}/${nConfig} alunos ativos · chamada ${nConfig}`
+              });
+          } else if (ativos >= 5) {
+              const top5 = ordenados.slice(0, 5);
+              const media = top5.reduce((s, v) => s + v, 0) / 5;
+              turmasMapaElegiveis.push({
+                  turma,
+                  media,
+                  ativos,
+                  subTxt: `Média dos 5 melhores (${ativos} ativos)`
+              });
+          } else {
+              turmasMapaPendentes[turma] = { turma, ativos, faltam: 5 - ativos };
+          }
+      });
+
+      turmasMapaElegiveis.sort((a, b) => (b.media - a.media) || (b.ativos - a.ativos) || a.turma.localeCompare(b.turma, "pt-BR"));
+
+      let listaTurmasMapaHtml = `<div class="maratona-hall-linha" style="justify-content:center; color:#94a3b8; font-size:12px;">Nenhuma turma atingiu 5 participantes ainda nesta modalidade.</div>`;
+      let posTurmaMapaResumo = "";
+
+      if (turmasMapaElegiveis.length > 0) {
+          listaTurmasMapaHtml = turmasMapaElegiveis.slice(0, 5).map((t, i) => {
+              const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+              const ehMinha = turmaStrAluno && t.turma === turmaStrAluno;
+              const mediaTxt = t.media.toFixed(1).replace(".", ",") + "%";
+              return `<div class="maratona-hall-linha ${i < 3 ? `pos-${i + 1}` : ''}" ${ehMinha ? 'style="border:1px solid #10b981; background:rgba(16,185,129,0.14);"' : ''}>
+                  <span class="maratona-hall-nome">${medal} Turma ${_escapeHtml(t.turma)} <small>(${_escapeHtml(t.subTxt)})</small>${ehMinha ? ' <strong style="color:#6ee7b7;">← Sua</strong>' : ''}</span>
+                  <span class="maratona-hall-valor" style="color:#22c55e;">${mediaTxt}</span>
+              </div>`;
+          }).join("");
+
+          if (turmaStrAluno) {
+              const idx = turmasMapaElegiveis.findIndex(t => t.turma === turmaStrAluno);
+              if (idx === 0) {
+                  posTurmaMapaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:12px; color:#d1fae5;">👑 Sua turma lidera o Mapa Verde com <strong>${turmasMapaElegiveis[0].media.toFixed(1).replace(".", ",")}%</strong>!</div>`;
+              } else if (idx > 0) {
+                  posTurmaMapaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:12px; color:#d1fae5;">🏫 Sua turma: <strong>${idx + 1}º</strong> de ${turmasMapaElegiveis.length} · <strong>${turmasMapaElegiveis[idx].media.toFixed(1).replace(".", ",")}%</strong></div>`;
+              }
+          }
+      }
+
+      if (!posTurmaMapaResumo && turmaStrAluno && turmasMapaPendentes[turmaStrAluno]) {
+          const p = turmasMapaPendentes[turmaStrAluno];
+          posTurmaMapaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(148,163,184,0.1); font-size:11.5px; color:#94a3b8;">⏳ Turma ${escaparHtml(turmaStrAluno)} tem <strong>${p.ativos}</strong> aluno(s) no mapa. Faltam <strong>${p.faltam}</strong> para o Top 5!</div>`;
+      }
+
       // --- Montagem do HTML ---
       let html = seletorHallHtml + `<div class="maratona-hall-container-override">`;
 
@@ -2717,7 +2797,7 @@ const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOp
         </div>
       `;
 
-      // 2. Dono do Mapa
+      // 2. Dono do Mapa (Individual)
       html += `
         <div class="maratona-hall-card">
           <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">👑</span><h4 class="maratona-hall-card-title">Dono do Mapa</h4></div>
@@ -2730,6 +2810,16 @@ const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOp
               </div>
             `).join('') || '<div class="maratona-hall-linha" style="justify-content:center; color:#94a3b8; font-size:12px;">Sem registros</div>'}
           </div>
+        </div>
+      `;
+
+      // 2-B. Mapa Verde por Turma (Maratona)
+      html += `
+        <div class="maratona-hall-card">
+          <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">🏫</span><h4 class="maratona-hall-card-title">Mapa Verde por Turma (%)</h4></div>
+          <p class="maratona-hall-card-desc">Domínio médio do mapa verde em ${_escapeHtml(cfgMod.nomeCurto)} (tamanho real ou Top 5).</p>
+          <div class="maratona-hall-lista">${listaTurmasMapaHtml}</div>
+          ${posTurmaMapaResumo}
         </div>
       `;
 
@@ -2865,8 +2955,6 @@ const [snapTempos, snapMarcos, snapHist, snapMapas, snapMedalhas, snapRecordesOp
         </div>
       `;
 
-      const nomeAluno = app ? app.obterNomeAluno() : null;
-      const turmaAluno = app ? app.obterTurmaAluno() : null;
       html += _renderCardsHallTrilhaMaratonaHtml(trilhaTemposAll);
       html += _renderMuralRecordesMaratonaHtml(recordesOps, nomeAluno, turmaAluno);
 
