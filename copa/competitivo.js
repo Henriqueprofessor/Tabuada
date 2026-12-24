@@ -2288,7 +2288,8 @@ function abrirBuscarAlunoComMeusDados() {
             "tela-preparacao", "tela-album", "tela-mais", "tela-hall-fama", 
            "tela-meu-progresso", "tela-aprender", "tela-corrida", 
             "tela-maratona", "tela-ranking-maratona", "tela-hall-maratona",
-            "tela-hall-olimpiadas", "tela-quadro-medalhas", "tela-hall-livre"
+            "tela-hall-olimpiadas", "tela-quadro-medalhas", "tela-hall-livre",
+            "tela-classificatoria"
         ];
         
         telas.forEach(t => { document.getElementById(t)?.classList.add("hidden"); });
