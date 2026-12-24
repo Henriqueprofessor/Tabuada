@@ -3116,6 +3116,15 @@ function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
     let listaDominioHtml = `<div class="maratona-hall-linha" style="justify-content:center; color:#94a3b8; font-size:12px;">Sem registros ainda — complete a Maratona com ≥ 80% de acerto!</div>`;
     let meuResumoHtml = '';
 
+    const vagasLivresMaratona = Math.max(0, 80 - totalOcupadas);
+    const pctLivresMaratona = Math.round((vagasLivresMaratona / 80) * 100);
+    const linhaLivreMaratonaAlunos = (vagasLivresMaratona > 0)
+        ? `<div class="maratona-hall-linha" style="opacity:0.85; border:1px dashed rgba(148,163,184,0.35); background:rgba(15,23,42,0.4);">
+            <span class="maratona-hall-nome" style="color:#94a3b8;">⚪ Sem Recordista <small style="color:#64748b;">(${vagasLivresMaratona}/80 operações livres)</small></span>
+            <span class="maratona-hall-valor" style="color:#94a3b8;">${pctLivresMaratona}%</span>
+        </div>`
+        : "";
+
     if (ranking.length > 0) {
         listaDominioHtml = ranking.slice(0, 5).map((m, i) => {
             const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}º`;
@@ -3125,7 +3134,7 @@ function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
                 <span class="maratona-hall-nome">${medal} ${_escapeHtml(_nomePublicoMaratona(m.nome).split(' ')[0])} <small>(${_escapeHtml(m.turma)}) · ${m.qtd}/80 · ${medStr}s</small>${ehVoce ? ' <strong style="color:#6ee7b7;">← Você</strong>' : ''}</span>
                 <span class="maratona-hall-valor" style="color:var(--m-gold);">${m.pct}%</span>
             </div>`;
-        }).join('');
+        }).join('') + linhaLivreMaratonaAlunos;
 
         if (normNomeAluno && turmaStrAluno) {
             const idx = ranking.findIndex(item => _normNomeMaratona(item.nome) === normNomeAluno && item.turma === turmaStrAluno);
@@ -3191,22 +3200,6 @@ function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
     }
     tabela += `</tbody></table>`;
 
-    const cardMural = `
-        <div class="maratona-hall-card" style="grid-column: 1 / -1;">
-            <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">⚡</span><h4 class="maratona-hall-card-title">Mural de Velocidade 8×10 (Maratona)</h4></div>
-            <p class="maratona-hall-card-desc">Menor tempo registrado por operação (2×1 a 9×10) em corridas completas com ≥ 80% de precisão. Toque em uma conta para ver os detalhes.</p>
-            <div style="display:flex; gap:10px; flex-wrap:wrap; margin:8px 0 10px; font-size:11px; color:#cbd5e1;">
-                <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(251,191,36,0.45);border:1px solid #fbbf24;margin-right:4px;"></span>Seu recorde</span>
-                <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(56,189,248,0.28);border:1px solid #38bdf8;margin-right:4px;"></span>Recorde de colega</span>
-                <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(15,23,42,0.7);border:1px solid rgba(148,163,184,0.3);margin-right:4px;"></span>Sem dono ainda</span>
-            </div>
-            <div data-mural-maratona-detalhe style="background:rgba(15,23,42,0.65); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:10px 12px; margin-bottom:10px;">
-                ${_renderDetalheCelulaMuralMaratonaHtml(null, recordesObj)}
-            </div>
-            <div style="overflow-x:auto;">${tabela}</div>
-        </div>
-    `;
-
     const porTurmaVel = new Map();
     for (let a = 2; a <= 9; a++) {
         for (let b = 1; b <= 10; b++) {
@@ -3228,6 +3221,14 @@ function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
 
     let listaTurmasHtml = `<div class="maratona-hall-linha" style="justify-content:center; color:#94a3b8; font-size:12px;">Sem registros por turma ainda.</div>`;
     let minhaTurmaResumo = '';
+
+    const linhaTurmaLivreMaratona = (vagasLivresMaratona > 0)
+        ? `<div class="maratona-hall-linha" style="opacity:0.85; border:1px dashed rgba(148,163,184,0.35); background:rgba(15,23,42,0.4);">
+            <span class="maratona-hall-nome" style="color:#94a3b8;">⚪ Sem Recordista <small style="color:#64748b;">(${vagasLivresMaratona}/80 operações sem turma dona)</small></span>
+            <span class="maratona-hall-valor" style="color:#94a3b8;">${pctLivresMaratona}%</span>
+        </div>`
+        : "";
+
     if (rankTurmasVel.length > 0) {
         listaTurmasHtml = rankTurmasVel.slice(0, 5).map((t, i) => {
             const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}º`;
@@ -3237,11 +3238,14 @@ function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
                 <span class="maratona-hall-nome">${medal} Turma ${_escapeHtml(t.turma)} <small>(${t.qtd}/80 · ${medStr}s)</small>${ehMinha ? ' <strong style="color:#6ee7b7;">← Sua</strong>' : ''}</span>
                 <span class="maratona-hall-valor" style="color:var(--m-cyan);">${t.pct}%</span>
             </div>`;
-        }).join('');
+        }).join('') + linhaTurmaLivreMaratona;
 
         if (turmaStrAluno) {
             const idx = rankTurmasVel.findIndex(t => t.turma === turmaStrAluno);
-            if (idx !== -1) {
+            if (idx === 0) {
+                const meu = rankTurmasVel[0];
+                minhaTurmaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:12px; color:#d1fae5;">🏫 Sua turma: <strong>${idx + 1}º</strong> de ${rankTurmasVel.length} · <strong>${meu.pct}%</strong> (${meu.qtd}/80 operações)</div>`;
+            } else if (idx > 0) {
                 const meu = rankTurmasVel[idx];
                 minhaTurmaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:12px; color:#d1fae5;">🏫 Sua turma: <strong>${idx + 1}º</strong> de ${rankTurmasVel.length} · <strong>${meu.pct}%</strong> (${meu.qtd}/80 operações)</div>`;
             } else {
