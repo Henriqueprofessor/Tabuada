@@ -478,10 +478,94 @@
         <h2>🏁 Preparação para a Classificatória</h2>
         <div id="preparacao-conteudo" style="margin: 20px 0;"></div>
         <p class="nota-calculadora">🧮 <strong>Calculadora permitida!</strong> Nesta fase, você pode usar calculadora para conferir suas respostas. O foco é a <strong>velocidade de raciocínio</strong>, não a aritmética manual.</p>
-        <button id="btn-comecar-partida" class="botao-verde">🎮 Começar Partida</button>
+       <button id="btn-comecar-partida" class="botao-verde">🎮 Começar Partida</button>
         <button onclick="mostrarTela('tela-single')" class="botao-secundario" style="margin-top:10px;">⬅️ Voltar e alterar dados</button>
     </div>
     <!-- ▲▲▲ FIM [03.07] -->
+
+    <!-- ▼▼▼ [03.07-B] TELA COPA CLASSIFICATÓRIA (HUB ESTILO OLIMPÍADAS) ─── -->
+    <div id="tela-classificatoria" class="card hidden" style="background:transparent;box-shadow:none;padding:0;">
+        <div class="corrida-view">
+            <div class="corrida-cabecalho">
+                <div class="corrida-cabecalho-esq">
+                    <button type="button" class="corrida-btn-sair" onclick="mostrarTela('tela-inicial')">← Voltar</button>
+                    <div class="card-titulo-com-ajuda" style="margin:0;">
+                        <h2 class="corrida-titulo-tela" style="margin:0;">🏆 Copa Classificatória</h2>
+                        <button type="button"
+                                class="btn-como-funciona-inline"
+                                onclick="abrirModalComoFuncionaMinhasPos()"
+                                aria-haspopup="dialog"
+                                aria-controls="modal-explicacao-minhas-pos"
+                                aria-label="Como funciona a Copa Classificatória"
+                                title="Como funciona?">?</button>
+                    </div>
+                </div>
+            </div>
+            <p class="corrida-subtitulo">Escolha a modalidade. Dispute partidas oficiais de 20 questões ou treine para dominar todas as operações.</p>
+
+            <div class="corrida-selecao-secao">
+                <div class="corrida-selecao-rotulo">📚 Modalidade</div>
+                <div class="corrida-selecao-mods" role="radiogroup" aria-label="Escolha da modalidade da Classificatória">
+                    <button type="button" class="corrida-mod-btn" id="classif-hub-mod-2-5" data-classif-mod="2-5" onclick="selecionarModCopaClassificatoria('2-5')" aria-pressed="false">
+                        📚 Tabuadas 2-5
+                        <small>40 operações</small>
+                    </button>
+                    <button type="button" class="corrida-mod-btn" id="classif-hub-mod-6-9" data-classif-mod="6-9" onclick="selecionarModCopaClassificatoria('6-9')" aria-pressed="false">
+                        🎯 Tabuadas 6-9
+                        <small>40 operações</small>
+                    </button>
+                    <button type="button" class="corrida-mod-btn ativa" id="classif-hub-mod-0-10" data-classif-mod="0-10" onclick="selecionarModCopaClassificatoria('0-10')" aria-pressed="true">
+                        ⭐ Tabuadas 1-10
+                        <small>100 operações</small>
+                    </button>
+                </div>
+            </div>
+
+            <div class="corrida-selecao-dists">
+                <div class="corrida-dist-card dist-100">
+                    <span class="corrida-dist-icone" aria-hidden="true">🏆</span>
+                    <div class="corrida-dist-nome">Partida Oficial</div>
+                    <div id="classif-hub-pos-oficial" class="corrida-pos-badge" style="font-size:12px; font-weight:800; color:var(--neon-gold); margin:-4px 0 2px;">⏳ Buscando sua marca…</div>
+                    <p class="corrida-dist-desc">Partida oficial de 20 questões. Só a melhor pontuação conta!</p>
+                    <div class="corrida-dist-detalhes">
+                        <span class="corrida-dist-chip">🔢 20 questões</span>
+                        <span class="corrida-dist-chip">⏱️ 10s por conta</span>
+                    </div>
+                    <button type="button" class="corrida-dist-btn" onclick="iniciarOficialDaTelaClassificatoria()">▶ Jogar Oficial</button>
+                    <button type="button" class="corrida-dist-btn sec" onclick="abrirRankingDaTelaClassificatoria()" style="background: rgba(34,211,238,.1); color: #22d3ee; border: 1px solid rgba(34,211,238,.3); box-shadow: none; margin-top: 6px; font-size: 12px; padding: 8px;">🏆 Ver Ranking</button>
+                </div>
+
+                <div class="corrida-dist-card dist-200">
+                    <span class="corrida-dist-icone" aria-hidden="true">🧠</span>
+                    <div class="corrida-dist-nome">Treino Inteligente</div>
+                    <div id="classif-hub-pend-treino" class="corrida-pos-badge" style="font-size:12px; font-weight:800; color:var(--neon-cyan); margin:-4px 0 2px;">⏳ Calculando pendências…</div>
+                    <p class="corrida-dist-desc">Focado nas operações que você mais precisa reforçar no Mapa.</p>
+                    <div class="corrida-dist-detalhes">
+                        <span class="corrida-dist-chip">🧠 Adaptativo</span>
+                        <span class="corrida-dist-chip">🗺️ Alimenta o Mapa</span>
+                    </div>
+                    <button type="button" class="corrida-dist-btn" onclick="iniciarTreinoInteligenteDaTelaClassificatoria()">▶ Treino Inteligente</button>
+                    <button type="button" class="corrida-dist-btn sec" onclick="abrirMapaCompletoDaTelaClassificatoria()" style="background: rgba(34,211,238,.1); color: #22d3ee; border: 1px solid rgba(34,211,238,.3); box-shadow: none; margin-top: 6px; font-size: 12px; padding: 8px;">🗺️ Ver Mapa Completo</button>
+                </div>
+
+                <div class="corrida-dist-card dist-maratona">
+                    <span class="corrida-dist-icone" aria-hidden="true">⏱️</span>
+                    <div class="corrida-dist-nome">Treino Livre</div>
+                    <div class="corrida-pos-badge" style="font-size:12px; font-weight:800; color:#e9d5ff; margin:-4px 0 2px;">🔥 Simulador completo</div>
+                    <p class="corrida-dist-desc">20 perguntas cronometradas para aquecer sem arriscar seu recorde.</p>
+                    <div class="corrida-dist-detalhes">
+                        <span class="corrida-dist-chip">🔢 20 questões</span>
+                        <span class="corrida-dist-chip">🛡️ Sem risco ao recorde</span>
+                    </div>
+                    <button type="button" class="corrida-dist-btn" onclick="iniciarTreinoLivreDaTelaClassificatoria()">▶ Começar Treino Livre</button>
+                    <button type="button" class="corrida-dist-btn sec" onclick="abrirDesempenhoDaTelaClassificatoria()" style="background: rgba(34,211,238,.1); color: #22d3ee; border: 1px solid rgba(34,211,238,.3); box-shadow: none; margin-top: 6px; font-size: 12px; padding: 8px;">📊 Meu Desempenho</button>
+                </div>
+            </div>
+
+            <button type="button" class="corrida-btn-secundario" style="margin-top: 24px; width: 100%; padding: 13px 16px; border-radius: 10px; font-weight: 800; font-size: 14px;" onclick="mostrarTela('tela-inicial')">← Voltar para a tela inicial</button>
+        </div>
+    </div>
+    <!-- ▲▲▲ FIM [03.07-B] -->
 
     <!-- ▼▼▼ [03.08] JOGO ────────────────────────────────────── -->
     <div id="tela-jogo" class="card hidden">
