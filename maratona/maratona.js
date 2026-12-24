@@ -3119,7 +3119,59 @@ function _renderMuralRecordesMaratonaHtml(recordesObj, nomeAluno, turmaAluno) {
         </div>
     `;
 
-    return cardDominio + cardMural;
+    const porTurmaVel = new Map();
+    for (let a = 2; a <= 9; a++) {
+        for (let b = 1; b <= 10; b++) {
+            const reg = recordesObj ? recordesObj[`${a}x${b}`] : null;
+            if (!reg || !reg.nome || !reg.tempoMs) continue;
+            const t = String(reg.turma || '').trim();
+            if (!t) continue;
+            if (!porTurmaVel.has(t)) porTurmaVel.set(t, { turma: t, qtd: 0, somaMs: 0 });
+            const entry = porTurmaVel.get(t);
+            entry.qtd++;
+            entry.somaMs += Number(reg.tempoMs) || 0;
+        }
+    }
+    const rankTurmasVel = Array.from(porTurmaVel.values()).map(t => ({
+        ...t,
+        pct: Math.round((t.qtd / 80) * 100),
+        mediaTempoMs: t.qtd > 0 ? (t.somaMs / t.qtd) : 999999
+    })).sort((a, b) => (b.qtd - a.qtd) || (a.mediaTempoMs - b.mediaTempoMs) || a.turma.localeCompare(b.turma, 'pt-BR'));
+
+    let listaTurmasHtml = `<div class="maratona-hall-linha" style="justify-content:center; color:#94a3b8; font-size:12px;">Sem registros por turma ainda.</div>`;
+    let minhaTurmaResumo = '';
+    if (rankTurmasVel.length > 0) {
+        listaTurmasHtml = rankTurmasVel.slice(0, 5).map((t, i) => {
+            const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}º`;
+            const ehMinha = turmaStrAluno && t.turma === turmaStrAluno;
+            const medStr = (t.mediaTempoMs / 1000).toFixed(2);
+            return `<div class="maratona-hall-linha ${i < 3 ? `pos-${i + 1}` : ''}" ${ehMinha ? 'style="border:1px solid #10b981; background:rgba(16,185,129,0.14);"' : ''}>
+                <span class="maratona-hall-nome">${medal} Turma ${_escapeHtml(t.turma)} <small>(${t.qtd}/80 · ${medStr}s)</small>${ehMinha ? ' <strong style="color:#6ee7b7;">← Sua</strong>' : ''}</span>
+                <span class="maratona-hall-valor" style="color:var(--m-cyan);">${t.pct}%</span>
+            </div>`;
+        }).join('');
+
+        if (turmaStrAluno) {
+            const idx = rankTurmasVel.findIndex(t => t.turma === turmaStrAluno);
+            if (idx !== -1) {
+                const meu = rankTurmasVel[idx];
+                minhaTurmaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); font-size:12px; color:#d1fae5;">🏫 Sua turma: <strong>${idx + 1}º</strong> de ${rankTurmasVel.length} · <strong>${meu.pct}%</strong> (${meu.qtd}/80 operações)</div>`;
+            } else {
+                minhaTurmaResumo = `<div style="margin-top:8px; padding:7px 10px; border-radius:8px; background:rgba(148,163,184,0.1); font-size:11.5px; color:#94a3b8;">👤 Sua turma ainda não possui casas no Mural da Maratona (0%).</div>`;
+            }
+        }
+    }
+
+    const cardTurmasVel = `
+        <div class="maratona-hall-card">
+            <div class="maratona-hall-card-header"><span class="maratona-hall-card-emoji">🏫</span><h4 class="maratona-hall-card-title">Turmas na Velocidade (%)</h4></div>
+            <p class="maratona-hall-card-desc">Percentual das 80 casas do Mural da Maratona (2×1 a 9×10) dominadas por cada turma (${totalOcupadas}/80 conquistadas).</p>
+            <div class="maratona-hall-lista">${listaTurmasHtml}</div>
+            ${minhaTurmaResumo}
+        </div>
+    `;
+
+    return cardDominio + cardTurmasVel + cardMural;
 }
 // ▲▲▲ FIM [M.30-B]
 
