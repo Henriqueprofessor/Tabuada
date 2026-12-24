@@ -408,7 +408,8 @@ function _inicializarTelaSelecao(S) {
             
             <button type="button" class="maratona-btn-comecar" data-btn-comecar style="margin-bottom: 10px;">▶ Começar corrida (${_escapeHtml(cfg.nomeCurto)})</button>
             <button type="button" class="maratona-btn-trilha" data-btn-trilha style="margin-bottom: 10px;">🧭 Trilha dos Múltiplos (Estudo & Velocidade)</button>
-            <button type="button" class="maratona-btn-ver-ranking" onclick="window.abrirMapaMaratonaModal()" style="margin-top: 0;">🗺️ Ver meu Mapa de Tabuadas</button>
+            <button type="button" class="maratona-btn-ver-ranking" onclick="window.abrirMapaMaratonaModal()" style="margin-top: 0; margin-bottom: 10px;">🗺️ Ver meu Mapa de Tabuadas</button>
+            <button type="button" class="maratona-btn-voltar-secundario" data-btn-sair-selecao style="width: 100%; margin-top: 0;">🏠 Voltar ao início</button>
         </div>
     `;
 
@@ -421,6 +422,15 @@ function _inicializarTelaSelecao(S) {
 
     const btnTrilha = container.querySelector("[data-btn-trilha]");
     if (btnTrilha) btnTrilha.addEventListener("click", () => _abrirTelaTrilhaSelecao(S));
+
+    const btnSair = container.querySelector("[data-btn-sair-selecao]");
+    if (btnSair) btnSair.addEventListener("click", () => {
+        if (!S.vivo) return;
+        _pararTimerTrilha(S);
+        if (S.opts.onSair) { try { S.opts.onSair(); } catch (e) {} }
+        else if (typeof window.mostrarTela === "function") { try { window.mostrarTela("tela-inicial"); } catch (e) {} }
+        try { S.controller.destroy(); } catch (e) {}
+    });
 }
 
 function _renderizarErro(host, mensagem) {
