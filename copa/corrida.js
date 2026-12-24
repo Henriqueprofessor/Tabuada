@@ -2785,12 +2785,12 @@ function _obterCaminhoRecordesOpsOlimpicas() {
         });
     }
 
-    function _renderMuralRecordesOperacoesHtml(recordesObj, nomeAluno, turmaAluno) {
+function _renderMuralRecordesOperacoesHtml(recordesObj, nomeAluno, turmaAluno) {
         const { ranking, totalOcupadas } = _computarRankingDominioOps(recordesObj);
         const normNomeAluno = (nomeAluno && typeof normalizarNome === "function") ? normalizarNome(nomeAluno) : null;
         const turmaStrAluno = turmaAluno ? String(turmaAluno).trim() : null;
 
-        // 1) Card de Ranking "% de Domínio do Mapa"
+        // 1) Card de Ranking "% de Domínio do Mapa" (Individual)
         let rankingHtml = "";
         if (!ranking.length) {
             rankingHtml = `<div class="hall-vazio">Nenhum recorde por operação registrado ainda.<br>Complete uma prova oficial elegível (≥ 80% de precisão) para estrear no Mural!</div>`;
@@ -2824,7 +2824,15 @@ function _obterCaminhoRecordesOpsOlimpicas() {
                 }
             }
 
-            rankingHtml = `<ul class="hall-lista">${itensHtml}</ul>${posMeuHtml}`;
+            const linhaLivreOlimpAlunos = (totalOcupadas < 100)
+                ? `<li class="hall-item" style="opacity:0.85; border:1px dashed rgba(148,163,184,0.35); background:rgba(15,23,42,0.4);">
+                    <span class="hall-item-pos" style="font-size:13px; opacity:0.7;">⚪</span>
+                    <span class="hall-item-nome" style="color:var(--text-muted);">Sem Recordista <small>${100 - totalOcupadas}/100 operações livres para conquista</small></span>
+                    <span class="hall-item-valor" style="color:var(--text-muted); font-weight:800;">${100 - totalOcupadas}%</span>
+                </li>`
+                : "";
+
+            rankingHtml = `<ul class="hall-lista">${itensHtml}${linhaLivreOlimpAlunos}</ul>${posMeuHtml}`;
         }
 
         const cardDominio = `
@@ -2897,6 +2905,7 @@ function _obterCaminhoRecordesOpsOlimpicas() {
             </div>
         `;
 
+        // 3) Card de Turmas na Velocidade (%)
         const porTurmaVel = new Map();
         for (let a = 1; a <= 10; a++) {
             for (let b = 1; b <= 10; b++) {
@@ -2919,6 +2928,14 @@ function _obterCaminhoRecordesOpsOlimpicas() {
         const ehVoceStyle = 'border-color: var(--neon-green); box-shadow: 0 0 12px rgba(16,185,129,.4);';
         let htmlTurmasVel = `<div class="hall-vazio">Nenhuma turma conquistou recordes no Mural Olímpico ainda.</div>`;
         let posTurmaVel = "";
+        const linhaTurmaLivreOlimp = (totalOcupadas < 100)
+            ? `<li class="hall-item" style="opacity:0.85; border:1px dashed rgba(148,163,184,0.35); background:rgba(15,23,42,0.4);">
+                <span class="hall-item-pos" style="font-size:13px; opacity:0.7;">⚪</span>
+                <span class="hall-item-nome" style="color:var(--text-muted);">Sem Recordista <small>${100 - totalOcupadas}/100 operações ainda sem turma dona</small></span>
+                <span class="hall-item-valor" style="color:var(--text-muted); font-weight:800;">${100 - totalOcupadas}%</span>
+            </li>`
+            : "";
+
         if (rankTurmasVel.length > 0) {
             htmlTurmasVel = `<ul class="hall-lista">${rankTurmasVel.slice(0, 5).map((t, i) => {
                 const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
@@ -2928,7 +2945,7 @@ function _obterCaminhoRecordesOpsOlimpicas() {
                     <span class="hall-item-nome">Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span style="color:var(--neon-green);font-weight:800;">← Sua</span>' : ''}<small>${t.qtd}/100 operações · média ${(t.mediaTempoMs / 1000).toFixed(2)}s</small></span>
                     <span class="hall-item-valor" style="color:var(--neon-cyan);">${t.pct}%</span>
                 </li>`;
-            }).join("")}</ul>`;
+            }).join("")}${linhaTurmaLivreOlimp}</ul>`;
 
             if (turmaStrAluno) {
                 const idx = rankTurmasVel.findIndex(t => t.turma === turmaStrAluno);
