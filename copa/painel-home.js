@@ -3496,169 +3496,170 @@ if (typeof _renderCardTurmasMapaVerdeHtml === "function") {
         });
     }
 
-    function _renderMuralRecordesClassificatoriaHtml(recordesObj, nomeAluno, turmaAluno) {
-        const porAtleta = new Map();
-        let totalOcupadas = 0;
+function _renderMuralRecordesClassificatoriaHtml(recordesObj, nomeAluno, turmaAluno) {
+    const porAtleta = new Map();
+    let totalOcupadas = 0;
 
-        for (let a = 1; a <= 10; a++) {
-            for (let b = 1; b <= 10; b++) {
-                const reg = recordesObj ? recordesObj[`${a}x${b}`] : null;
-                if (!reg || !reg.nome || !reg.tempoMs) continue;
-                totalOcupadas++;
-                const turma = String(reg.turma || "").trim();
-                const key = `${normalizarNome(reg.nome)}__${turma}`;
-                if (!porAtleta.has(key)) {
-                    porAtleta.set(key, { nome: reg.nome, turma, qtd: 0, somaTempoMs: 0 });
-                }
-                const entry = porAtleta.get(key);
-                entry.qtd++;
-                entry.somaTempoMs += Number(reg.tempoMs) || 0;
+    for (let a = 1; a <= 10; a++) {
+        for (let b = 1; b <= 10; b++) {
+            const opKey = `${a}x${b}`;
+            const reg = recordesObj ? recordesObj[opKey] : null;
+            if (!reg || !reg.nome || !reg.tempoMs) continue;
+            totalOcupadas++;
+            const turma = String(reg.turma || "").trim();
+            const key = `${normalizarNome(reg.nome)}__${turma}`;
+            if (!porAtleta.has(key)) {
+                porAtleta.set(key, { nome: reg.nome, turma, qtd: 0, somaTempoMs: 0 });
+            }
+            const entry = porAtleta.get(key);
+            entry.qtd++;
+            entry.somaTempoMs += Number(reg.tempoMs) || 0;
+        }
+    }
+
+    const ranking = Array.from(porAtleta.values()).map(a => ({
+        ...a,
+        pct: a.qtd,
+        mediaTempoMs: a.qtd > 0 ? (a.somaTempoMs / a.qtd) : 999999
+    })).sort((a, b) =>
+        (b.qtd - a.qtd) ||
+        (a.mediaTempoMs - b.mediaTempoMs) ||
+        String(a.nome).localeCompare(String(b.nome), "pt-BR")
+    );
+
+    const normNomeAluno = nomeAluno ? normalizarNome(nomeAluno) : null;
+    const turmaStrAluno = turmaAluno ? String(turmaAluno).trim() : null;
+    const ehVoceStyle = 'border-color: var(--neon-green); box-shadow: 0 0 12px rgba(16,185,129,.4);';
+
+    let rankingHtml = "";
+    if (!ranking.length) {
+        rankingHtml = `<div class="hall-vazio">Nenhum recorde por operação registrado ainda.<br>Complete uma partida oficial com ≥ 80% de acerto para estrear aqui!</div>`;
+    } else {
+        const top3 = ranking.slice(0, 5);
+        const itensHtml = top3.map((item, i) => {
+            const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+            const ehVoce = normNomeAluno && turmaStrAluno &&
+                normalizarNome(item.nome) === normNomeAluno &&
+                item.turma === turmaStrAluno;
+            const medStr = (item.mediaTempoMs / 1000).toFixed(2);
+            return `<li class="hall-item" ${ehVoce ? `style="${ehVoceStyle}"` : ""}>
+                <span class="hall-item-pos">${medal}</span>
+                <span class="hall-item-nome">${escaparHtml(obterNomePublico(item.nome))}${ehVoce ? ' <span style="color:var(--neon-green);font-weight:800;">← Você</span>' : ''}<small>Turma ${escaparHtml(item.turma)} · ${item.qtd}/100 operações · média ${medStr}s</small></span>
+                <span class="hall-item-valor" style="color:var(--neon-gold);">${item.pct}%</span>
+            </li>`;
+        }).join("");
+
+        let posMeu = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Você ainda não detém recordes no mapa de velocidade (0%).</span></div>`;
+        if (normNomeAluno && turmaStrAluno) {
+            const idx = ranking.findIndex(item => normalizarNome(item.nome) === normNomeAluno && item.turma === turmaStrAluno);
+            if (idx === 0) {
+                posMeu = `<div class="hall-card-posicao lider"><span class="icone">👑</span><span>Você é o <strong>1º Dono do Mapa!</strong> Domina <strong>${ranking[0].pct}%</strong> (${ranking[0].qtd}/100)</span></div>`;
+            } else if (idx > 0) {
+                posMeu = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua posição: <strong>${idx + 1}º</strong> de ${ranking.length} · <strong>${ranking[idx].pct}%</strong> (${ranking[idx].qtd}/100)</span></div>`;
             }
         }
-
-        const ranking = Array.from(porAtleta.values()).map(a => ({
-            ...a,
-            pct: a.qtd,
-            mediaTempoMs: a.qtd > 0 ? (a.somaTempoMs / a.qtd) : 999999
-        })).sort((a, b) =>
-            (b.qtd - a.qtd) ||
-            (a.mediaTempoMs - b.mediaTempoMs) ||
-            String(a.nome).localeCompare(String(b.nome), "pt-BR")
-        );
-
-        const normNomeAluno = nomeAluno ? normalizarNome(nomeAluno) : null;
-        const turmaStrAluno = turmaAluno ? String(turmaAluno).trim() : null;
-        const ehVoceStyle = 'border-color: var(--neon-green); box-shadow: 0 0 12px rgba(16,185,129,.4);';
-
-        let rankingHtml = "";
-        if (!ranking.length) {
-            rankingHtml = `<div class="hall-vazio">Nenhum recorde por operação registrado ainda.<br>Complete uma partida oficial com ≥ 80% de acerto para estrear aqui!</div>`;
-        } else {
-            const top3 = ranking.slice(0, 5);
-            const itensHtml = top3.map((item, i) => {
-                const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
-                const ehVoce = normNomeAluno && turmaStrAluno &&
-                    normalizarNome(item.nome) === normNomeAluno &&
-                    item.turma === turmaStrAluno;
-                const medStr = (item.mediaTempoMs / 1000).toFixed(2);
-                return `<li class="hall-item" ${ehVoce ? `style="${ehVoceStyle}"` : ""}>
-                    <span class="hall-item-pos">${medal}</span>
-                    <span class="hall-item-nome">${escaparHtml(obterNomePublico(item.nome))}${ehVoce ? ' <span style="color:var(--neon-green);font-weight:800;">← Você</span>' : ''}<small>Turma ${escaparHtml(item.turma)} · ${item.qtd}/100 operações · média ${medStr}s</small></span>
-                    <span class="hall-item-valor" style="color:var(--neon-gold);">${item.pct}%</span>
-                </li>`;
-            }).join("");
-
-let posMeu = `<div class="hall-card-posicao sem-dados"><span class="icone">👤</span><span>Você ainda não detém recordes no mapa de velocidade (0%).</span></div>`;
-            if (normNomeAluno && turmaStrAluno) {
-                const idx = ranking.findIndex(item => normalizarNome(item.nome) === normNomeAluno && item.turma === turmaStrAluno);
-                if (idx === 0) {
-                    posMeu = `<div class="hall-card-posicao lider"><span class="icone">👑</span><span>Você é o <strong>1º Dono do Mapa!</strong> Domina <strong>${ranking[0].pct}%</strong> (${ranking[0].qtd}/100)</span></div>`;
-                } else if (idx > 0) {
-                    posMeu = `<div class="hall-card-posicao"><span class="icone">📊</span><span>Sua posição: <strong>${idx + 1}º</strong> de ${ranking.length} · <strong>${ranking[idx].pct}%</strong> (${ranking[idx].qtd}/100)</span></div>`;
-                }
-            }
-            const linhaLivreAlunos = (totalOcupadas < 100)
-                ? `<li class="hall-item" style="opacity:0.85; border:1px dashed rgba(148,163,184,0.35); background:rgba(15,23,42,0.4);">
-                    <span class="hall-item-pos" style="font-size:13px; opacity:0.7;">⚪</span>
-                    <span class="hall-item-nome" style="color:var(--text-muted);">Sem Recordista <small>${100 - totalOcupadas}/100 operações livres para conquista</small></span>
-                    <span class="hall-item-valor" style="color:var(--text-muted); font-weight:800;">${100 - totalOcupadas}%</span>
-                </li>`
-                : "";
-            rankingHtml = `<ul class="hall-lista">${itensHtml}${linhaLivreAlunos}</ul>${posMeu}`;
-        }
-
-        const cardDominio = `
-            <div class="hall-card">
-                <div class="hall-card-titulo"><span class="icone">👑</span> Donos do Mapa em Velocidade (%)</div>
-                <div class="hall-card-sub">Percentual das 100 operações (1×1 a 10×10) com menor tempo em partidas oficiais (≥ 80% acerto · ${totalOcupadas}/100 conquistadas).</div>
-                ${rankingHtml}
-            </div>
-        `;
-
-        let tabela = `<table id="mural-ops-classif-grid" class="mapa-grid" style="min-width:640px;"><thead><tr><th></th>`;
-        for (let b = 1; b <= 10; b++) tabela += `<th>${b}</th>`;
-        tabela += `</tr></thead><tbody>`;
-
-        for (let a = 1; a <= 10; a++) {
-            tabela += `<tr><th>${a}</th>`;
-            for (let b = 1; b <= 10; b++) {
-                const opKey = `${a}x${b}`;
-                const reg = recordesObj ? recordesObj[opKey] : null;
-                const temReg = !!(reg && reg.nome && reg.tempoMs);
-                const ehMeu = temReg && normNomeAluno && turmaStrAluno &&
-                    normalizarNome(reg.nome) === normNomeAluno &&
-                    String(reg.turma || "").trim() === turmaStrAluno;
-
-                let bg = "rgba(15,23,42,0.5)";
-                let bd = "rgba(148,163,184,0.16)";
-                let corTempo = "#64748b";
-                let conteudo = `<div style="font-size:10px; font-weight:700; color:#64748b;">${a}×${b}</div><div style="font-size:9px; color:#475569;">—</div>`;
-
-                if (temReg) {
-                    const tempoStr = (Number(reg.tempoMs) / 1000).toFixed(2) + "s";
-                    const nomeCurto = _formatarNomeCurtoMuralClassif(reg.nome);
-                    if (ehMeu) {
-                        bg = "rgba(251,191,36,0.18)";
-                        bd = "rgba(251,191,36,0.65)";
-                        corTempo = "#fde047";
-                    } else {
-                        bg = "rgba(56,189,248,0.11)";
-                        bd = "rgba(56,189,248,0.32)";
-                        corTempo = "#7dd3fc";
-                    }
-                    conteudo = `
-                        <div style="font-size:9.5px; font-weight:800; color:#94a3b8; line-height:1.1;">${a}×${b}</div>
-                        <div style="font-size:10.5px; font-weight:900; color:${corTempo}; line-height:1.15;">${tempoStr}</div>
-                        <div style="font-size:8.5px; font-weight:700; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:56px; margin:0 auto;">${escaparHtml(nomeCurto)}</div>
-                    `;
-                }
-
-                const outline = (_muralClassifOpSelecionada === opKey) ? "outline:2px solid #38bdf8; outline-offset:-2px;" : "";
-                tabela += `<td class="mural-op-classif-cel" data-op="${opKey}" onclick="selecionarCelulaMuralClassificatoria('${opKey}')" style="cursor:pointer; padding:4px 2px; text-align:center; background:${bg}; border:1px solid ${bd}; border-radius:6px; vertical-align:middle; ${outline}" title="${temReg ? `${a}×${b}: ${(Number(reg.tempoMs)/1000).toFixed(2)}s (${escaparHtml(reg.nome)})` : `${a}×${b}: sem recorde`}">${conteudo}</td>`;
-            }
-            tabela += `</tr>`;
-        }
-        tabela += `</tbody></table>`;
-
-        const porTurmaVel = new Map();
-        for (let a = 1; a <= 10; a++) {
-            for (let b = 1; b <= 10; b++) {
-                const reg = recordesObj ? recordesObj[`${a}x${b}`] : null;
-                if (!reg || !reg.nome || !reg.tempoMs) continue;
-                const t = String(reg.turma || "").trim();
-                if (!t) continue;
-                if (!porTurmaVel.has(t)) porTurmaVel.set(t, { turma: t, qtd: 0, somaMs: 0 });
-                const entry = porTurmaVel.get(t);
-                entry.qtd++;
-                entry.somaMs += Number(reg.tempoMs) || 0;
-            }
-        }
-        const rankTurmasVel = Array.from(porTurmaVel.values()).map(t => ({
-            ...t,
-            pct: t.qtd,
-            mediaTempoMs: t.qtd > 0 ? (t.somaMs / t.qtd) : 999999
-        })).sort((a, b) => (b.qtd - a.qtd) || (a.mediaTempoMs - b.mediaTempoMs) || a.turma.localeCompare(b.turma, "pt-BR"));
-
-        let htmlTurmasVel = `<div class="hall-vazio">Nenhuma turma conquistou recordes no Mural ainda.</div>`;
-        let posTurmaVel = "";
-        const linhaTurmaLivre = (totalOcupadas < 100)
+        const linhaLivreAlunos = (totalOcupadas < 100)
             ? `<li class="hall-item" style="opacity:0.85; border:1px dashed rgba(148,163,184,0.35); background:rgba(15,23,42,0.4);">
                 <span class="hall-item-pos" style="font-size:13px; opacity:0.7;">⚪</span>
-                <span class="hall-item-nome" style="color:var(--text-muted);">Sem Recordista <small>${100 - totalOcupadas}/100 operações ainda sem turma dona</small></span>
+                <span class="hall-item-nome" style="color:var(--text-muted);">Sem Recordista <small>${100 - totalOcupadas}/100 operações livres para conquista</small></span>
                 <span class="hall-item-valor" style="color:var(--text-muted); font-weight:800;">${100 - totalOcupadas}%</span>
             </li>`
             : "";
+        rankingHtml = `<ul class="hall-lista">${itensHtml}${linhaLivreAlunos}</ul>${posMeu}`;
+    }
 
-        if (rankTurmasVel.length > 0) {
-            htmlTurmasVel = `<ul class="hall-lista">${rankTurmasVel.slice(0, 5).map((t, i) => {
-                const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
-                const ehMinha = turmaStrAluno && t.turma === turmaStrAluno;
-                return `<li class="hall-item" ${ehMinha ? `style="${ehVoceStyle}"` : ""}>
-                    <span class="hall-item-pos">${medal}</span>
-                    <span class="hall-item-nome">Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span style="color:var(--neon-green);font-weight:800;">← Sua</span>' : ''}<small>${t.qtd}/100 operações · média ${(t.mediaTempoMs / 1000).toFixed(2)}s</small></span>
-                    <span class="hall-item-valor" style="color:var(--neon-cyan);">${t.pct}%</span>
-                </li>`;
-            }).join("")}${linhaTurmaLivre}</ul>`;
+    const cardDominio = `
+        <div class="hall-card">
+            <div class="hall-card-titulo"><span class="icone">👑</span> Donos do Mapa em Velocidade (%)</div>
+            <div class="hall-card-sub">Percentual das 100 operações (1×1 a 10×10) com menor tempo em partidas oficiais (≥ 80% acerto · ${totalOcupadas}/100 conquistadas).</div>
+            ${rankingHtml}
+        </div>
+    `;
+
+    let tabela = `<table id="mural-ops-classif-grid" class="mapa-grid" style="min-width:640px;"><thead><tr><th></th>`;
+    for (let b = 1; b <= 10; b++) tabela += `<th>${b}</th>`;
+    tabela += `</tr></thead><tbody>`;
+
+    for (let a = 1; a <= 10; a++) {
+        tabela += `<tr><th>${a}</th>`;
+        for (let b = 1; b <= 10; b++) {
+            const opKey = `${a}x${b}`;
+            const reg = recordesObj ? recordesObj[opKey] : null;
+            const temReg = !!(reg && reg.nome && reg.tempoMs);
+            const ehMeu = temReg && normNomeAluno && turmaStrAluno &&
+                normalizarNome(reg.nome) === normNomeAluno &&
+                String(reg.turma || "").trim() === turmaStrAluno;
+
+            let bg = "rgba(15,23,42,0.5)";
+            let bd = "rgba(148,163,184,0.16)";
+            let corTempo = "#64748b";
+            let conteudo = `<div style="font-size:10px; font-weight:700; color:#64748b;">${a}×${b}</div><div style="font-size:9px; color:#475569;">—</div>`;
+
+            if (temReg) {
+                const tempoStr = (Number(reg.tempoMs) / 1000).toFixed(2) + "s";
+                const nomeCurto = _formatarNomeCurtoMuralClassif(reg.nome);
+                if (ehMeu) {
+                    bg = "rgba(251,191,36,0.18)";
+                    bd = "rgba(251,191,36,0.65)";
+                    corTempo = "#fde047";
+                } else {
+                    bg = "rgba(56,189,248,0.11)";
+                    bd = "rgba(56,189,248,0.32)";
+                    corTempo = "#7dd3fc";
+                }
+                conteudo = `
+                    <div style="font-size:9.5px; font-weight:800; color:#94a3b8; line-height:1.1;">${a}×${b}</div>
+                    <div style="font-size:10.5px; font-weight:900; color:${corTempo}; line-height:1.15;">${tempoStr}</div>
+                    <div style="font-size:8.5px; font-weight:700; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:56px; margin:0 auto;">${escaparHtml(nomeCurto)}</div>
+                `;
+            }
+
+            const outline = (_muralClassifOpSelecionada === opKey) ? "outline:2px solid #38bdf8; outline-offset:-2px;" : "";
+            tabela += `<td class="mural-op-classif-cel" data-op="${opKey}" onclick="selecionarCelulaMuralClassificatoria('${opKey}')" style="cursor:pointer; padding:4px 2px; text-align:center; background:${bg}; border:1px solid ${bd}; border-radius:6px; vertical-align:middle; ${outline}" title="${temReg ? `${a}×${b}: ${(Number(reg.tempoMs)/1000).toFixed(2)}s (${escaparHtml(reg.nome)})` : `${a}×${b}: sem recorde`}">${conteudo}</td>`;
+        }
+        tabela += `</tr>`;
+    }
+    tabela += `</tbody></table>`;
+
+    const porTurmaVel = new Map();
+    for (let a = 1; a <= 10; a++) {
+        for (let b = 1; b <= 10; b++) {
+            const reg = recordesObj ? recordesObj[`${a}x${b}`] : null;
+            if (!reg || !reg.nome || !reg.tempoMs) continue;
+            const t = String(reg.turma || "").trim();
+            if (!t) continue;
+            if (!porTurmaVel.has(t)) porTurmaVel.set(t, { turma: t, qtd: 0, somaMs: 0 });
+            const entry = porTurmaVel.get(t);
+            entry.qtd++;
+            entry.somaMs += Number(reg.tempoMs) || 0;
+        }
+    }
+    const rankTurmasVel = Array.from(porTurmaVel.values()).map(t => ({
+        ...t,
+        pct: t.qtd,
+        mediaTempoMs: t.qtd > 0 ? (t.somaMs / t.qtd) : 999999
+    })).sort((a, b) => (b.qtd - a.qtd) || (a.mediaTempoMs - b.mediaTempoMs) || a.turma.localeCompare(b.turma, "pt-BR"));
+
+    let htmlTurmasVel = `<div class="hall-vazio">Nenhuma turma conquistou recordes no Mural ainda.</div>`;
+    let posTurmaVel = "";
+    const linhaTurmaLivre = (totalOcupadas < 100)
+        ? `<li class="hall-item" style="opacity:0.85; border:1px dashed rgba(148,163,184,0.35); background:rgba(15,23,42,0.4);">
+            <span class="hall-item-pos" style="font-size:13px; opacity:0.7;">⚪</span>
+            <span class="hall-item-nome" style="color:var(--text-muted);">Sem Recordista <small>${100 - totalOcupadas}/100 operações ainda sem turma dona</small></span>
+            <span class="hall-item-valor" style="color:var(--text-muted); font-weight:800;">${100 - totalOcupadas}%</span>
+        </li>`
+        : "";
+
+    if (rankTurmasVel.length > 0) {
+        htmlTurmasVel = `<ul class="hall-lista">${rankTurmasVel.slice(0, 5).map((t, i) => {
+            const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}º`;
+            const ehMinha = turmaStrAluno && t.turma === turmaStrAluno;
+            return `<li class="hall-item" ${ehMinha ? `style="${ehVoceStyle}"` : ""}>
+                <span class="hall-item-pos">${medal}</span>
+                <span class="hall-item-nome">Turma ${escaparHtml(t.turma)}${ehMinha ? ' <span style="color:var(--neon-green);font-weight:800;">← Sua</span>' : ''}<small>${t.qtd}/100 operações · média ${(t.mediaTempoMs / 1000).toFixed(2)}s</small></span>
+                <span class="hall-item-valor" style="color:var(--neon-cyan);">${t.pct}%</span>
+            </li>`;
+        }).join("")}${linhaTurmaLivre}</ul>`;
 
         if (turmaStrAluno) {
             const idx = rankTurmasVel.findIndex(t => t.turma === turmaStrAluno);
@@ -3678,6 +3679,22 @@ let posMeu = `<div class="hall-card-posicao sem-dados"><span class="icone">👤<
             <div class="hall-card-sub">Percentual das 100 casas do Mural da Classificatória dominadas por cada turma (${totalOcupadas}/100 ocupadas).</div>
             ${htmlTurmasVel}
             ${posTurmaVel}
+        </div>
+    `;
+
+    const cardMural = `
+        <div class="hall-card" style="grid-column: 1 / -1;">
+            <div class="hall-card-titulo"><span class="icone">⚡</span> Mural de Velocidade 10×10 (Classificatória)</div>
+            <div class="hall-card-sub">Menor tempo registrado em partidas oficiais completas (≥ 80% de acerto). Toque em uma conta para ver os detalhes.</div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin:8px 0 10px; font-size:11px; color:#cbd5e1;">
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(251,191,36,0.45);border:1px solid #fbbf24;margin-right:4px;"></span>Seu recorde</span>
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(56,189,248,0.28);border:1px solid #38bdf8;margin-right:4px;"></span>Recorde de colega</span>
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(15,23,42,0.7);border:1px solid rgba(148,163,184,0.3);margin-right:4px;"></span>Sem dono ainda</span>
+            </div>
+            <div id="mural-op-classif-detalhe-box" style="background:rgba(15,23,42,0.65); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:10px 12px; margin-bottom:10px;">
+                ${_renderizarDetalheCelulaMuralClassifHtml(_muralClassifOpSelecionada, recordesObj)}
+            </div>
+            <div class="mapa-grid-wrapper">${tabela}</div>
         </div>
     `;
 
